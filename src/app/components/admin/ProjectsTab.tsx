@@ -164,6 +164,7 @@ export function ProjectsTab({ projects, supportsHidden, settings, setFormDirty, 
               onDirtyChange={setFormDirty}
               categories={categories}
               supportsHidden={supportsHidden}
+              supportsCategories={projects.some(p => 'categories' in p)}
             />
           </div>
         ) : (

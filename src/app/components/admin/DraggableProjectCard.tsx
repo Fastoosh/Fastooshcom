@@ -1,4 +1,5 @@
 import { useRef } from 'react';
+import { categoriesOf } from '../../utils/projectCategories';
 import { useDrag, useDrop } from 'react-dnd';
 import type { Identifier, XYCoord } from 'dnd-core';
 import { Button } from '../ui/button';
@@ -9,6 +10,7 @@ interface DraggableProjectCardProps {
     id: string;
     title: string;
     category: string;
+    categories?: string[] | null;
     year: number;
     imageUrl?: string;
     hidden?: boolean;
@@ -155,7 +157,7 @@ export function DraggableProjectCard({
           <p className={`text-xs font-medium truncate ${isExpanded ? 'text-purple-300' : 'text-white/80'}`}>{project.title}</p>
           <p className="text-white/30 text-[10px] truncate">
             {project.hidden && <span className="text-amber-300/90"><EyeOff className="inline w-3 h-3 mr-1 -mt-0.5" />Hidden • </span>}
-            {project.category} • {project.year}
+            {categoriesOf(project).join(', ')} • {project.year}
           </p>
         </div>
 
@@ -228,7 +230,7 @@ export function DraggableProjectCard({
         <div className="flex-1 min-w-0">
           <h3 className="text-white font-semibold truncate">{project.title}</h3>
           <p className="text-gray-400 text-sm">
-            {project.category} • {project.year}
+            {categoriesOf(project).join(', ')} • {project.year}
           </p>
         </div>
 

@@ -66,7 +66,7 @@ export function AdminSearch({ open, onClose, onPick, pages, projects, tools, tea
     if (pageHits.length) out.push({ title: 'Pages', icon: LayoutGrid, results: pageHits });
     if (!term) return out; // empty query: just offer the pages
 
-    const projHits = projects.filter(p => match(p.title, p.client, p.category, p.year, ...(p.tags || []))).slice(0, 6)
+    const projHits = projects.filter(p => match(p.title, p.client, p.category, ...(p.categories || []), p.year, ...(p.tags || []))).slice(0, 6)
       .map(item => ({ kind: 'project', item }) as AdminSearchResult);
     if (projHits.length) out.push({ title: 'Projects', icon: Film, results: projHits });
 

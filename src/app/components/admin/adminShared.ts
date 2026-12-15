@@ -31,6 +31,8 @@ export interface Project {
   title: string;
   description: string;
   category: string;
+  /** All categories, main one first. Missing until the database has the column. */
+  categories?: string[] | null;
   year: number;
   imageUrl: string;
   videoUrl: string;

@@ -8,13 +8,14 @@ import { dataUrlToFile, isEmbeddedImage, uploadCover } from '../../utils/uploadI
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { Textarea } from '../ui/textarea';
-import { AdminSelect } from './AdminSelect';
 import { Save, X, Upload, Sparkles } from 'lucide-react';
 import { AIImproveModal, type AIImproveContext } from './AIImproveModal';
 import { publicAnonKey } from '/utils/supabase/info';
 import { VimeoPicker } from './VimeoPicker';
 import { BunnyUploader } from './BunnyUploader';
 import { BunnyPicker } from './BunnyPicker';
+import { categoriesOf } from '../../utils/projectCategories';
+import { CategoryPicker } from './CategoryPicker';
 import { retryBunnyThumbnail } from '../../utils/bunnyStream';
 import { detectVideoProvider, getBunnyAutoThumbnailUrl } from '../../utils/videoProvider';
 import { VideoThumbnailCapture } from './VideoThumbnailCapture';
@@ -65,6 +66,7 @@ export function ProjectForm({
   categories,
   onDirtyChange,
   supportsHidden = false,
+  supportsCategories = false,
 }: {
   project: Project;
   onSave: (project: Project) => Promise<{ success: boolean; message: string }>;
@@ -72,6 +74,8 @@ export function ProjectForm({
   categories: string[];
   onDirtyChange?: (dirty: boolean) => void;
   supportsHidden?: boolean;
+  /** A project can have several categories (needs the database column). */
+  supportsCategories?: boolean;
 }) {
   const [formData, setFormData] = useState({
     ...project,
@@ -553,20 +557,20 @@ export function ProjectForm({
           )}
         </div>
         
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid sm:grid-cols-[1fr_10rem] gap-4">
           <div>
             <label className="block text-sm font-medium text-gray-300 mb-2">
-              Category *
+              {supportsCategories ? 'Categories *' : 'Category *'}
             </label>
-            <AdminSelect
-              value={formData.category || ''}
-              onChange={(v) => {
-                setFormData({ ...formData, category: v });
+            <CategoryPicker
+              value={categoriesOf(formData)}
+              options={categories}
+              multiple={supportsCategories}
+              invalid={!!errors.category}
+              onChange={(list) => {
+                setFormData({ ...formData, category: list[0] ?? '', ...(supportsCategories ? { categories: list } : {}) });
                 setErrors(prev => ({ ...prev, category: '' }));
               }}
-              options={categories.map((c) => ({ value: c, label: c }))}
-              placeholder="Select category"
-              className={errors.category ? 'ring-1 ring-red-500 rounded-lg' : ''}
             />
             {errors.category && (
               <p className="text-red-400 text-sm mt-1">{errors.category}</p>

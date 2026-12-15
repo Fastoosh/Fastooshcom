@@ -162,10 +162,9 @@
       "backToProjects": "Back to projects",
       "loadingProject": "Loading project...",
       "category": "Category",
+      "categories": "Categories",
       "client": "Client",
       "year": "Year",
-      "outcome": "Outcome",
-      "featured": "Featured",
       "goal": "Goal",
       "approach": "Approach",
       "deliverables": "Deliverables",
@@ -174,7 +173,7 @@
       "noVideo": "No video available",
       "ctaHeading": "Ready to start your project?",
       "ctaSubtitle": "Let's create something extraordinary together",
-      "errorBanner": "Could not load project from database. Showing demo content."
+      "loadError": "This project couldn't be loaded. Please check your connection."
     }
   },
   "tools": {

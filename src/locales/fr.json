@@ -162,10 +162,9 @@
       "backToProjects": "Retour aux projets",
       "loadingProject": "Chargement du projet...",
       "category": "Catégorie",
+      "categories": "Catégories",
       "client": "Client",
       "year": "Année",
-      "outcome": "Résultat",
-      "featured": "En vedette",
       "goal": "Objectif",
       "approach": "Approche",
       "deliverables": "Livrables",
@@ -174,7 +173,7 @@
       "noVideo": "Aucune vidéo disponible",
       "ctaHeading": "Prêt à lancer votre projet ?",
       "ctaSubtitle": "Créons quelque chose d'extraordinaire ensemble",
-      "errorBanner": "Impossible de charger le projet depuis la base de données. Affichage du contenu de démonstration."
+      "loadError": "Ce projet n'a pas pu être chargé. Vérifiez votre connexion."
     }
   },
   "tools": {

@@ -1,4 +1,4 @@
-import { useParams } from "react-router";
+import { Link, useParams } from "react-router";
 import { NotFound } from './NotFound';
 import { useState, useEffect, useRef, useCallback } from "react";
 import Player from '@vimeo/player';
@@ -11,6 +11,8 @@ import { api } from "../utils/api";
 import { projectId as supabaseProjectId, publicAnonKey } from '/utils/supabase/info';
 import { useTranslation } from 'react-i18next';
 import { fetchTranslations, deepMergeTranslations } from '../utils/translations';
+import { useCredit } from '../components/projects/ProjectShowcase';
+import { categoriesOf, categorySlug } from '../utils/projectCategories';
 import { retryBunnyThumbnail } from '../utils/bunnyStream';
 import { detectVideoProvider, getBunnyEmbedUrl, getBunnyAutoThumbnailUrl, subscribeBunnyPlayerEvents } from '../utils/videoProvider';
 import { useVideoWatchTracking } from '../hooks/useVideoWatchTracking';
@@ -151,34 +153,14 @@ function SmartVimeoEmbed({ embedSrc, title, tracking }: { embedSrc: string; titl
   );
 }
 
-// Fallback project data
-const fallbackProject = {
-  title: "FinTech Product Launch",
-  category: "Product",
-  client: "TechCorp Financial",
-  year: "2025",
-  thumbnail: "https://images.unsplash.com/photo-1551288049-bebda4e38f71?w=1200&q=80",
-  goal: "Launch a new digital banking product to millennials with clear value proposition and seamless onboarding flow explanation.",
-  approach: "Created a fast-paced, modern explainer combining bold typography, smooth transitions, and real UI demonstrations. Focus on trust-building and simplicity.",
-  deliverables: [
-    "90-second explainer video",
-    "Social media cutdowns (15s, 30s, 60s)",
-    "Animated UI components library",
-    "Brand motion guidelines"
-  ],
-  outcome: "2.3M views in first month. 340% increase in sign-ups. Featured on Product Hunt.",
-  images: [
-    "https://images.unsplash.com/photo-1460925895917-afdab827c52f?w=1200&q=80",
-    "https://images.unsplash.com/photo-1551434678-e076c223a692?w=1200&q=80"
-  ]
-};
-
 export function ProjectDetail() {
   const { slug } = useParams();
   const { i18n, t } = useTranslation();
-  const [project, setProject] = useState<any>(fallbackProject);
+  const [project, setProject] = useState<any>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [categoryLabels, setCategoryLabels] = useState<Record<string, string>>({});
+  const creditFor = useCredit();
   const [notFound, setNotFound] = useState(false);
   const [showVideo, setShowVideo] = useState(true); // Changed to true for autoplay
   // Gallery uses 2 masonry columns from the md breakpoint (768px), 1 below.
@@ -488,9 +470,10 @@ export function ProjectDetail() {
 
     try {
       // Fetch project + translations in parallel — merge before setState
-      const [response, trans] = await Promise.all([
+      const [response, trans, categoryTrans] = await Promise.all([
         api.getProject(slug, new URLSearchParams(window.location.search).get('preview') === '1'),
         lang !== 'en' ? fetchTranslations(lang, 'projects') : Promise.resolve({}),
+        lang !== 'en' ? fetchTranslations(lang, 'categories') : Promise.resolve({}),
       ]);
 
       if (response.success && response.data) {
@@ -505,7 +488,11 @@ export function ProjectDetail() {
           projectData = deepMergeTranslations(projectData, trans[projectData.id]) as typeof projectData;
         }
 
-        setProject(projectData);
+        // Like on the Projects page: categories are translated from one shared
+        // list, and client names stay as they are.
+        const { category, categories, client } = response.data;
+        setCategoryLabels((categoryTrans as any).projectCategories ?? {});
+        setProject({ ...projectData, category, categories, client });
       } else if (response.error?.startsWith('HTTP 404')) {
         setNotFound(true); // deleted, hidden or mistyped: never show the sample project
       } else {
@@ -574,6 +561,20 @@ export function ProjectDetail() {
 
   if (notFound) return <NotFound />;
 
+  if (error) {
+    return (
+      <div className="min-h-screen py-24 px-6 flex flex-col items-center justify-center text-center">
+        <p className="text-white/70 mb-6">{t('projects.detail.loadError')}</p>
+        <button type="button" onClick={loadProject} className="px-8 py-4 rounded-xl bg-white/5 border border-white/20 hover:bg-white/10 text-white cursor-pointer">
+          {t('projects.showcase.retry')}
+        </button>
+      </div>
+    );
+  }
+
+  const categories = categoriesOf(project);
+  const client = creditFor(project) ?? project.client?.trim();
+
   return (
     <div className="min-h-screen py-24 px-6">
       {project?.hidden && (
@@ -590,21 +591,6 @@ export function ProjectDetail() {
         }}
       />
       <div className="max-w-5xl mx-auto">
-        {/* Error banner (shown but allows fallback content to display) */}
-        {error && (
-          <motion.div
-            initial={{ opacity: 0, y: -20 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="mb-6 p-4 bg-yellow-500/20 border border-yellow-500/50 rounded-lg"
-          >
-            <p className="text-yellow-300 text-sm">
-              ⚠️ {t('projects.detail.errorBanner')}
-              <br />
-              <span className="text-xs text-yellow-400/70">Error: {error}</span>
-            </p>
-          </motion.div>
-        )}
-
         {/* Back button */}
         <motion.a
           href="/projects"
@@ -677,23 +663,31 @@ export function ProjectDetail() {
           transition={{ duration: 0.6, delay: 0.2 }}
           className="mb-16"
         >
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-6 mb-12">
-            <div>
-              <div className="text-white/50 text-sm mb-1">{t('projects.detail.category')}</div>
-              <div className="text-white">{project.category}</div>
-            </div>
-            <div>
-              <div className="text-white/50 text-sm mb-1">{t('projects.detail.client')}</div>
-              <div className="text-white">{project.client}</div>
-            </div>
-            <div>
-              <div className="text-white/50 text-sm mb-1">{t('projects.detail.year')}</div>
-              <div className="text-white">{project.year}</div>
-            </div>
-            <div>
-              <div className="text-white/50 text-sm mb-1">{t('projects.detail.outcome')}</div>
-              <div className="text-white">{t('projects.detail.featured')}</div>
-            </div>
+          <div className="flex flex-wrap gap-x-16 gap-y-6 mb-12">
+            {categories.length > 0 && (
+              <div>
+                <div className="text-white/50 text-sm mb-2">{t(categories.length > 1 ? 'projects.detail.categories' : 'projects.detail.category')}</div>
+                <div className="flex flex-wrap gap-2">
+                  {categories.map(c => (
+                    <Link key={c} to={`/projects?category=${categorySlug(c)}`} className="px-3 py-1 rounded-full text-sm bg-white/5 border border-white/15 text-white/90 hover:bg-white/10 hover:text-white transition-colors">
+                      {categoryLabels[c] || c}
+                    </Link>
+                  ))}
+                </div>
+              </div>
+            )}
+            {client && (
+              <div>
+                <div className="text-white/50 text-sm mb-2">{t('projects.detail.client')}</div>
+                <div className="text-white">{client}</div>
+              </div>
+            )}
+            {project.year && (
+              <div>
+                <div className="text-white/50 text-sm mb-2">{t('projects.detail.year')}</div>
+                <div className="text-white">{project.year}</div>
+              </div>
+            )}
           </div>
 
           <h1 className="text-4xl md:text-5xl tracking-tight mb-6">{project.title}</h1>

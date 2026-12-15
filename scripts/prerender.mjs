@@ -61,6 +61,9 @@ function bunnyGuid(url) {
 const vimeoId = (url) => url?.match(/vimeo\.com\/(?:video\/)?(\d+)/i)?.[1] ?? null;
 const youtubeId = (url) => url?.match(/(?:youtu\.be\/|[?&]v=|\/embed\/)([\w-]{6,})/i)?.[1] ?? null;
 
+/** Every category of a project, main one first. */
+const categoryText = (p) => (p.categories?.length ? p.categories : [p.category]).filter(Boolean).join(', ');
+
 /** Embed + thumbnail info for a video URL, or null. */
 function videoInfo(url) {
   const g = bunnyGuid(url);
@@ -390,7 +393,7 @@ async function main() {
     }, crumbs([['Home', '/'], ['Projects', '/projects']])],
     body: `<h1 style="color:#fff;font-size:30px">Projects</h1>
       ${projectsCopy.subtitle ? para(projectsCopy.subtitle) : ''}
-      ${list(projects.map(p => `<a href="/projects/${esc(p.slug)}" style="color:#c4b5fd">${esc(p.title)}</a>${[p.client, p.category, p.year].filter(Boolean).length ? ` — ${esc([p.client, p.category, p.year].filter(Boolean).join(' · '))}` : ''}<br/>${esc(clip(p.description, 220))}`))}`,
+      ${list(projects.map(p => `<a href="/projects/${esc(p.slug)}" style="color:#c4b5fd">${esc(p.title)}</a>${[p.client, categoryText(p), p.year].filter(Boolean).length ? ` — ${esc([p.client, categoryText(p), p.year].filter(Boolean).join(' · '))}` : ''}<br/>${esc(clip(p.description, 220))}`))}`,
   }, sitemap: { priority: '0.8' } });
 
   // ── Project pages ──
@@ -401,13 +404,13 @@ async function main() {
     // Gallery stills on public hosts only (Bunny thumbnails would 403 for Google Images).
     const galleryImgs = (p.screenshots || []).filter(u => isHttp(u) && !videoInfo(u) && !/b-cdn\.net/i.test(u) && /\.(jpe?g|png|webp|gif)(\?|$)/i.test(u)).slice(0, 20);
     const desc = clip(p.description || p.goal || `${p.title} — a ${p.category || 'motion design'} project by Fastoosh.`, 160);
-    const facts = [['Client', p.client], ['Category', p.category], ['Year', p.year]].filter(([, x]) => x);
+    const facts = [['Client', p.client], ['Category', categoryText(p)], ['Year', p.year]].filter(([, x]) => x);
     const ld = [
       {
         '@context': 'https://schema.org', '@type': 'CreativeWork', '@id': `${url(`/projects/${p.slug}`)}#work`,
         name: p.title, description: plain(p.description || desc), url: url(`/projects/${p.slug}`),
         ...(image ? { image } : {}), ...(p.year ? { dateCreated: String(p.year) } : {}),
-        genre: p.category || 'Motion design', keywords: (p.tags || []).join(', ') || undefined,
+        genre: categoryText(p) || 'Motion design', keywords: (p.tags || []).join(', ') || undefined,
         creator: { '@id': `${SITE}/#organization` },
         ...(p.client ? { sourceOrganization: { '@type': 'Organization', name: p.client } } : {}),
         ...(v ? { video: { '@id': `${url(`/projects/${p.slug}`)}#video` } } : {}),
@@ -698,7 +701,7 @@ async function main() {
     settings?.contactEmail && `- Contact: ${settings.contactEmail} · ${SITE}/work-with-us`,
     sameAs.length && `- Elsewhere: ${sameAs.join(', ')}`,
   ].filter(Boolean);
-  const projectLine = (p) => `- [${md(p.title)}](${url(`/projects/${p.slug}`)})${[p.client, p.category, p.year].filter(Boolean).length ? ` (${[p.client, p.category, p.year].filter(Boolean).join(', ')})` : ''}: ${clip(p.description, 200)}`;
+  const projectLine = (p) => `- [${md(p.title)}](${url(`/projects/${p.slug}`)})${[p.client, categoryText(p), p.year].filter(Boolean).length ? ` (${[p.client, categoryText(p), p.year].filter(Boolean).join(', ')})` : ''}: ${clip(p.description, 200)}`;
   const toolPrice = (t) => (t.versions || []).filter(v => v.versionType).map(v => `${v.versionType}${v.pricingDisplay ? ` ${v.pricingDisplay}` : ''}`).join(', ');
   const toolLine = (t) => {
     const aud = (toolExtras[t.slug]?.audience || []).filter(Boolean);
@@ -735,7 +738,7 @@ async function main() {
     '# Project details', '',
     ...projects.flatMap(p => [
       `## ${md(p.title)}`, '', `URL: ${url(`/projects/${p.slug}`)}`,
-      ...[['Client', p.client], ['Category', p.category], ['Year', p.year]].filter(([, x]) => x).map(([k, x]) => `${k}: ${x}`), '',
+      ...[['Client', p.client], ['Category', categoryText(p)], ['Year', p.year]].filter(([, x]) => x).map(([k, x]) => `${k}: ${x}`), '',
       md(p.description), '',
       ...(p.goal ? ['Goal: ' + md(p.goal), ''] : []),
       ...(p.approach ? ['Approach: ' + md(p.approach), ''] : []),

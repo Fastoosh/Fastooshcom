@@ -24,6 +24,7 @@ export async function loadShowcaseProjects(lang: string): Promise<{
       // Untranslated: per-project translations word the same category
       // differently, and it is used to group and filter.
       category: p.category,
+      categories: p.categories,
       // Client names are brands, and partner credits are matched on them.
       client: p.client,
     })),

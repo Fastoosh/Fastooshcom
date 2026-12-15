@@ -1,11 +1,12 @@
 // Video-first project list: large 16:9 tiles with a silent preview, the client,
 // title and one sentence always visible, and one click to watch with sound.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Layers, Play } from 'lucide-react';
 import { detectVideoProvider, getBunnyAutoThumbnailUrl, getBunnyVideoGuid } from '../../utils/videoProvider';
 import { getStreamLength, getStreamShape } from '../../utils/bunnyStream';
+import { categoriesOf, categorySlug } from '../../utils/projectCategories';
 import { usePreviewTrigger, VideoPreview } from './VideoPreview';
 import { VideoLightbox, type LightboxItem } from './VideoLightbox';
 
@@ -14,6 +15,7 @@ export interface ShowcaseProject {
   slug?: string;
   title: string;
   category: string;
+  categories?: string[] | null;
   imageUrl: string;
   videoUrl?: string;
   client?: string;
@@ -51,9 +53,10 @@ const toItem = (p: ShowcaseProject, url: string, credit: string | null): Lightbo
   sentence: firstSentence(p.description), href: pageOf(p),
 });
 
-function useCredit() {
+/** "with Vadela", the client's name, or null when it would repeat the title. */
+export function useCredit() {
   const { t } = useTranslation();
-  return (p: ShowcaseProject): string | null => {
+  return (p: Pick<ShowcaseProject, 'title' | 'client'>): string | null => {
     const client = norm(p.client);
     const title = norm(p.title);
     if (!client || client === title) return null;
@@ -173,7 +176,7 @@ export function FeaturedShowcase({ projects, categoryLabel }: {
     <>
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 items-start gap-x-8 gap-y-12">
         {projects.map(p => (
-          <Tile key={p.id} project={p} heading="h3" credit={creditFor(p)} categoryLabel={categoryLabel(p.category)} paused={open !== null} onOpen={() => setOpen(playable.indexOf(p))} />
+          <Tile key={p.id} project={p} heading="h3" credit={creditFor(p)} categoryLabel={categoriesOf(p).map(categoryLabel).join(', ')} paused={open !== null} onOpen={() => setOpen(playable.indexOf(p))} />
         ))}
       </div>
       {open !== null && playable[open] && (
@@ -190,14 +193,24 @@ export function ProjectShowcase({ projects, categoryLabel, allLabel }: {
 }) {
   const { t } = useTranslation();
   const creditFor = useCredit();
-  const [category, setCategory] = useState('all');
   const [showAll, setShowAll] = useState(false);
   const [open, setOpen] = useState<{ list: 'main' | 'vertical'; index: number } | null>(null);
   const [nearEnd, setNearEnd] = useState(false);
   const verticalRef = useRef<HTMLDivElement>(null);
 
-  const categories = useMemo(() => [...new Set(projects.map(p => p.category).filter(Boolean))], [projects]);
-  const matching = category === 'all' ? projects : projects.filter(p => p.category === category);
+  const categories = useMemo(() => [...new Set(projects.flatMap(categoriesOf))], [projects]);
+  // Kept in the address, so a filtered list can be shared and Back returns to it.
+  const [params, setParams] = useSearchParams();
+  const category = categories.find(c => categorySlug(c) === params.get('category')) ?? 'all';
+  const chooseCategory = (c: string) => {
+    setParams(prev => {
+      const next = new URLSearchParams(prev);
+      if (c === 'all') next.delete('category'); else next.set('category', categorySlug(c));
+      return next;
+    }, { replace: true, preventScrollReset: true });
+    setShowAll(false);
+  };
+  const matching = category === 'all' ? projects : projects.filter(p => categoriesOf(p).includes(category));
   // Only these can open in the player.
   const playable = matching.filter(p => p.videoUrl?.trim());
   const shown = showAll ? matching : matching.slice(0, FIRST);
@@ -219,7 +232,7 @@ export function ProjectShowcase({ projects, categoryLabel, allLabel }: {
     <>
       <div className="flex flex-wrap gap-2 mb-10 justify-center">
         {['all', ...categories].map(c => (
-          <button key={c} type="button" aria-pressed={c === category} onClick={() => { setCategory(c); setShowAll(false); }}
+          <button key={c} type="button" aria-pressed={c === category} onClick={() => chooseCategory(c)}
             className={`px-4 py-2 rounded-full text-sm cursor-pointer border transition-colors ${c === category ? 'bg-white text-black border-white' : 'bg-white/5 text-white/70 border-white/15 hover:text-white hover:bg-white/10'}`}>
             {c === 'all' ? allLabel : categoryLabel(c)}
           </button>
@@ -228,7 +241,7 @@ export function ProjectShowcase({ projects, categoryLabel, allLabel }: {
 
       <div className="grid grid-cols-1 md:grid-cols-2 items-start gap-x-8 gap-y-14">
         {shown.map(p => (
-          <Tile key={p.id} project={p} heading="h2" credit={creditFor(p)} categoryLabel={categoryLabel(p.category)} paused={!!open} onOpen={() => setOpen({ list: 'main', index: playable.indexOf(p) })} />
+          <Tile key={p.id} project={p} heading="h2" credit={creditFor(p)} categoryLabel={categoriesOf(p).map(categoryLabel).join(', ')} paused={!!open} onOpen={() => setOpen({ list: 'main', index: playable.indexOf(p) })} />
         ))}
       </div>
       {matching.length > shown.length && (
