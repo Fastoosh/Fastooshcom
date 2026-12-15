@@ -31,7 +31,7 @@ const VERTICAL_PER_PROJECT = 2;
 const VERTICAL_PROBES = 12;    // gallery items checked per project
 
 // Partners we produce for: the title is the end brand, so credit reads "with …".
-const PARTNERS: Record<string, string> = { vadela: 'Vadela', adhoc: 'ADHOC' };
+const PARTNERS: Record<string, string> = { vadela: 'Vadela', adhoc: 'ADHOC', technocratie: 'Technocratie', bluelions: 'BlueLions' };
 
 const norm = (s = '') => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 const firstSentence = (s = '') => s.trim().split(/(?<=[.!?؟])\s+/)[0] ?? '';
