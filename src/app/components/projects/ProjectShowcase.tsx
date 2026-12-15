@@ -24,7 +24,7 @@ export interface ShowcaseProject {
   featured?: boolean;
 }
 
-const pageOf = (p: ShowcaseProject) => `/projects/${p.slug || p.id}`;
+export const pageOf = (p: ShowcaseProject) => `/projects/${p.slug || p.id}`;
 const FIRST = 8;               // tiles before "Show all"
 const VERTICAL_MAX = 10;       // videos in the vertical row
 const VERTICAL_PER_PROJECT = 2;
@@ -34,7 +34,7 @@ const VERTICAL_PROBES = 12;    // gallery items checked per project
 const PARTNERS: Record<string, string> = { vadela: 'Vadela', adhoc: 'ADHOC', technocratie: 'Technocratie', bluelions: 'BlueLions' };
 
 const norm = (s = '') => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-const firstSentence = (s = '') => s.trim().split(/(?<=[.!?؟])\s+/)[0] ?? '';
+export const firstSentence = (s = '') => s.trim().split(/(?<=[.!?؟])\s+/)[0] ?? '';
 /** Main video first, then the gallery's videos, each once. Images are left out. */
 function projectVideos(p: ShowcaseProject): string[] {
   const seen = new Set<string>();
@@ -48,7 +48,7 @@ function projectVideos(p: ShowcaseProject): string[] {
 }
 const fmtLength = (s: number) => `${Math.floor(Math.round(s) / 60)}:${String(Math.round(s) % 60).padStart(2, '0')}`;
 
-const toItem = (p: ShowcaseProject, url: string, credit: string | null): LightboxItem => ({
+export const toItem = (p: ShowcaseProject, url: string, credit: string | null): LightboxItem => ({
   url, videos: projectVideos(p), projectId: p.id, title: p.title, credit,
   sentence: firstSentence(p.description), href: pageOf(p),
 });

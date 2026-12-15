@@ -30,6 +30,8 @@ export const router = createBrowserRouter([
     HydrateFallback: Blank,
     children: [
       { index: true,               Component: Home },
+      // New home page, reachable only by its address until it replaces Home.
+      { path: "home-preview",      lazy: page(() => import("./pages/HomeNext"), "HomeNext") },
       { path: "projects",          lazy: page(() => import("./pages/Projects"), "Projects") },
       { path: "projects/:slug",    lazy: page(() => import("./pages/ProjectDetail"), "ProjectDetail") },
       { path: "tools",             lazy: page(() => import("./pages/Tools"), "Tools") },

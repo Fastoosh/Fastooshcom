@@ -55,16 +55,18 @@ interface Props {
   thumbnail?: string;
   /** Start muted on page load. Off: wait for the visitor to press play. */
   autoplay?: boolean;
+  /** Opened by a click (in a pop-up, for example): start at once, with sound. */
+  withSound?: boolean;
 }
 
-export function Showreel({ url, thumbnail, autoplay = true }: Props) {
+export function Showreel({ url, thumbnail, autoplay = true, withSound = false }: Props) {
   const { t } = useTranslation();
   const kind = trackableKind(url);
   // Only Bunny and uploaded files start by themselves here; Vimeo and YouTube
   // have always waited for a click.
   const autoStarts = autoplay && (kind === 'bunny' || kind === 'direct');
 
-  const [clicked, setClicked] = useState(false);
+  const [clicked, setClicked] = useState(withSound);
   const [playing, setPlaying] = useState(false);
   const [showPlay, setShowPlay] = useState(!autoStarts);
   const [thumbFailed, setThumbFailed] = useState(false);
