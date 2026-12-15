@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useRef, useState, useEffect } from 'react';
 import { useNavigate } from 'react-router';
 import { motion } from 'motion/react';
 import { GlassCard } from "../components/shared/GlassCard";
@@ -107,6 +107,9 @@ export function Tools() {
   const [statuses, setStatuses] = useState<{ label: string; color: string }[]>(DEFAULT_STATUSES);
   const [ratings, setRatings] = useState<Record<string, { avg: number; count: number }>>({});
   const [cmsStatusTrans, setCmsStatusTrans] = useState<Record<string, string>>({});
+  // Original image address → light copy saved when the site was published.
+  const [lightImages, setLightImages] = useState<Record<string, string>>({});
+  const loadId = useRef(0);
 
   useEffect(() => { fetchRatings(); }, []);
 
@@ -125,7 +128,70 @@ export function Tools() {
     }
   };
 
+  const showTools = (lang: string, list: any[] | undefined, newStatuses: { label: string; color: string }[] | undefined, trans: Record<string, any>, categoryTrans: Record<string, any>) => {
+    if (newStatuses?.length) {
+      setStatuses(newStatuses);
+    }
+
+    if (lang !== 'en' && (categoryTrans as any)?.toolStatuses) {
+      setCmsStatusTrans((categoryTrans as any).toolStatuses as Record<string, string>);
+    } else {
+      setCmsStatusTrans({});
+    }
+
+    if (list && list.length > 0) {
+      const transformedTools = list.map(tool => {
+        const firstVersion = tool.versions?.[0];
+
+        let price = 'Free';
+        let pricingSuffix = '';
+        if (firstVersion) {
+          if (firstVersion.versionType === 'Free') {
+            price = 'Free';
+          } else if (firstVersion.pricingModel === 'lifetime' && firstVersion.lifetimePrice) {
+            price = firstVersion.lifetimePrice;
+          } else if (firstVersion.pricingModel === 'subscription') {
+            price = firstVersion.monthlyPrice || firstVersion.yearlyPrice || 'Contact';
+            if (firstVersion.monthlyPrice) pricingSuffix = '/mo';
+          }
+        }
+
+        const transformed = {
+          ...tool,
+          price,
+          pricingSuffix,
+          features: firstVersion?.features || [],
+          category: tool.category || 'Tools',
+        };
+
+        const toolTrans = (trans as Record<string, any>)[tool.id];
+        return toolTrans
+          ? { ...transformed, ...deepMergeTranslations(transformed, toolTrans) }
+          : transformed;
+      });
+      setTools(transformedTools);
+    }
+  };
+
+  /** Saved copy of the list, published with the site. Null before the first one. */
+  const loadSnapshot = async (): Promise<any | null> => {
+    try {
+      const snap = await (await fetch('/snapshot/tools.json')).json();
+      return Array.isArray(snap?.tools) ? snap : null;
+    } catch { return null; }
+  };
+
   const loadTools = async (lang = i18n.language) => {
+    const id = ++loadId.current;
+    let fresh = false;
+    // The saved copy first, then the current list from the server over it.
+    loadSnapshot().then(snap => {
+      if (!snap || id !== loadId.current) return;
+      setLightImages(snap.images || {});
+      if (fresh) return;
+      showTools(lang, snap.tools, snap.statuses, snap.langs?.[lang]?.tools || {}, snap.langs?.[lang]?.categories || {});
+      setLoading(false);
+    });
     try {
       const [toolsResponse, settingsResponse, trans, categoryTrans] = await Promise.all([
         api.getTools(),
@@ -134,48 +200,10 @@ export function Tools() {
         lang !== 'en' ? fetchTranslations(lang, 'categories') : Promise.resolve({}),
       ]);
 
-      if (settingsResponse.success && settingsResponse.data?.toolStatuses?.length) {
-        setStatuses(settingsResponse.data.toolStatuses);
-      }
-
-      if (lang !== 'en' && (categoryTrans as any)?.toolStatuses) {
-        setCmsStatusTrans((categoryTrans as any).toolStatuses as Record<string, string>);
-      } else {
-        setCmsStatusTrans({});
-      }
-
-      if (toolsResponse.success && toolsResponse.data && toolsResponse.data.length > 0) {
-        const transformedTools = toolsResponse.data.map(tool => {
-          const firstVersion = tool.versions?.[0];
-
-          let price = 'Free';
-          let pricingSuffix = '';
-          if (firstVersion) {
-            if (firstVersion.versionType === 'Free') {
-              price = 'Free';
-            } else if (firstVersion.pricingModel === 'lifetime' && firstVersion.lifetimePrice) {
-              price = firstVersion.lifetimePrice;
-            } else if (firstVersion.pricingModel === 'subscription') {
-              price = firstVersion.monthlyPrice || firstVersion.yearlyPrice || 'Contact';
-              if (firstVersion.monthlyPrice) pricingSuffix = '/mo';
-            }
-          }
-
-          const transformed = {
-            ...tool,
-            price,
-            pricingSuffix,
-            features: firstVersion?.features || [],
-            category: tool.category || 'Tools',
-          };
-
-          const toolTrans = (trans as Record<string, any>)[tool.id];
-          return toolTrans
-            ? { ...transformed, ...deepMergeTranslations(transformed, toolTrans) }
-            : transformed;
-        });
-        setTools(transformedTools);
-      }
+      if (id !== loadId.current) return;
+      fresh = true;
+      showTools(lang, toolsResponse.success ? toolsResponse.data : undefined,
+        settingsResponse.success ? settingsResponse.data?.toolStatuses : undefined, trans, categoryTrans);
     } catch (error) {
       console.error('Error loading tools:', error);
     }
@@ -255,8 +283,12 @@ export function Tools() {
                   <div className="relative w-full aspect-square flex-shrink-0 overflow-hidden">
                     {tool.imageUrl ? (
                       <img
-                        src={tool.imageUrl}
+                        src={lightImages[tool.imageUrl] ?? tool.imageUrl}
                         alt={tool.name}
+                        width={800}
+                        height={800}
+                        decoding="async"
+                        onError={e => { if (tool.imageUrl && e.currentTarget.src !== tool.imageUrl) e.currentTarget.src = tool.imageUrl; }}
                         className="w-full h-full object-cover"
                       />
                     ) : (

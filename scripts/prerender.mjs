@@ -19,6 +19,7 @@
 // leaves the normal SPA build in place.
 // ─────────────────────────────────────────────────────────────────────────────
 import { readFileSync, writeFileSync, mkdirSync, copyFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -152,6 +153,9 @@ function headTags(p) {
   t.push(`<meta data-prerender name="twitter:title" content="${esc(p.twitterTitle || p.ogTitle || p.title)}" />`);
   t.push(`<meta data-prerender name="twitter:description" content="${esc(p.twitterDescription || p.ogDescription || p.description)}" />`);
   if (p.image) t.push(`<meta data-prerender name="twitter:image" content="${esc(p.image)}" />`);
+  for (const l of p.preload || []) {
+    t.push(`<link data-prerender rel="preload" as="${l.as}" href="${esc(l.href)}"${l.as === 'fetch' ? ' crossorigin' : ''} />`);
+  }
   for (const ld of p.jsonLd || []) {
     // </ inside JSON would close the script tag early.
     t.push(`<script type="application/ld+json" data-prerender-ld>${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>`);
@@ -212,6 +216,36 @@ function writeRoute(route, html) {
 const list = (items) => items.length ? `<ul>${items.map(i => `<li>${i}</li>`).join('')}</ul>` : '';
 const h2 = (t) => `<h2 style="color:#fff;font-size:20px;margin:28px 0 8px">${esc(t)}</h2>`;
 const para = (t) => t ? `<p>${esc(plain(t))}</p>` : '';
+
+// ── Tools page snapshot ───────────────────────────────────────────────────────
+// The tool list and light copies of the card images, served with the site, so
+// the cards show at once instead of waiting for the API. The page still asks
+// the API afterwards, so a change in the admin shows before the next publish.
+async function lightImage(src) {
+  if (!isHttp(src) || !src.includes('/storage/v1/object/public/')) return null;
+  const name = `${createHash('sha1').update(src).digest('hex').slice(0, 16)}.webp`;
+  try {
+    const res = await fetch(`${src.split('?')[0].replace('/object/public/', '/render/image/public/')}?width=800&height=800&resize=contain&quality=78`,
+      { headers: { Accept: 'image/webp' }, signal: AbortSignal.timeout(20000) });
+    if (!res.ok || !res.headers.get('content-type')?.startsWith('image/webp')) return null;
+    writeFileSync(join(DIST, 'snapshot', name), Buffer.from(await res.arrayBuffer()));
+    return `/snapshot/${name}`;
+  } catch { return null; } // the page uses the original
+}
+
+async function writeToolsSnapshot(tools, statuses) {
+  mkdirSync(join(DIST, 'snapshot'), { recursive: true });
+  const images = {};
+  await Promise.all(tools.map(async t => { const i = await lightImage(t.imageUrl); if (i) images[t.imageUrl] = i; }));
+  const langs = {};
+  await Promise.all(['fr', 'ar'].map(async l => {
+    const get = (type) => api(`/translations/${l}/${type}`).catch(() => null);
+    const [trans, categories] = await Promise.all([get('tools'), get('categories')]);
+    langs[l] = { tools: trans || {}, categories: { toolStatuses: categories?.toolStatuses } };
+  }));
+  writeFileSync(join(DIST, 'snapshot/tools.json'), JSON.stringify({ tools, statuses, images, langs }));
+  return [{ as: 'fetch', href: '/snapshot/tools.json' }, ...Object.values(images).slice(0, 3).map(href => ({ as: 'image', href }))];
+}
 
 // ── main ─────────────────────────────────────────────────────────────────────
 async function main() {
@@ -451,7 +485,9 @@ async function main() {
   }
 
   // ── Tools list ──
+  const toolsPreload = await writeToolsSnapshot(toolsRaw, settings?.toolStatuses);
   pages.push({ route: '/tools', key: 'tools', page: {
+    preload: toolsPreload,
     title: 'After Effects Automation Tools for Designers & Studios | Fastoosh',
     description: clip(`Tools by Fastoosh for motion designers: ${tools.map(t => `${t.name}${t.tagline ? ` (${t.tagline})` : ''}`).join(', ')}.`, 160),
     image: (await bestImage('tools', tools[0]?.imageUrl)) || DEFAULT_IMAGE, canonical: url('/tools'),
