@@ -66,7 +66,8 @@ function Player({ item, url }: { item: LightboxItem; url: string }) {
   });
   const cls = 'w-full h-full rounded-xl bg-black border-0';
   return (
-    <div className="mx-auto max-w-full" style={{ aspectRatio: ratio, width: `min(100%, calc(${item.videos.length > 1 ? 58 : 68}dvh * ${ratio}))` }}>
+    <div className={`mx-auto max-w-full ${item.videos.length > 1 ? '[--max-h:58dvh] lg:[--max-h:68dvh]' : '[--max-h:68dvh]'}`}
+      style={{ aspectRatio: ratio, width: `min(100%, calc(var(--max-h) * ${ratio}))` }}>
       {direct
         ? <video ref={frame} src={url} controls autoPlay playsInline className={cls} />
         : <iframe ref={frame} src={playerUrl(url)} title={item.title} allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowFullScreen className={cls} />}
@@ -116,10 +117,12 @@ export function VideoLightbox({ items, index, byProject, onIndex, onClose }: {
           className="fixed inset-0 z-[9991] overflow-y-auto p-4 sm:p-8 outline-none text-white"
           onClick={e => { if (e.target === e.currentTarget) onClose(); }}
         >
-          <div className="max-w-6xl mx-auto">
+          <div className={`mx-auto ${hasMore ? 'max-w-[1500px]' : 'max-w-6xl'}`}>
             <div className="sticky top-0 z-10 flex justify-end mb-3 pointer-events-none">
               <Dialog.Close aria-label={t('projects.showcase.close')} className={`${round} pointer-events-auto bg-neutral-800 hover:bg-neutral-700`}><X className="w-5 h-5" /></Dialog.Close>
             </div>
+            <div className={hasMore ? 'lg:grid lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-6 lg:items-start' : ''}>
+            <div>
             <Player key={url} item={item} url={url} />
             <div className="mt-5 flex items-start gap-3">
               <div className="flex-1 min-w-0">
@@ -137,20 +140,23 @@ export function VideoLightbox({ items, index, byProject, onIndex, onClose }: {
             <div className="mt-5 flex flex-wrap gap-3">
               {hasMore && (
                 <button type="button" onClick={() => grid.current?.scrollIntoView({ behavior: smooth(), block: 'start' })}
-                  className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-white text-black font-medium cursor-pointer hover:bg-white/90">
+                  className="lg:hidden inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-white text-black font-medium cursor-pointer hover:bg-white/90">
                   {t('projects.showcase.seeVideos', { total: item.videos.length })}<ChevronDown className="w-4 h-4" aria-hidden="true" />
                 </button>
               )}
               <Link to="/work-with-us" className="px-5 py-3 rounded-xl bg-gradient-to-r from-violet-600 to-purple-600 hover:from-violet-500 hover:to-fuchsia-500 font-medium">{t('projects.showcase.similar')}</Link>
               <Link to={item.href} className="px-5 py-3 rounded-xl bg-white/10 hover:bg-white/20">{t('projects.showcase.more')}</Link>
             </div>
+            </div>
             {hasMore && (
-              <section ref={grid} className="mt-10 pb-10 scroll-mt-6">
-                <h3 className="text-lg font-semibold mb-4">{t('projects.showcase.allVideos')} <span className="text-white/50 font-normal">({item.videos.length})</span></h3>
+              // Beside the player on large screens, with its own scroll; below it otherwise.
+              <section key={index} ref={grid} className="mt-10 pb-10 scroll-mt-6 lg:mt-0 lg:p-1 lg:pe-2 lg:max-h-[calc(100dvh-7.5rem)] lg:overflow-y-auto lg:overscroll-contain [scrollbar-width:thin] [scrollbar-color:rgba(255,255,255,0.3)_transparent]">
+                <h3 className="text-lg font-semibold mb-4 lg:text-base lg:mb-3">{t('projects.showcase.allVideos')} <span className="text-white/50 font-normal">({item.videos.length})</span></h3>
                 <ProjectVideoGrid videos={item.videos} title={item.title} current={url}
                   onPick={next => { setPicked(next); scroller.current?.scrollTo({ top: 0, behavior: smooth() }); }} />
               </section>
             )}
+            </div>
           </div>
         </Dialog.Content>
       </Dialog.Portal>

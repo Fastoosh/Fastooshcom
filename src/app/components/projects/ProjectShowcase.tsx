@@ -55,8 +55,11 @@ function useCredit() {
   };
 }
 
-function Tile({ project, credit, categoryLabel, onOpen }: {
-  project: ShowcaseProject; credit: string | null; categoryLabel: string; onOpen: () => void;
+function Tile({ project, credit, categoryLabel, paused, onOpen }: {
+  project: ShowcaseProject; credit: string | null; categoryLabel: string;
+  /** No previews behind the open player. */
+  paused: boolean;
+  onOpen: () => void;
 }) {
   const { t } = useTranslation();
   const { ref, active, touch, handlers } = usePreviewTrigger();
@@ -79,7 +82,7 @@ function Tile({ project, credit, categoryLabel, onOpen }: {
   return (
     <button ref={ref} type="button" onClick={onOpen} {...handlers} className="group block w-full text-start cursor-pointer rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-violet-400 focus-visible:ring-offset-4 focus-visible:ring-offset-black">
       <span className="relative block aspect-video rounded-2xl overflow-hidden bg-white/5 border border-white/10">
-        <VideoPreview guid={guid} cover={project.imageUrl} active={active} once={touch} />
+        <VideoPreview guid={guid} cover={project.imageUrl} active={active && !paused} once={touch} />
         {total > 1 && (
           <span className="absolute top-3 end-3 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/70 text-white text-xs">
             <Layers className="w-3 h-3" aria-hidden="true" />{t('projects.showcase.videoCount', { total })}
@@ -100,14 +103,14 @@ function Tile({ project, credit, categoryLabel, onOpen }: {
 
 interface VerticalVideo { url: string; guid: string; project: ShowcaseProject }
 
-function VerticalTile({ video, onOpen }: { video: VerticalVideo; onOpen: () => void }) {
+function VerticalTile({ video, paused, onOpen }: { video: VerticalVideo; paused: boolean; onOpen: () => void }) {
   const { t } = useTranslation();
   const { ref, active, touch, handlers } = usePreviewTrigger();
   return (
     <button ref={ref} type="button" onClick={onOpen} {...handlers} aria-label={t('projects.showcase.play', { title: video.project.title })}
       className="snap-start shrink-0 w-40 sm:w-52 text-start cursor-pointer rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-violet-400">
       <span className="relative block aspect-[9/16] rounded-2xl overflow-hidden bg-white/5 border border-white/10">
-        <VideoPreview guid={video.guid} cover={getBunnyAutoThumbnailUrl(video.url) ?? ''} active={active} once={touch} />
+        <VideoPreview guid={video.guid} cover={getBunnyAutoThumbnailUrl(video.url) ?? ''} active={active && !paused} once={touch} />
       </span>
       <span className="block pt-2 text-sm text-white/80 truncate">{video.project.title}</span>
     </button>
@@ -190,7 +193,7 @@ export function ProjectShowcase({ projects, categoryLabel, allLabel }: {
 
       <div className="grid grid-cols-1 md:grid-cols-2 items-start gap-x-8 gap-y-14">
         {shown.map((p, i) => (
-          <Tile key={p.id} project={p} credit={creditFor(p)} categoryLabel={categoryLabel(p.category)} onOpen={() => setOpen({ list: 'main', index: i })} />
+          <Tile key={p.id} project={p} credit={creditFor(p)} categoryLabel={categoryLabel(p.category)} paused={!!open} onOpen={() => setOpen({ list: 'main', index: i })} />
         ))}
       </div>
       {matching.length > shown.length && (
@@ -207,7 +210,7 @@ export function ProjectShowcase({ projects, categoryLabel, allLabel }: {
             <h2 className="text-3xl md:text-4xl tracking-tight">{t('projects.showcase.verticalTitle')}</h2>
             <p className="mt-2 mb-8 text-white/60">{t('projects.showcase.verticalSubtitle')}</p>
             <div className="flex gap-4 overflow-x-auto snap-x pb-4 p-1">
-              {vertical.map((v, i) => <VerticalTile key={v.guid} video={v} onOpen={() => setOpen({ list: 'vertical', index: i })} />)}
+              {vertical.map((v, i) => <VerticalTile key={v.guid} video={v} paused={!!open} onOpen={() => setOpen({ list: 'vertical', index: i })} />)}
             </div>
           </section>
         )}

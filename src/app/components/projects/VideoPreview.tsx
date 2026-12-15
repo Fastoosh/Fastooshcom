@@ -2,7 +2,7 @@
 // mouse, or once when the tile reaches the middle of the screen on touch
 // devices. Nothing is downloaded until then. Visitors who prefer reduced motion
 // or are saving data only ever see the cover.
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { previewClipUrl } from '../../utils/bunnyStream';
 
 const CLIP_SECONDS = 5;
@@ -28,6 +28,8 @@ export function usePreviewTrigger({ touchPlays = true } = {}) {
   const start = () => {
     if (!allowed || touch) return;
     // Short delay so crossing a tile with the mouse doesn't start a download.
+    // Hover and focus can both fire, so never leave an older timer running.
+    window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => setActive(true), 120);
   };
   const stop = () => {
@@ -48,6 +50,17 @@ export function VideoPreview({ guid, cover, active, once }: {
   const [showing, setShowing] = useState(false);
   const [finished, setFinished] = useState(false);
   const from = useRef(0);
+  const video = useRef<HTMLVideoElement | null>(null);
+  // Stable, so React only calls it on mount and unmount.
+  const attach = useCallback((el: HTMLVideoElement | null) => {
+    if (el) el.muted = true;
+    else if (video.current) {
+      // Browsers keep downloading a removed video until its source is cleared.
+      video.current.removeAttribute('src');
+      video.current.load();
+    }
+    video.current = el;
+  }, []);
   useEffect(() => { if (!active) { setShowing(false); setFinished(false); } }, [active]);
 
   return (
@@ -57,7 +70,7 @@ export function VideoPreview({ guid, cover, active, once }: {
         className="absolute inset-0 w-full h-full object-cover" />
       {active && guid && !finished && (
         <video
-          ref={el => { if (el) el.muted = true; }}
+          ref={attach}
           src={previewClipUrl(guid, once ? 360 : 480)}
           // pointer-events-none: the video must never take the click or focus from the tile.
           muted autoPlay playsInline preload="auto" aria-hidden="true"
