@@ -12,8 +12,10 @@ UPDATE projects SET client = 'Technocratie' WHERE slug IN
   ('cdm', 'elancyl', 'lg', 'total', 'nestle', 'bic', 'carrefour-jeunesse', 'mpox',
    'terroir-du-maroc', 'cdg-capital-morocco');
 UPDATE projects SET client = 'BlueLions' WHERE slug IN ('jti-nwa', 'novacim');
+-- Made directly for the client, without an agency.
+UPDATE projects SET client = 'TBIBCOM' WHERE slug = 'tbibcom';
 
 COMMIT;
 
--- Shows the result (12 projects expected).
-SELECT title, client FROM projects WHERE client IN ('Technocratie', 'BlueLions') ORDER BY client, order_index;
+-- Shows the result (13 projects expected).
+SELECT title, client FROM projects WHERE client IN ('Technocratie', 'BlueLions', 'TBIBCOM') ORDER BY client, order_index;
