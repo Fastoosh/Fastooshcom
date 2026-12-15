@@ -17,6 +17,21 @@ export function dataUrlToFile(dataUrl: string, name = 'cover'): File {
   return new File([bytes], `${name}.${type.slice(6).replace('jpeg', 'jpg')}`, { type });
 }
 
+/** Load an image's bytes. The browser goes first: Bunny only answers requests
+ *  coming from our site, so our server can't fetch it. Hosts that refuse the
+ *  browser (YouTube, Vimeo) go through the server instead. */
+export async function fetchImageBlob(url: string): Promise<Blob> {
+  try {
+    const res = await fetch(url, { cache: 'no-store' });
+    if (res.ok) return await res.blob();
+  } catch { /* blocked by the other site: use the server */ }
+  const res = await fetch(`${API_BASE}/admin/proxy-image?url=${encodeURIComponent(url)}`, {
+    headers: { Authorization: `Bearer ${publicAnonKey}`, 'X-Admin-Token': localStorage.getItem('admin_token') ?? '' },
+  });
+  if (!res.ok) throw new Error('The image could not be loaded.');
+  return res.blob();
+}
+
 /** Upload as is; returns the permanent public URL. */
 export async function uploadImageFile(file: File): Promise<string> {
   const form = new FormData();

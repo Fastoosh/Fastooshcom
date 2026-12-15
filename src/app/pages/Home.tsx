@@ -1,6 +1,5 @@
-import { useState, useEffect, useRef } from "react";
-import { getBunnyEmbedUrl } from '../utils/videoProvider';
-import { useVideoWatchTracking, trackableKind } from '../hooks/useVideoWatchTracking';
+import { useState, useEffect } from "react";
+import { Showreel } from '../components/home/Showreel';
 import { NeonButton } from "../components/shared/NeonButton";
 import { GlassCard } from "../components/shared/GlassCard";
 import { AvailabilityBadge } from "../components/shared/AvailabilityBadge";
@@ -153,62 +152,7 @@ export function Home() {
     }
   };
 
-  const getEmbedUrl = (url: string) => {
-    if (!url) return '';
-    if (url.includes('youtube.com') || url.includes('youtu.be')) {
-      const videoId = url.includes('youtu.be')
-        ? url.split('youtu.be/')[1]?.split('?')[0]
-        : url.split('v=')[1]?.split('&')[0];
-      return videoId
-        ? `https://www.youtube.com/embed/${videoId}?enablejsapi=1&origin=${encodeURIComponent(window.location.origin)}`
-        : url;
-    }
-    if (url.includes('vimeo.com')) {
-      const videoId = url.split('vimeo.com/')[1]?.split('?')[0]?.split('/').pop();
-      if (videoId) return `https://player.vimeo.com/video/${videoId}`;
-    }
-    // Bunny Stream — pass the embed URL through with autoplay params. Muted
-    // is required for browsers to allow autoplay without a prior user
-    // gesture (same tradeoff as ProjectDetail).
-    // Always use the standard iframe.mediadelivery.net/embed player: the
-    // player.mediadelivery.net/play page (a link Bunny also hands out) never
-    // reports play/pause to the site, so the showreel recorded nothing.
-    if (url.includes('mediadelivery.net') || url.includes('b-cdn.net')) {
-      const params = new URLSearchParams({
-        autoplay: 'true',
-        muted:    'true',
-        loop:     'false',
-        preload:  'true',
-      });
-      return `${getBunnyEmbedUrl(url)}?${params.toString()}`;
-    }
-    return url;
-  };
-
   const c = homeContent;
-  const embedUrl = getEmbedUrl(c.showreelUrl);
-  
-  // ── Showreel video tracking ────────────────────────────────────────────────
-  // Same tracker as the project gallery: a view on first real play, watch time
-  // only while on screen, and one "stayed" once it was watched ≥5s on screen.
-  const showreelIframeRef = useRef<HTMLIFrameElement>(null);
-  const postShowreel = (body: Record<string, unknown>) => {
-    fetch(`${API_BASE}/showreel/video-view`, {
-      method:    'POST',
-      headers:   { 'Authorization': `Bearer ${publicAnonKey}`, 'Content-Type': 'application/json' },
-      body:      JSON.stringify(body),
-      keepalive: true,
-    }).catch(err => console.warn('[ShowreelTrack] send failed:', err));
-  };
-  useVideoWatchTracking({
-    elementRef: showreelIframeRef,
-    kind:       trackableKind(c.showreelUrl),
-    enabled:    !!(c.showreelUrl && embedUrl),
-    bindKey:    embedUrl,
-    onView:     () => postShowreel({ addView: true, watchSeconds: 0 }),
-    onWatch:    (secs, engaged) => postShowreel({ addView: false, watchSeconds: secs, engaged }),
-  });
-  // ──────────────────────────────────────────────────────────────────────────
 
   return (
     <div className="relative">
@@ -252,7 +196,7 @@ export function Home() {
           <motion.div initial={{ opacity: 0, y: 40 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.8, delay: 0.5 }} className="pt-12">
             <GlassCard neonBorder className="aspect-video overflow-hidden">
               {c.showreelUrl ? (
-                <iframe ref={showreelIframeRef} src={embedUrl} className="w-full h-full" allow="autoplay; fullscreen; picture-in-picture" allowFullScreen title="Fastoosh Showreel" />
+                <Showreel key={c.showreelUrl} url={c.showreelUrl} thumbnail={c.showreelThumbnail} autoplay={c.showreelAutoplay !== false} />
               ) : (
                 <div className="w-full h-full bg-gradient-to-br from-purple-900/20 to-blue-900/20 flex items-center justify-center">
                   <div className="text-center space-y-4">

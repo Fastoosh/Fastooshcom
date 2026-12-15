@@ -281,8 +281,8 @@ async function main() {
   };
 
   const showreel = videoInfo(home?.showreelUrl || settings?.showreelUrl);
-  const DEFAULT_IMAGE = await bestImage('default', settings?.defaultOgImage, showreel?.thumb);
-  const SHOWREEL_THUMB = showreel ? await bestImage('showreel', showreel.thumb) : null;
+  const DEFAULT_IMAGE = await bestImage('default', settings?.defaultOgImage, home?.showreelThumbnail, showreel?.thumb);
+  const SHOWREEL_THUMB = showreel ? await bestImage('showreel', home?.showreelThumbnail, showreel.thumb) : null;
   const LOGO = await bestImage('logo', settings?.logoDarkUrl, settings?.logoUrl);
   const sameAs = Object.values(settings?.socialLinks || {}).filter(isHttp);
 

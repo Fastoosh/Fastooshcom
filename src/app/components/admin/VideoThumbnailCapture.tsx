@@ -7,6 +7,7 @@ import {
   ZoomIn, ZoomOut, Check, Scissors,
 } from "lucide-react";
 import { Button } from "../ui/button";
+import { fetchImageBlob } from "../../utils/uploadImage";
 import { projectId, publicAnonKey } from "/utils/supabase/info";
 
 const API_BASE = `https://${projectId}.supabase.co/functions/v1/make-server-e07959ec`;
@@ -17,6 +18,9 @@ interface Props {
   initialFrames?: string[];
   onApply: (frames: string[], selectedIndex: number | null) => void;
   onClose: () => void;
+  /** Crop shape. 1 (default) = square project covers, 16/9 = wide. */
+  cropAspect?: number;
+  applyLabel?: string;
 }
 
 type Area = { x: number; y: number; width: number; height: number };
@@ -31,7 +35,7 @@ function fmtTime(secs: number): string {
 
 function detectType(url: string): "direct" | "youtube" | "vimeo" | "bunny" | "unknown" {
   if (/\.(mp4|webm|mov|avi)(\?|$)/i.test(url)) return "direct";
-  if (url.includes("iframe.mediadelivery.net") || url.includes("b-cdn.net")) return "bunny";
+  if (url.includes("mediadelivery.net") || url.includes("b-cdn.net")) return "bunny";
   if (url.includes("youtube.com") || url.includes("youtu.be")) return "youtube";
   if (url.includes("vimeo.com")) return "vimeo";
   return "unknown";
@@ -70,61 +74,42 @@ function getBunnyDirectMp4(url: string): string | null {
   return `https://${getBunnyCdnHost(url)}/${guid}/play_720p.mp4`;
 }
 
-/** Draws the cropped region onto a canvas and returns a JPEG data URL (800×800). */
-async function getCroppedImg(imageSrc: string, pixelCrop: Area): Promise<string> {
-  // For external http/https URLs, fetch through the server proxy so canvas
-  // can read pixels without CORS restrictions.
-  const adminToken = localStorage.getItem("admin_token") ?? "";
-  const { publicAnonKey: anonKey } = await import("/utils/supabase/info");
-  const { projectId: pid }         = await import("/utils/supabase/info");
-
-  let srcToLoad = imageSrc;
-  if (imageSrc.startsWith("http://") || imageSrc.startsWith("https://")) {
-    const base = `https://${pid}.supabase.co/functions/v1/make-server-e07959ec`;
-    srcToLoad = `${base}/admin/proxy-image?url=${encodeURIComponent(imageSrc)}`;
-  }
+/** Draws the cropped region onto a canvas and returns a JPEG data URL (800px square, or 1280px wide). */
+async function getCroppedImg(imageSrc: string, pixelCrop: Area, aspect = 1): Promise<string> {
+  // Load remote images as a blob so the canvas may read their pixels.
+  const isRemote = /^https?:\/\//i.test(imageSrc);
+  const src = isRemote ? URL.createObjectURL(await fetchImageBlob(imageSrc)) : imageSrc;
 
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.crossOrigin = "anonymous";
     img.onload = () => {
-      const OUT = 800;
+      const outW = aspect === 1 ? 800 : 1280;
+      const outH = Math.round(outW / aspect);
       const canvas = document.createElement("canvas");
-      canvas.width = OUT;
-      canvas.height = OUT;
+      canvas.width = outW;
+      canvas.height = outH;
       const ctx = canvas.getContext("2d");
       if (!ctx) { reject("No canvas context"); return; }
       ctx.drawImage(
         img,
         pixelCrop.x, pixelCrop.y,
         pixelCrop.width, pixelCrop.height,
-        0, 0, OUT, OUT,
+        0, 0, outW, outH,
       );
       try { resolve(canvas.toDataURL("image/jpeg", 0.95)); }
       catch (e) { reject(e); }
     };
     img.onerror = () => reject("Image failed to load — check proxy or network.");
 
-    // For the proxied URL we need auth headers, but <img> can't send them.
-    // So fetch as blob first, then use object URL.
-    if (srcToLoad !== imageSrc) {
-      fetch(srcToLoad, {
-        headers: {
-          Authorization: `Bearer ${anonKey}`,
-          "X-Admin-Token": adminToken,
-        },
-      })
-        .then(r => r.blob())
-        .then(blob => { img.src = URL.createObjectURL(blob); })
-        .catch(reject);
-    } else {
-      img.src = srcToLoad;
-    }
+    img.src = src;
   });
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-export function VideoThumbnailCapture({ videoUrl, initialFrames = [], onApply, onClose }: Props) {
+export function VideoThumbnailCapture({ videoUrl, initialFrames = [], onApply, onClose, cropAspect = 1, applyLabel = "Apply as Project Image" }: Props) {
+  const isSquare = cropAspect === 1;
+  const shape = isSquare ? "square" : "16:9";
   const type = detectType(videoUrl);
   const vmId = type === "vimeo"   ? getVimeoId(videoUrl)   : null;
   const ytId = type === "youtube" ? getYouTubeId(videoUrl) : null;
@@ -345,7 +330,7 @@ export function VideoThumbnailCapture({ videoUrl, initialFrames = [], onApply, o
     setCropLoading(true);
     setCropError("");
     try {
-      const croppedDataUrl = await getCroppedImg(cropImage, croppedAreaPx);
+      const croppedDataUrl = await getCroppedImg(cropImage, croppedAreaPx, cropAspect);
       // Register this URL as a square-cropped frame
       setSquareFrames(prev => new Set(prev).add(croppedDataUrl.slice(0, 100)));
       // Append the cropped image as a NEW entry right after the original,
@@ -357,7 +342,7 @@ export function VideoThumbnailCapture({ videoUrl, initialFrames = [], onApply, o
       });
       setSelectedIndex(cropTargetIndex + 1);
       setCropMode(false);
-      setStatusMsg("✅ Cropped square added — selected and ready to apply");
+      setStatusMsg("✅ Cropped image added — selected and ready to apply");
       setTimeout(() => setStatusMsg(""), 4000);
     } catch (err) {
       setCropError(`Could not crop: ${String(err)}`);
@@ -396,18 +381,18 @@ export function VideoThumbnailCapture({ videoUrl, initialFrames = [], onApply, o
                   <ChevronLeft className="w-5 h-5" />
                 </button>
               )}
-              {cropMode ? "Crop to Square" : "Select Video Thumbnail"}
+              {cropMode ? `Crop to ${isSquare ? "Square" : "16:9"}` : "Select Video Thumbnail"}
             </h3>
             <p className="text-xs text-white/40 mt-0.5">
               {cropMode
-                ? "Drag to reposition · Scroll or use the slider to zoom · Locked to 1:1 square"
+                ? `Drag to reposition · Scroll or use the slider to zoom · Locked to ${isSquare ? "1:1 square" : "16:9"}`
                 : type === "bunny"
                 ? "Bunny auto thumbnail loaded · scrub the 720p stream to capture more · crop any"
                 : isDirectPath
                 ? "Play · Pause · Step frame-by-frame · Capture HD frame · Crop any thumbnail"
                 : type === "vimeo"
-                ? "Thumbnails from Vimeo Pictures API — select one, then crop to square"
-                : "Select from YouTube quality variants — then crop to square for the project card"}
+                ? `Thumbnails from Vimeo Pictures API — select one, then crop to ${shape}`
+                : `Select from YouTube quality variants, then crop to ${shape}`}
             </p>
           </div>
           <button onClick={onClose} className="text-white/50 hover:text-white transition-colors p-1">
@@ -524,7 +509,7 @@ export function VideoThumbnailCapture({ videoUrl, initialFrames = [], onApply, o
                   {loading ? <><Loader2 className="w-4 h-4 animate-spin" /> Loading…</> : <><RefreshCw className="w-4 h-4" /> Reload Thumbnails</>}
                 </button>
                 <p className="text-center text-xs text-white/30 mt-2">
-                  Fetched from the Vimeo Pictures API · select one → crop to square
+                  Fetched from the Vimeo Pictures API · select one → crop to {shape}
                 </p>
               </div>
             )}
@@ -554,7 +539,7 @@ export function VideoThumbnailCapture({ videoUrl, initialFrames = [], onApply, o
                     image={cropImage}
                     crop={crop}
                     zoom={zoom}
-                    aspect={1}
+                    aspect={cropAspect}
                     onCropChange={setCrop}
                     onZoomChange={setZoom}
                     onCropComplete={(_: Area, pxArea: Area) => setCroppedAreaPx(pxArea)}
@@ -569,7 +554,7 @@ export function VideoThumbnailCapture({ videoUrl, initialFrames = [], onApply, o
                   {/* Square badge */}
                   <div className="absolute top-3 left-3 bg-purple-600/90 text-white text-[11px] font-bold px-2.5 py-1 rounded-full flex items-center gap-1.5 z-10">
                     <Scissors className="w-3 h-3" />
-                    1:1 Square · 800×800 px output
+                    {isSquare ? "1:1 Square · 800×800 px output" : "16:9 · 1280×720 px output"}
                   </div>
                 </div>
 
@@ -592,7 +577,7 @@ export function VideoThumbnailCapture({ videoUrl, initialFrames = [], onApply, o
                   </div>
                   <div className="flex items-center gap-2 text-xs text-white/30 justify-center">
                     <Crop className="w-3.5 h-3.5" />
-                    Drag to reposition the image inside the square crop area
+                    Drag to reposition the image inside the {shape} crop area
                   </div>
                   {cropError && (
                     <p className="text-xs text-red-400 bg-red-500/10 px-3 py-2 rounded-lg border border-red-500/20">{cropError}</p>
@@ -674,7 +659,7 @@ export function VideoThumbnailCapture({ videoUrl, initialFrames = [], onApply, o
                             <img
                               src={frame}
                               alt={`Thumbnail ${i + 1}`}
-                              className={`w-full object-cover bg-white/5 ${squareFrames.has(frame.slice(0, 100)) ? "aspect-square" : "aspect-video"}`}
+                              className={`w-full object-cover bg-white/5 ${isSquare && squareFrames.has(frame.slice(0, 100)) ? "aspect-square" : "aspect-video"}`}
                               loading="lazy"
                               onError={e => {
                                 const el = e.target as HTMLImageElement;
@@ -703,7 +688,7 @@ export function VideoThumbnailCapture({ videoUrl, initialFrames = [], onApply, o
                               <button
                                 type="button"
                                 onClick={e => { e.stopPropagation(); setSelectedIndex(i); enterCropMode(i); }}
-                                title="Crop to square"
+                                title={`Crop to ${shape}`}
                                 className="bg-purple-600/90 hover:bg-purple-500 text-white rounded-full p-1.5 transition-all shadow"
                               >
                                 <Scissors className="w-3 h-3" />
@@ -735,7 +720,7 @@ export function VideoThumbnailCapture({ videoUrl, initialFrames = [], onApply, o
                             onClick={() => enterCropMode(selectedIndex)}
                             className="text-purple-400 hover:text-purple-300 underline underline-offset-2 transition-colors"
                           >
-                            crop to square
+                            crop to {shape}
                           </button>
                           {" "}or apply as-is
                         </>
@@ -755,7 +740,7 @@ export function VideoThumbnailCapture({ videoUrl, initialFrames = [], onApply, o
                     disabled={selectedIndex === null}
                     className="bg-gradient-to-r from-purple-600 to-blue-600 hover:from-purple-500 hover:to-blue-500 text-white disabled:opacity-40 disabled:cursor-not-allowed"
                   >
-                    Apply as Project Image
+                    {applyLabel}
                   </Button>
                 </div>
               </>

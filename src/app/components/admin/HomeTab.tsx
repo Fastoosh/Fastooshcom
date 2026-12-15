@@ -5,6 +5,7 @@ import { Input } from '../ui/input';
 import { Textarea } from '../ui/textarea';
 import { AdminSelect } from './AdminSelect';
 import { AIImproveModal } from './AIImproveModal';
+import { ShowreelField } from './ShowreelField';
 import {
   Save, Sparkles, ChevronDown, ChevronRight, Loader2, Plus, Trash2,
   X, CheckCircle2, AlertCircle, Wand2, RotateCcw,
@@ -97,6 +98,8 @@ export interface HomeContent {
   heroCta1Text: string;
   heroCta2Text: string;
   showreelUrl: string;
+  showreelThumbnail?: string;
+  showreelAutoplay?: boolean; // unset = on
   testimonialQuote: string;
   testimonialAuthor: string;
   testimonialRole: string;
@@ -404,34 +407,9 @@ function FieldLabel({ label, hint, onAI }: { label: string; hint?: string; onAI?
 // ── Hero ──────────────────────────────────────────────────────────────────────
 function HeroSection({ content, setContent }: { content: HomeContent; setContent: any }) {
   const set = (key: keyof HomeContent, val: string) => setContent((p: HomeContent) => ({ ...p, [key]: val }));
-  const [uploading, setUploading] = useState(false);
-  const [videoInputMode, setVideoInputMode] = useState<'url' | 'upload'>('url');
   const [activeImprove, setActiveImprove] = useState<ImproveState>(null);
   const ai = (fieldKey: string, fieldLabel: string, currentValue: string, onApply: (v: string) => void) =>
     setActiveImprove({ fieldKey, fieldLabel, currentValue, onApply });
-
-  const handleVideoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setUploading(true);
-    try {
-      const token = localStorage.getItem('admin_token');
-      const fd = new FormData();
-      fd.append('file', file);
-      const res = await fetch(`${API_BASE}/upload-video`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${publicAnonKey}`, 'X-Admin-Token': token || '' },
-        body: fd,
-      });
-      const data = await res.json();
-      if (data.success) set('showreelUrl', data.data.url);
-      else console.error('Video upload error:', data.error);
-    } catch (err) {
-      console.error('Video upload error:', err);
-    } finally {
-      setUploading(false);
-    }
-  };
 
   return (
     <div className="space-y-4">
@@ -460,59 +438,7 @@ function HeroSection({ content, setContent }: { content: HomeContent; setContent
         </div>
       </div>
 
-      {/* Showreel */}
-      <div className="p-4 bg-white/5 rounded-xl border border-white/10 space-y-3">
-        <div className="flex items-center gap-2">
-          <Video className="w-4 h-4 text-purple-400" />
-          <span className="text-white/70 text-sm font-medium">Showreel Video</span>
-        </div>
-        <div className="flex gap-2">
-          <button
-            type="button"
-            onClick={() => setVideoInputMode('url')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${videoInputMode === 'url' ? 'bg-purple-500 text-white' : 'bg-white/10 text-white/50 hover:bg-white/15'}`}
-          >
-            Paste URL
-          </button>
-          <button
-            type="button"
-            onClick={() => setVideoInputMode('upload')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${videoInputMode === 'upload' ? 'bg-purple-500 text-white' : 'bg-white/10 text-white/50 hover:bg-white/15'}`}
-          >
-            Upload File
-          </button>
-        </div>
-        {videoInputMode === 'url' ? (
-          <div>
-            <Input
-              value={content.showreelUrl || ''}
-              onChange={e => set('showreelUrl', e.target.value)}
-              placeholder="Bunny embed URL, https://player.vimeo.com/... or YouTube URL"
-              className="bg-black/40 border-white/10 text-white text-sm"
-            />
-            <p className="text-white/30 text-xs mt-1">Accepts Bunny Stream, Vimeo, YouTube, or any direct embed URL.</p>
-          </div>
-        ) : (
-          <div>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => document.getElementById('homeShowreelUpload')?.click()}
-              disabled={uploading}
-              className="w-full text-sm border-white/25 text-white hover:bg-white/10 hover:border-white/40 bg-transparent"
-            >
-              {uploading ? <><Loader2 className="w-3.5 h-3.5 animate-spin mr-1.5" />Uploading…</> : 'Choose video file to upload'}
-            </Button>
-            <input type="file" id="homeShowreelUpload" accept="video/*" onChange={handleVideoUpload} className="hidden" />
-            <p className="text-white/30 text-xs mt-1">Supported: MP4, MOV, AVI, WebM (max 100MB)</p>
-          </div>
-        )}
-        {content.showreelUrl && (
-          <p className="text-green-400 text-xs flex items-center gap-1">
-            <CheckCircle2 className="w-3 h-3" /> Showreel URL set
-          </p>
-        )}
-      </div>
+      <ShowreelField value={content} onChange={patch => setContent((p: HomeContent) => ({ ...p, ...patch }))} />
 
       {activeImprove && (
         <AIImproveModal
