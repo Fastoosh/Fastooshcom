@@ -76,7 +76,8 @@ const SECTIONS: Section[] = [
     bgColor: 'bg-cyan-500/5',
     intro: 'Full CRUD management for portfolio projects. Each project has a title, slug, description, cover image, video link, tags, category, year, deliverables, and a media gallery.',
     steps: [
-      { text: 'Click "+ New Project" to open the project form.' },
+      { text: 'Click "Import from Bunny collections" to turn collections into project drafts: it finds the ones not on the site yet and suggests the main video, cover, gallery, client, category and year.', tip: 'Check each draft before pressing Publish. Published projects are visible right away.' },
+      { text: 'Or click "Add Project" to open an empty project form.' },
       { text: 'Fill in the title — the slug is generated automatically but can be edited.', tip: 'The slug is used in the public URL: /projects/{slug}' },
       { text: 'Paste a Vimeo video URL in the "Video" field and use the picker to browse your Vimeo library.' },
       { text: 'Add gallery images or videos in the Media section; they appear in the project detail lightbox.' },

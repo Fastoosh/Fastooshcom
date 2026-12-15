@@ -81,6 +81,13 @@ export function ProjectForm({
     featured: project.featured || false,
   });
   const markSaved = useDirtyTracking(formData, onDirtyChange);
+  // A draft handed over by the Bunny importer is already filled in but not saved
+  // yet, so leaving must warn even before the first edit.
+  const isNewProject = project.id.startsWith('project-');
+  React.useEffect(() => {
+    if (isNewProject && project.title) onDirtyChange?.(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [uploading, setUploading] = useState(false);
   const [imageInputMode, setImageInputMode] = useState<'url' | 'upload'>('url');
   const [screenshotsInputMode, setScreenshotsInputMode] = useState<'url' | 'upload' | 'bunny' | 'bunny-lib' | 'vimeo'>('url');
@@ -382,7 +389,7 @@ export function ProjectForm({
       <div className="mb-6">
         <div className="flex items-center justify-between mb-3">
           <h3 className="text-xl font-bold text-white">
-            {project.title ? 'Edit Project' : 'New Project'}
+            {isNewProject ? 'New Project' : 'Edit Project'}
           </h3>
           <div className="flex items-center gap-2">
             <button

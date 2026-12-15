@@ -355,6 +355,8 @@ export function Admin() {
       if (result.success) {
         bustApiCache('projects');
         if (isEditing) bustApiCache(`project:${project.id}`);
+        // loadData remounts the form: point it at the saved record, not the unsaved draft.
+        else if (result.data?.id) setEditingProject(result.data);
         await loadData();
         return { success: true, message: isEditing ? 'Project updated successfully!' : 'Project created successfully!' };
       } else {
@@ -977,6 +979,7 @@ export function Admin() {
               reorderProjects={reorderProjects}
               addProjectCategory={addProjectCategory}
               removeProjectCategory={removeProjectCategory}
+              refreshProjects={() => { bustApiCache('projects'); return loadData(); }}
             />
           </TabsContent>
 

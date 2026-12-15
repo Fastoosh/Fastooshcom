@@ -1,12 +1,16 @@
 // ProjectsTab — split out of pages/Admin.tsx.
+import { useState } from 'react';
 import { DndProvider } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
-import { Plus, X } from 'lucide-react';
+import { FolderInput, Plus, X } from 'lucide-react';
 import { DraggableProjectCard } from './DraggableProjectCard';
 import { type Project, type Settings } from './adminShared';
 import { ProjectForm } from './ProjectForm';
+import { BunnyImportModal } from './BunnyImportModal';
+
+const DEFAULT_CATEGORIES = ['Motion Design', 'Branding', '3D Animation', 'Video Editing', 'VFX', 'UI/UX Animation', 'Other'];
 
 export interface ProjectsTabProps {
   projects: Project[];
@@ -25,9 +29,13 @@ export interface ProjectsTabProps {
   reorderProjects: (idsOverride?: string[]) => void | Promise<void>;
   addProjectCategory: () => void | Promise<void>;
   removeProjectCategory: (index: number) => void | Promise<void>;
+  /** Reload the list after the Bunny importer published projects. */
+  refreshProjects: () => void | Promise<void>;
 }
 
-export function ProjectsTab({ projects, settings, setFormDirty, leaveForm, newProjectCat, setNewProjectCat, catSaving, editingProject, setEditingProject, saveProject, deleteProject, moveProject, stepProject, reorderProjects, addProjectCategory, removeProjectCategory }: ProjectsTabProps) {
+export function ProjectsTab({ projects, settings, setFormDirty, leaveForm, newProjectCat, setNewProjectCat, catSaving, editingProject, setEditingProject, saveProject, deleteProject, moveProject, stepProject, reorderProjects, addProjectCategory, removeProjectCategory, refreshProjects }: ProjectsTabProps) {
+  const [importing, setImporting] = useState(false);
+  const categories = settings.projectCategories?.length ? settings.projectCategories : DEFAULT_CATEGORIES;
   return (
     <>
     <div className="flex flex-col lg:flex-row gap-0 lg:h-[calc(100vh-4rem)] -m-3 sm:-m-5 lg:-m-8">
@@ -60,6 +68,16 @@ export function ProjectsTab({ projects, settings, setFormDirty, leaveForm, newPr
             <Plus className="w-3.5 h-3.5 mr-1" />
             Add Project
           </Button>
+        </div>
+        <div className="px-3 pt-3">
+          <button
+            type="button"
+            onClick={() => leaveForm(() => { setEditingProject(null); setImporting(true); })}
+            className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-medium text-orange-200 bg-orange-500/10 border border-orange-500/25 hover:bg-orange-500/20 transition-colors"
+          >
+            <FolderInput className="w-3.5 h-3.5" />
+            Import from Bunny collections
+          </button>
         </div>
     
         {/* Project list */}
@@ -131,7 +149,7 @@ export function ProjectsTab({ projects, settings, setFormDirty, leaveForm, newPr
               onSave={saveProject}
               onCancel={() => leaveForm(() => setEditingProject(null))}
               onDirtyChange={setFormDirty}
-              categories={settings.projectCategories || ['Motion Design', 'Branding', '3D Animation', 'Video Editing', 'VFX', 'UI/UX Animation', 'Other']}
+              categories={categories}
             />
           </div>
         ) : (
@@ -145,6 +163,19 @@ export function ProjectsTab({ projects, settings, setFormDirty, leaveForm, newPr
         )}
       </div>
     </div>
+    {importing && (
+      <BunnyImportModal
+        projects={projects}
+        categories={categories}
+        onClose={(createdAny) => { setImporting(false); if (createdAny) refreshProjects(); }}
+        onOpenInForm={(project, createdAny) => { setImporting(false); setEditingProject(project); if (createdAny) refreshProjects(); }}
+        onOpenExisting={(id, createdAny) => {
+          setImporting(false);
+          setEditingProject(projects.find(p => p.id === id) ?? null);
+          if (createdAny) refreshProjects();
+        }}
+      />
+    )}
     </>
   );
 }
