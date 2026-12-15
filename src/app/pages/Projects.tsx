@@ -42,6 +42,8 @@ export function Projects() {
             : {}),
           // Untranslated: per-project translations word the same category differently.
           baseCategory: p.category,
+          // Client names are brands, and partner credits are matched on them.
+          client: p.client,
         }));
         setProjects(merged);
       }

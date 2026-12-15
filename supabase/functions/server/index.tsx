@@ -1499,17 +1499,17 @@ app.post("/make-server-e07959ec/admin/generate-project-content", requireAuth, as
     ].filter(Boolean).join('\n') : (project.description?.trim() ? `Existing description (context): "${project.description.trim()}"` : '');
 
     let schemaLines = '';
-    if (gen.description)  schemaLines += `  "description": "<1-2 sentence card description. HARD LIMIT: 250 characters>",\n`;
+    if (gen.description)  schemaLines += `  "description": "<1-2 sentence card description, first sentence under 15 words. HARD LIMIT: 250 characters>",\n`;
     if (gen.goal)         schemaLines += `  "goal": "<2-3 sentences: what the client needed and why>",\n`;
     if (gen.approach)     schemaLines += `  "approach": "<2-3 sentences: creative process and techniques used>",\n`;
-    if (gen.outcome)      schemaLines += `  "outcome": "<2-3 sentences: results, impact, client reaction>",\n`;
+    if (gen.outcome)      schemaLines += `  "outcome": "<1-2 sentences: what was delivered>",\n`;
     if (gen.tags)         schemaLines += `  "tags": ["<tag1>", "<tag2>", "<tag3>", "<tag4>"],\n`;
     if (gen.deliverables) schemaLines += `  "deliverables": ["<deliverable 1>", "<deliverable 2>", "<deliverable 3>"],\n`;
 
     const clientHint = project.client?.trim() ? `\nClient: "${project.client.trim()}"` : '';
     const modeInstruction = improveExisting
-      ? `REWRITE and IMPROVE the existing copy. Make it more compelling and polished.`
-      : `Generate professional marketing copy for this project.`;
+      ? `REWRITE the existing copy so it is clearer and shorter. Drop any result or client reaction that has no source.`
+      : `Write short, factual portfolio copy for this project.`;
 
     const prompt = `You are a copywriter for Fastoosh, a premium motion design studio. ${modeInstruction} Return ONLY valid JSON — no markdown fences, no extra text.
 
@@ -1517,14 +1517,16 @@ Project Title: "${title}"
 Category: "${category}"${clientHint}${instructionLine}${existingCtx ? '\n' + existingCtx : ''}
 
 Rules:
-- description: 1-2 sentences, max 250 characters HARD LIMIT, shown on project cards
+- Only state facts given above. Never invent results, statistics, quotes, awards, client reactions, tools or collaborations; leave out what you don't know
+- Plain, concrete wording; no superlatives or marketing filler
+- description: 1-2 sentences, max 250 characters HARD LIMIT, shown on project cards. The first sentence is shown alone on the Projects page: under 15 words, saying what was made and for whom
 - goal: what challenge the client faced and what they needed
-- approach: the creative process, tools, and techniques Fastoosh used
-- outcome: the impact, results, and client reaction — specific and compelling
+- approach: how the work was made, without naming tools or techniques that aren't given above
+- outcome: what was delivered (formats, number of videos, where they are used). Mention results or client feedback only if they are given above
 - tags: 3-5 short industry tags like "Motion Design", "After Effects", "Brand Identity"
-- deliverables: 3-5 concrete deliverables like "90-second hero video", "Social media cutdowns (9:16 + 1:1)"
+- deliverables: 3-5 concrete deliverables like "Main video", "Vertical social media versions"; give lengths or counts only if they are given above
 - Be specific to "${title}" — avoid generic filler
-${improveExisting ? '- REWRITE mode: elevate existing copy, do not repeat it verbatim\n' : ''}
+${improveExisting ? '- REWRITE mode: improve the existing copy, do not repeat it verbatim\n' : ''}
 Return exactly this JSON:
 {
 ${schemaLines}}`;
