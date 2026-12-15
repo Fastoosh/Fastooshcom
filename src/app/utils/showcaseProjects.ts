@@ -4,11 +4,13 @@ import { api } from './api';
 import { deepMergeTranslations, fetchTranslations } from './translations';
 import type { ShowcaseProject } from '../components/projects/ProjectShowcase';
 
-export async function loadShowcaseProjects(lang: string): Promise<{
+export interface ShowcaseData {
   projects: ShowcaseProject[];
   /** English category → translated label. Empty in English. */
   categoryLabels: Record<string, string>;
-}> {
+}
+
+export async function loadShowcaseProjects(lang: string): Promise<ShowcaseData> {
   const translated = lang !== 'en';
   const [response, projectTrans, categoryTrans] = await Promise.all([
     api.getProjects(),
@@ -16,7 +18,10 @@ export async function loadShowcaseProjects(lang: string): Promise<{
     translated ? fetchTranslations(lang, 'categories') : {},
   ]) as [Awaited<ReturnType<typeof api.getProjects>>, Record<string, any>, Record<string, any>];
 
-  const list = response.success && response.data ? response.data : [];
+  return translateProjects(response.success && response.data ? response.data : [], projectTrans, categoryTrans);
+}
+
+export function translateProjects(list: any[], projectTrans: Record<string, any>, categoryTrans: Record<string, any>): ShowcaseData {
   return {
     projects: list.map((p: any) => ({
       ...p,

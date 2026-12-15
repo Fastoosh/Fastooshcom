@@ -15,7 +15,7 @@ export type PageFieldKind = 'text' | 'multiline' | 'steps' | 'lines';
 export interface PageField { key: string; label: string; kind: PageFieldKind; hint?: string; ai?: string }
 export interface PageGroup { title: string; fields: PageField[] }
 
-export type PageId = 'workWithUs' | 'about' | 'projects' | 'tools';
+export type PageId = 'home' | 'workWithUs' | 'about' | 'projects' | 'tools';
 export interface PageConfig {
   id: PageId;
   label: string;
@@ -38,7 +38,62 @@ const header = (l1: string, l2: string): PageField[] => [
   { key: 'subtitle', label: 'Intro text', kind: 'multiline', ai: 'heroSubtitle' },
 ];
 
+const title = (key: string): PageField => ({ key: `${key}.title`, label: 'Title', kind: 'text', ai: 'sectionHeading' });
+const text = (key: string): PageField => ({ key: `${key}.text`, label: 'Text', kind: 'multiline' });
+const role = (key: string, name: string): PageField => ({ key: `years.roles.${key}`, label: name, kind: 'text', ai: 'processStepTitle' });
+
 export const PAGES: Record<PageId, PageConfig> = {
+  // Field keys are paths in the "home" section of the locale files.
+  home: {
+    id: 'home', label: 'Home', path: '/',
+    settingKey: 'homePageContent', localeSection: 'home', cacheKey: 'home_page_content_cache',
+    aiAbout: 'Fastoosh\'s home page (motion design, interface animation, websites and After Effects tools)',
+    groups: [
+      { title: 'Opening', fields: [
+        { key: 'hero.lines', label: 'Big title', kind: 'lines', hint: 'One line of the title per row. Two short lines fit best.' },
+        { key: 'hero.sub',   label: 'Intro text', kind: 'multiline', ai: 'heroSubtitle' },
+        { key: 'hero.start', label: 'Main button (also used at the bottom)', kind: 'text', ai: 'heroCta' },
+        { key: 'hero.work',  label: 'Second link', kind: 'text', ai: 'heroCta' },
+      ]},
+      { title: 'Projects', fields: [
+        { key: 'work.see',  label: 'Link on each featured project', kind: 'text', ai: 'heroCta' },
+        { key: 'work.more', label: 'Title above the other projects', kind: 'text', ai: 'sectionHeading' },
+      ]},
+      { title: 'Animated icons', fields: [title('icons'), text('icons')] },
+      { title: 'Motion in design systems', fields: [title('system'), text('system')] },
+      { title: 'Websites', fields: [title('web'), text('web'),
+        { key: 'web.sites.smiletrip',  label: 'SmileTrip Morocco', kind: 'text', ai: 'processStepTitle' },
+        { key: 'web.sites.laarifshop', label: 'Laarifshop', kind: 'text', ai: 'processStepTitle' },
+      ]},
+      { title: 'Tools', fields: [title('tools'), text('tools'),
+        { key: 'tools.automator', label: 'Data Automator', kind: 'multiline' },
+        { key: 'tools.packager',  label: 'CEP Packager', kind: 'multiline' },
+        { key: 'tools.see',       label: 'Link on each tool', kind: 'text', ai: 'heroCta' },
+      ]},
+      { title: 'Timeline', fields: [title('years'),
+        role('cop', 'COP22'), role('vadela', 'Vadela'), role('technocratie', 'Technocratie'), role('greensmile', 'Green Smile'),
+        role('fastoosh', 'Fastoosh'), role('afd', 'AFD'), role('bluelions', 'BlueLions'), role('careem', 'Careem'),
+        { key: 'years.brands', label: 'Title above the client names', kind: 'text', ai: 'sectionHeading' },
+      ]},
+      { title: 'Process and end (the steps and times are in Admin → Home)', fields: [
+        { key: 'process.title', label: 'Title above the steps', kind: 'text', ai: 'sectionHeading' },
+        { key: 'process.times', label: 'Title above the times', kind: 'text', ai: 'sectionHeading' },
+        { key: 'end.lines', label: 'Last big title', kind: 'lines', hint: 'One line of the title per row. Two short lines fit best.' },
+      ]},
+    ],
+    prepareDefaults: section => {
+      const flat: Record<string, PageValue> = {};
+      const walk = (o: Record<string, any>, path: string) => {
+        for (const [k, v] of Object.entries(o)) {
+          if (v && typeof v === 'object' && !Array.isArray(v)) walk(v, `${path}${k}.`);
+          else flat[path + k] = v;
+        }
+      };
+      walk(section, '');
+      return flat;
+    },
+  },
+
   workWithUs: {
     id: 'workWithUs', label: 'Work With Us', path: '/work-with-us',
     settingKey: 'workWithUsContent', localeSection: 'workWithUs', cacheKey: 'wwu_content_cache',
@@ -141,7 +196,7 @@ export const PAGES: Record<PageId, PageConfig> = {
   },
 };
 
-export const PAGE_LIST: PageConfig[] = [PAGES.workWithUs, PAGES.about, PAGES.projects, PAGES.tools];
+export const PAGE_LIST: PageConfig[] = [PAGES.home, PAGES.workWithUs, PAGES.about, PAGES.projects, PAGES.tools];
 export const pageFields = (p: PageConfig): PageField[] => p.groups.flatMap(g => g.fields);
 
 export const baseLang = (lng?: string): PageLang => {
@@ -171,6 +226,7 @@ export function usePageOverrides(id: PageId) {
   const page = PAGES[id];
   const { i18n } = useTranslation();
   const [ov, setOv] = useState<PageOverrides>(() => readPageCache(page));
+  const [loaded, setLoaded] = useState(false);
   useEffect(() => {
     let alive = true;
     api.getSettings().then((res: any) => {
@@ -178,6 +234,7 @@ export function usePageOverrides(id: PageId) {
       const o = res.data?.[page.settingKey];
       const next = o && typeof o === 'object' ? o : {};
       setOv(next);
+      setLoaded(true);
       writePageCache(page, next);
     }).catch(() => {});
     return () => { alive = false; };
@@ -187,7 +244,7 @@ export function usePageOverrides(id: PageId) {
     const v = ov?.[lang]?.[key];
     return hasValue(v) ? v : undefined;
   };
-  return { pt, overrides: ov, lang };
+  return { pt, overrides: ov, lang, loaded };
 }
 
 /** Splits "a **b** c" into text / bold parts. */

@@ -645,7 +645,7 @@ export function Admin() {
       // This form holds the copy loaded when the admin opened, so sending it
       // would overwrite newer edits made in the Use cases tab.
       // Same for the page text (Admin → Page Text).
-      const { useCases: _useCases, toolExtras: _toolExtras, workWithUsContent: _wwu, aboutContent: _about, shortLinks: _shortLinks,
+      const { homePageContent: _homePage, useCases: _useCases, toolExtras: _toolExtras, workWithUsContent: _wwu, aboutContent: _about, shortLinks: _shortLinks,
         projectsPageContent: _projectsPage, toolsPageContent: _toolsPage, ...rest } = settings as any;
 
       const response = await fetch(url, {
@@ -1060,7 +1060,7 @@ export function Admin() {
           {/* HOME TAB */}
           <TabsContent value="home">
             <GlassCard className="p-6 mb-6">
-              <HomeTab />
+              <HomeTab onOpenPageText={() => setActiveTab('workwithus')} />
             </GlassCard>
           </TabsContent>
 

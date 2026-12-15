@@ -1,4 +1,4 @@
-// Admin → Page Text. Edit the English text of Work With Us, About, Projects
+// Admin → Page Text. Edit the English text of Home, Work With Us, About, Projects
 // and Tools, with ✨ AI help on every field. French and Arabic are edited in
 // Admin → Translations → Page Text. Each page is saved as its own site
 // setting ({ en, fr, ar }); only fields that differ from the built-in text are
@@ -132,12 +132,12 @@ const aiContext = (p: PageConfig, f: PageField, v: PageValue) => {
     : f.kind === 'lines' ? ` Return ${n || 4} short items, one per line, no numbering.`
     : '';
   const bold = f.hint?.includes('**') ? ' Keep 2–3 key phrases wrapped in **double stars**.' : '';
-  return `This text is for ${p.aiAbout}, not the home page. Field: "${f.label}".${extra}${bold}`;
+  return `This text is for ${p.aiAbout}${p.id === 'home' ? '' : ', not the home page'}. Field: "${f.label}".${extra}${bold}`;
 };
 
 // ── Editor ────────────────────────────────────────────────────────────────────
 export function PageTextTab({ onOpenTranslations }: { onOpenTranslations?: (page: PageId) => void }) {
-  const [pageId, setPageId] = useState<PageId>('workWithUs');
+  const [pageId, setPageId] = useState<PageId>('home');
   return (
     <div className="space-y-4">
       <GlassCard className="p-4 sm:p-6 space-y-3">

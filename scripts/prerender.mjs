@@ -196,11 +196,15 @@ function bodyShell(inner) {
     </div>`;
 }
 
+/** The same fallback in the colours of the home page's opening. */
+const lightShell = (inner) => bodyShell(inner)
+  .replace('background:#000', 'background:#9fdbe0').replace(/#(?:c4b5fd|d4d4d8|71717a|fff)\b/g, '#1e1a5a');
+
 function renderPage(p) {
   let html = stripSeo(TEMPLATE);
   // After charset + viewport (charset must stay first in <head>).
   html = html.replace(/(<meta\s+name="viewport"[^>]*>)/i, `$1\n    ${headTags(p)}`);
-  html = html.replace(/<div id="root"><\/div>/i, `<div id="root">${bodyShell(p.body || '')}</div>`);
+  html = html.replace(/<div id="root"><\/div>/i, `<div id="root">${p.light ? lightShell(p.body) : bodyShell(p.body || '')}</div>`);
   return html;
 }
 
@@ -216,6 +220,9 @@ function writeRoute(route, html) {
 const list = (items) => items.length ? `<ul>${items.map(i => `<li>${i}</li>`).join('')}</ul>` : '';
 const h2 = (t) => `<h2 style="color:#fff;font-size:20px;margin:28px 0 8px">${esc(t)}</h2>`;
 const para = (t) => t ? `<p>${esc(plain(t))}</p>` : '';
+
+// Same address as in src/app/pages/Home.tsx.
+const HOME_FONT = 'https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap';
 
 // ── Tools page snapshot ───────────────────────────────────────────────────────
 // The tool list and light copies of the card images, served with the site, so
@@ -245,6 +252,19 @@ async function writeToolsSnapshot(tools, statuses) {
   }));
   writeFileSync(join(DIST, 'snapshot/tools.json'), JSON.stringify({ tools, statuses, images, langs }));
   return [{ as: 'fetch', href: '/snapshot/tools.json' }, ...Object.values(images).slice(0, 3).map(href => ({ as: 'image', href }))];
+}
+
+/** Home page: its content, texts and projects, plus one file per translation. */
+async function writeHomeSnapshot(home, texts, projects) {
+  mkdirSync(join(DIST, 'snapshot'), { recursive: true });
+  const { showreelUrl, showreelThumbnail, showreelAutoplay, processSteps, turnaroundRows, turnaroundNote, ctaSubtitle } = home || {};
+  const save = (file, data) => writeFileSync(join(DIST, 'snapshot', file), JSON.stringify(data));
+  save('home.json', { content: { showreelUrl, showreelThumbnail, showreelAutoplay, processSteps, turnaroundRows, turnaroundNote, ctaSubtitle }, texts, projects });
+  await Promise.all(['fr', 'ar'].map(async l => {
+    const [h, p, c] = await Promise.all(['home', 'projects', 'categories'].map(type => api(`/translations/${l}/${type}`).catch(() => null)));
+    save(`home-${l}.json`, { home: h || {}, projects: p || {}, categories: c || {} });
+  }));
+  return [{ as: 'fetch', href: '/snapshot/home.json' }, { as: 'style', href: HOME_FONT }];
 }
 
 // ── main ─────────────────────────────────────────────────────────────────────
@@ -380,40 +400,52 @@ async function main() {
 
   // ── Home ──
   {
-    const heading = [home?.heroLine1, home?.heroLine2].filter(Boolean).join(' ');
-    const caps = (home?.capabilities || []).map(c => `<strong>${esc(c.title)}</strong> — ${esc(c.description)}`);
+    // Built-in text, with the edits of Admin → Page Text → Home on top.
+    const edits = settings?.homePageContent?.en || {};
+    const text = (path) => {
+      const v = edits[path];
+      return (Array.isArray(v) ? v.length : v?.trim?.()) ? v : path.split('.').reduce((o, k) => o?.[k], enLocale.home) ?? '';
+    };
+    const section = (key) => h2(text(`${key}.title`)) + para(text(`${key}.text`));
+    const link = (href, label) => `<a href="${esc(href)}" style="color:#c4b5fd">${esc(label)}</a>`;
     const steps = (home?.processSteps || []).map(s => `<strong>${esc(s.title)}</strong> — ${esc(s.description)}`);
-    const featured = projects.filter(p => p.featured).concat(projects).slice(0, 8);
+    const times = (home?.turnaroundRows || []).map(r => `${esc(r.label)} — ${esc(r.time)}`);
+    const shownWork = [...projects.filter(p => p.featured), ...projects.filter(p => !p.featured)].slice(0, 12);
+    const homeIntro = text('hero.sub');
     const body = `
-      <h1 style="color:#fff;font-size:32px">${esc(heading || 'Fastoosh — Motion Design Studio')}</h1>
-      ${para(home?.heroSubtitle)}
+      <h1 style="color:#fff;font-size:32px">${esc([text('hero.lines')].flat().join(' '))}</h1>
+      ${para(homeIntro)}
       ${para(ONE_LINER)}
       ${services.length ? h2('Services') + list(services.map(esc)) : ''}
-      ${caps.length ? h2(home?.capabilitiesHeading || 'What we do') + list(caps) : ''}
-      ${h2(home?.featuredHeading || 'Featured work')}
-      ${list(featured.filter((p, i, a) => a.indexOf(p) === i).map(p => `<a href="/projects/${esc(p.slug)}" style="color:#c4b5fd">${esc(p.title)}</a>${p.client ? ` — ${esc(p.client)}` : ''}`))}
-      ${steps.length ? h2(home?.processHeading || 'Our process') + list(steps) : ''}
-      ${(home?.deliverables || []).length ? h2(home?.deliverablesTitle || 'What you get') + list(home.deliverables.map(esc)) : ''}
-      ${h2('Tools for motion designers')}
-      ${list(tools.map(t => `<a href="/tools/${esc(t.slug)}" style="color:#c4b5fd">${esc(t.name)}</a>${t.tagline ? ` — ${esc(t.tagline)}` : ''}`))}
+      ${h2(text('work.title'))}
+      ${list(shownWork.map(p => link(`/projects/${p.slug}`, p.title) + (p.client ? ` — ${esc(p.client)}` : '')))}
+      ${section('icons')}
+      ${section('system')}
+      ${section('web')}
+      ${list([link('https://www.smiletripmorocco.com/', 'SmileTrip Morocco') + ` — ${esc(text('web.sites.smiletrip'))}`, link('https://www.laarifshop.com/', 'Laarifshop') + ` — ${esc(text('web.sites.laarifshop'))}`])}
+      ${section('tools')}
+      ${list(tools.map(t => link(`/tools/${t.slug}`, t.name) + (t.tagline ? ` — ${esc(t.tagline)}` : '')))}
+      ${steps.length ? h2(text('process.title')) + list(steps) : ''}
+      ${times.length ? h2(text('process.times')) + list(times) : ''}
       ${para(home?.ctaSubtitle)}
-      <p><a href="/work-with-us" style="color:#c4b5fd">Start a project with Fastoosh</a></p>`;
+      <p>${link('/work-with-us', text('hero.start'))}</p>`;
     pages.push({ route: '/', key: 'home', page: {
-      title: 'Fastoosh — Motion Design Studio & After Effects Tools',
-      description: clip(home?.heroSubtitle || ORG.description, 160),
+      title: 'Fastoosh | Motion Design Studio & After Effects Tools',
+      description: clip(homeIntro, 160), light: true,
+      preload: await writeHomeSnapshot(home, settings?.homePageContent || {}, projectsRaw),
       image: DEFAULT_IMAGE, canonical: url('/'), video: showreel?.embed,
       jsonLd: [
         { '@context': 'https://schema.org', ...ORG },
         { '@context': 'https://schema.org', '@type': 'WebSite', '@id': `${SITE}/#website`, url: `${SITE}/`, name: BRAND, publisher: { '@id': `${SITE}/#organization` } },
         ...(showreel ? [{
           '@context': 'https://schema.org', '@type': 'VideoObject', name: 'Fastoosh showreel',
-          description: clip(home?.heroSubtitle || ORG.description, 300),
+          description: clip(homeIntro, 300),
           thumbnailUrl: SHOWREEL_THUMB || DEFAULT_IMAGE, uploadDate: new Date().toISOString().slice(0, 10),
           embedUrl: showreel.embed, publisher: { '@id': `${SITE}/#organization` },
         }] : []),
       ],
       body,
-    }, sitemap: { priority: '1.0', images: [DEFAULT_IMAGE].filter(Boolean), video: showreel && { ...showreel, thumb: SHOWREEL_THUMB || DEFAULT_IMAGE, title: 'Fastoosh showreel', description: clip(home?.heroSubtitle || ORG.description, 300) } } });
+    }, sitemap: { priority: '1.0', images: [DEFAULT_IMAGE].filter(Boolean), video: showreel && { ...showreel, thumb: SHOWREEL_THUMB || DEFAULT_IMAGE, title: 'Fastoosh showreel', description: clip(homeIntro, 300) } } });
   }
 
   // ── Projects list ──

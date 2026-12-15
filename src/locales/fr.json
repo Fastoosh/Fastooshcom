@@ -48,59 +48,120 @@
     "until": "jusqu'en"
   },
   "home": {
-    "showreelComingSoon": "Showreel bientôt disponible",
     "playShowreel": "Lire le showreel",
-    "viewAllProjects": "Voir tous les projets",
-    "typicalTurnaround": "Délais typiques",
-    "heroLine1": "Motion design premium",
-    "heroLine2": "pour équipes ambitieuses",
-    "heroSubtitle": "Travail sur mesure haut de gamme qui génère des résultats. Collaboration à distance avec des studios du monde entier.",
-    "heroCta1Text": "Travailler avec nous",
-    "heroCta2Text": "Voir les projets",
-    "testimonialQuote": "Fastoosh a livré un travail exceptionnel en un temps record. Leur attention aux détails et leur compréhension de notre marque étaient remarquables.",
-    "testimonialAuthor": "Sarah Chen",
-    "testimonialRole": "Responsable Marketing chez TechCorp",
-    "featuredHeading": "Projets en vedette",
-    "featuredSubtitle": "Projets sélectionnés pour marques ambitieuses",
-    "capabilitiesHeading": "Pourquoi travailler avec nous",
-    "capability1Title": "Artisanat Premium",
-    "capability1Description": "Chaque image compte. Attention pixel-parfaite aux détails qui élève votre marque.",
-    "capability2Title": "Délais Rapides",
-    "capability2Description": "Processus structuré. Jalons clairs. Livraison à temps sans compromis sur la qualité.",
-    "capability3Title": "Impact Business",
-    "capability3Description": "Motion design qui génère des résultats. Créatif axé sur la conversion et basé sur les données.",
-    "processHeading": "Notre processus",
-    "processSubtitle": "Clair, structuré et collaboratif",
-    "processStep1Title": "Découverte",
-    "processStep1Description": "Plongée profonde dans vos objectifs, marque et audience",
-    "processStep2Title": "Concept",
-    "processStep2Description": "Direction créative, styleframes et tests de mouvement",
-    "processStep3Title": "Production",
-    "processStep3Description": "Animation, design sonore et perfectionnement",
-    "processStep4Title": "Livraison",
-    "processStep4Description": "Fichiers finaux + fichiers sources + documentation",
-    "turnaroundRow1Label": "Vidéo courte",
-    "turnaroundRow1Time": "1-2 semaines",
-    "turnaroundRow2Label": "Vidéo explicative produit",
-    "turnaroundRow2Time": "2-3 semaines",
-    "turnaroundRow3Label": "Identité de marque",
-    "turnaroundRow3Time": "3-4 semaines",
-    "turnaroundRow4Label": "Campagne complète",
-    "turnaroundRow4Time": "4-6 semaines",
-    "turnaroundNote": "Options urgentes disponibles",
-    "deliverablesTitle": "Ce que vous obtenez",
-    "deliverable1": "Vidéos finales (tous formats)",
-    "deliverable2": "Fichiers sources éditables",
-    "deliverable3": "Directives de marque (si nécessaire)",
-    "deliverable4": "Design sonore et musique",
-    "deliverable5": "Révisions illimitées dans le cadre",
-    "deliverable6": "Support post-livraison (30 jours)",
-    "ctaHeading": "Prêt à créer quelque chose",
-    "ctaHeadingGradient": "d'extraordinaire ?",
-    "ctaSubtitle": "Discutons de votre projet. Nous répondons généralement sous 24-48 heures.",
-    "ctaBadge1": "✓ Réponse sous 24-48h",
-    "ctaBadge2": "✓ Confidentialité assurée",
-    "ctaBadge3": "✓ Partout dans le monde"
+    "hero": {
+      "lines": [
+        "Vos marques,",
+        "en mouvement."
+      ],
+      "sub": "Motion design, animation d’interfaces, sites web et outils After Effects. Dix ans d’expérience, à distance avec des équipes partout dans le monde.",
+      "start": "Démarrer un projet",
+      "work": "Voir les projets",
+      "reel": "Regarder avec le son",
+      "reelTitle": "Showreel"
+    },
+    "cursor": {
+      "play": "Lire",
+      "drag": "Glisser",
+      "open": "Ouvrir"
+    },
+    "work": {
+      "title": "Projets choisis",
+      "see": "Voir le projet",
+      "more": "Autres projets",
+      "all": "Voir les {{n}} projets",
+      "watch": "Lire {{title}}"
+    },
+    "icons": {
+      "title": "De petites animations qui expliquent.",
+      "text": "Des icônes Lottie animées et un logo, créés pour Grapevine et Proxley.",
+      "hintMouse": "Passez la souris dessus.",
+      "hintTouch": "Touchez-en une pour la lancer.",
+      "icon": "Lire l’animation {{n}}"
+    },
+    "system": {
+      "title": "Le rythme est un choix de design.",
+      "text": "Dans un design system, le mouvement a des règles : sa durée, sa vitesse, et ce qui se passe pour les personnes qui préfèrent moins d’animations. Modifiez-les ici et repartez avec le CSS.",
+      "duration": "Durée",
+      "curve": "Courbe",
+      "spacing": "Espacement",
+      "reduced": "Animations réduites",
+      "play": "Rejouer",
+      "copy": "Copier le CSS",
+      "copied": "Copié",
+      "presets": {
+        "standard": "Standard",
+        "enter": "Entrée",
+        "exit": "Sortie",
+        "overshoot": "Rebond",
+        "linear": "Linéaire"
+      },
+      "handle": "Point {{n}} de la courbe. Utilisez les flèches du clavier pour le déplacer.",
+      "ui": {
+        "toast": "Votre film est prêt",
+        "toastSub": "Version 3, avec sous-titres",
+        "toggle": "Sous-titres",
+        "button": "Exporter",
+        "done": "Terminé",
+        "rows": [
+          "Storyboard",
+          "Animation",
+          "Son"
+        ]
+      }
+    },
+    "web": {
+      "title": "Des sites web, du design au code.",
+      "text": "Avec le même soin du mouvement que dans nos films.",
+      "sites": {
+        "smiletrip": "Site d’une agence de voyages",
+        "laarifshop": "Boutique en ligne de matériel photo et vidéo"
+      },
+      "visit": "Visiter {{name}} (nouvel onglet)"
+    },
+    "tools": {
+      "title": "Quand une tâche se répète, on crée l’outil.",
+      "text": "Les deux sont faits pour les motion designers, et on les utilise aussi.",
+      "automator": "Un modèle After Effects et un tableau deviennent autant de versions que nécessaire.",
+      "packager": "Transforme le dossier d’une extension Adobe en fichier signé, prêt à installer.",
+      "see": "Voir l’outil",
+      "cols": [
+        "Nom",
+        "Couleur"
+      ],
+      "steps": [
+        "Vérifier le manifest",
+        "Protéger le code",
+        "Signer",
+        "Créer le .zxp"
+      ]
+    },
+    "years": {
+      "title": "Dix ans sur la timeline",
+      "now": "aujourd’hui",
+      "drag": "Année sur la timeline",
+      "brands": "Des noms à retrouver dans nos projets",
+      "roles": {
+        "cop": "Film pour la COP22, avec ADHOC",
+        "vadela": "Motion design pour l’agence et ses clients",
+        "technocratie": "Films pour Nestlé, Total, BIC, LG",
+        "greensmile": "Films pour ses événements fruits rouges, tomate et avocat",
+        "fastoosh": "Notre propre studio",
+        "afd": "Films et visuels",
+        "bluelions": "Films pour JTI et NOVACIM",
+        "careem": "Vidéos de campagne au Maroc"
+      }
+    },
+    "process": {
+      "title": "Comment ça se passe",
+      "times": "Combien de temps"
+    },
+    "end": {
+      "lines": [
+        "À votre tour",
+        "de bouger."
+      ]
+    }
   },
   "about": {
     "titleLine1": "Studio de motion design",
@@ -122,10 +183,22 @@
     "ctaHeading": "Travaillons ensemble",
     "ctaSubtitle": "Nous sommes toujours à la recherche de projets passionnants. Si vous construisez quelque chose d'ambitieux, discutons-en.",
     "values": [
-      { "title": "Clarté",      "description": "Communication claire, processus transparent, pas de surprises." },
-      { "title": "Rapidité",    "description": "Délais rapides sans compromis sur la qualité." },
-      { "title": "Artisanat",   "description": "Attention obsessionnelle aux détails dans chaque image." },
-      { "title": "Fiabilité",   "description": "Livraison dans les délais, toujours. Vos échéances sont sacrées." }
+      {
+        "title": "Clarté",
+        "description": "Communication claire, processus transparent, pas de surprises."
+      },
+      {
+        "title": "Rapidité",
+        "description": "Délais rapides sans compromis sur la qualité."
+      },
+      {
+        "title": "Artisanat",
+        "description": "Attention obsessionnelle aux détails dans chaque image."
+      },
+      {
+        "title": "Fiabilité",
+        "description": "Livraison dans les délais, toujours. Vos échéances sont sacrées."
+      }
     ]
   },
   "projects": {
@@ -308,23 +381,63 @@
     "orEmailDirectly": "Ou envoyez-nous un e-mail directement",
     "whyChooseTitle": "Pourquoi les équipes choisissent Fastoosh",
     "trustSignals": [
-      { "title": "Réponse rapide", "body": "Nous répondons sous 24–48 h, à chaque fois" },
-      { "title": "Confidentialité assurée", "body": "Prêts à signer des NDA avant de discuter des détails" },
-      { "title": "Distribué dans le monde", "body": "Nous travaillons facilement dans tous les fuseaux horaires" },
-      { "title": "Tarification claire", "body": "Devis transparents, zéro frais cachés" }
+      {
+        "title": "Réponse rapide",
+        "body": "Nous répondons sous 24–48 h, à chaque fois"
+      },
+      {
+        "title": "Confidentialité assurée",
+        "body": "Prêts à signer des NDA avant de discuter des détails"
+      },
+      {
+        "title": "Distribué dans le monde",
+        "body": "Nous travaillons facilement dans tous les fuseaux horaires"
+      },
+      {
+        "title": "Tarification claire",
+        "body": "Devis transparents, zéro frais cachés"
+      }
     ],
-    "trustBadges": ["✓ Confidentialité assurée", "✓ Distribué dans le monde", "✓ Réponse sous 24–48 h"],
+    "trustBadges": [
+      "✓ Confidentialité assurée",
+      "✓ Distribué dans le monde",
+      "✓ Réponse sous 24–48 h"
+    ],
     "callSteps": [
-      { "title": "Pré-sélection rapide",  "body": "Indiquez votre nom, votre e-mail et quelques mots sur votre projet pour que nous soyons préparés." },
-      { "title": "Choisissez un créneau", "body": "Sélectionnez un créneau de 30 minutes qui vous convient, sans allers-retours par e-mail." },
-      { "title": "Appel de découverte",   "body": "Nous discutons de la portée, des objectifs et du calendrier en direct. Vous repartez avec une clarté totale." },
-      { "title": "Proposition sur mesure","body": "Dans les 48 h suivant l'appel, nous envoyons une proposition détaillée avec le tarif et les prochaines étapes." }
+      {
+        "title": "Pré-sélection rapide",
+        "body": "Indiquez votre nom, votre e-mail et quelques mots sur votre projet pour que nous soyons préparés."
+      },
+      {
+        "title": "Choisissez un créneau",
+        "body": "Sélectionnez un créneau de 30 minutes qui vous convient, sans allers-retours par e-mail."
+      },
+      {
+        "title": "Appel de découverte",
+        "body": "Nous discutons de la portée, des objectifs et du calendrier en direct. Vous repartez avec une clarté totale."
+      },
+      {
+        "title": "Proposition sur mesure",
+        "body": "Dans les 48 h suivant l'appel, nous envoyons une proposition détaillée avec le tarif et les prochaines étapes."
+      }
     ],
     "briefSteps": [
-      { "title": "Remplissez le brief",   "body": "Partagez le type de projet, la fourchette de budget, le délai et la description — cela prend 3 minutes." },
-      { "title": "Nous l'examinons",      "body": "Notre équipe lit votre brief et vérifie les disponibilités — réponse sous 24–48 h." },
-      { "title": "Appel de découverte",   "body": "Nous vous invitons à un appel pour approfondir la portée et la stratégie." },
-      { "title": "Proposition sur mesure","body": "Vous recevez une proposition complète avec le calendrier, les livrables et la tarification." }
+      {
+        "title": "Remplissez le brief",
+        "body": "Partagez le type de projet, la fourchette de budget, le délai et la description — cela prend 3 minutes."
+      },
+      {
+        "title": "Nous l'examinons",
+        "body": "Notre équipe lit votre brief et vérifie les disponibilités — réponse sous 24–48 h."
+      },
+      {
+        "title": "Appel de découverte",
+        "body": "Nous vous invitons à un appel pour approfondir la portée et la stratégie."
+      },
+      {
+        "title": "Proposition sur mesure",
+        "body": "Vous recevez une proposition complète avec le calendrier, les livrables et la tarification."
+      }
     ],
     "projectTypes": [
       "Vidéo explicative produit",
@@ -334,8 +447,20 @@
       "Production complète",
       "Autre"
     ],
-    "budgetRanges": ["5k – 10k €", "10k – 25k €", "25k – 50k €", "50k€+", "Pas encore défini"],
-    "timelines": ["Urgent (rush)", "1–2 semaines", "2–4 semaines", "1–2 mois", "Flexible"]
+    "budgetRanges": [
+      "5k – 10k €",
+      "10k – 25k €",
+      "25k – 50k €",
+      "50k€+",
+      "Pas encore défini"
+    ],
+    "timelines": [
+      "Urgent (rush)",
+      "1–2 semaines",
+      "2–4 semaines",
+      "1–2 mois",
+      "Flexible"
+    ]
   },
   "account": {
     "title": "Mon compte",

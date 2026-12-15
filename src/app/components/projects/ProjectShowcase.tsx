@@ -164,28 +164,6 @@ function useVerticalVideos(projects: ShowcaseProject[], enabled: boolean) {
   return videos;
 }
 
-/** The same tiles and player without filters, for a short hand-picked list. */
-export function FeaturedShowcase({ projects, categoryLabel }: {
-  projects: ShowcaseProject[];
-  categoryLabel: (category: string) => string;
-}) {
-  const creditFor = useCredit();
-  const [open, setOpen] = useState<number | null>(null);
-  const playable = projects.filter(p => p.videoUrl?.trim());
-  return (
-    <>
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 items-start gap-x-8 gap-y-12">
-        {projects.map(p => (
-          <Tile key={p.id} project={p} heading="h3" credit={creditFor(p)} categoryLabel={categoriesOf(p).map(categoryLabel).join(', ')} paused={open !== null} onOpen={() => setOpen(playable.indexOf(p))} />
-        ))}
-      </div>
-      {open !== null && playable[open] && (
-        <VideoLightbox items={playable.map(p => toItem(p, p.videoUrl!, creditFor(p)))} index={open} byProject onIndex={setOpen} onClose={() => setOpen(null)} />
-      )}
-    </>
-  );
-}
-
 export function ProjectShowcase({ projects, categoryLabel, allLabel }: {
   projects: ShowcaseProject[];
   categoryLabel: (category: string) => string;

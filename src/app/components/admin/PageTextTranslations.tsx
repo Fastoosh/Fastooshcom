@@ -1,5 +1,5 @@
 // Admin → Translations → Page Text. French / Arabic text of the editable pages
-// (Work With Us, About, Projects, Tools), shown beside the English. Saves only
+// (Home, Work With Us, About, Projects, Tools), shown beside the English. Saves only
 // the selected language of the selected page.
 import { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Loader2, RefreshCw, Save, Sparkles } from 'lucide-react';
@@ -26,7 +26,7 @@ function EnglishPreview({ field: f, value }: { field: PageField; value: PageValu
   return <p className="whitespace-pre-line">{String(value)}</p>;
 }
 
-export function PageTextTranslations({ lang, initialPage = 'workWithUs' }: { lang: PageLang; initialPage?: PageId }) {
+export function PageTextTranslations({ lang, initialPage = 'home' }: { lang: PageLang; initialPage?: PageId }) {
   const [pageId, setPageId] = useState<PageId>(initialPage);
   return (
     <div className="space-y-4">

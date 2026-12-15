@@ -58,13 +58,12 @@ const SECTIONS: Section[] = [
     color: 'text-blue-400',
     borderColor: 'border-blue-500/25',
     bgColor: 'bg-blue-500/5',
-    intro: 'Edit every piece of content shown on the public Home page — hero text, showreel, services, process steps, client logos, team section, and FAQ.',
+    intro: 'The showreel, process steps, times and availability of the Home page. Its titles and texts are in Page Text → Home.',
     steps: [
-      { text: 'Edit the Hero title, subtitle, and CTA button text directly in the form fields.' },
       { text: 'For the showreel, click Browse Bunny to pick a video, then choose a frame or upload an image as its thumbnail. You can also paste a Bunny, Vimeo or YouTube link.' },
-      { text: 'Add, reorder, or remove Service cards with the + / × controls.' },
-      { text: 'Upload client logos via the drag-and-drop uploader; they appear in the scrolling strip.' },
-      { text: 'Save changes with the blue "Save" button at the bottom of each section.' },
+      { text: 'Open Page Text → Home to change titles and texts. French and Arabic are in Translations → Page Text.' },
+      { text: 'The big projects are the ones marked Featured in Projects: up to 5, each with a video. The icon projects have their own section.' },
+      { text: 'Press "Save all changes", then Republish so the saved copy that loads first is up to date.' },
     ],
   },
   {

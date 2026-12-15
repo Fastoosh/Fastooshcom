@@ -48,59 +48,120 @@
     "until": "until"
   },
   "home": {
-    "showreelComingSoon": "Showreel coming soon",
     "playShowreel": "Play the showreel",
-    "viewAllProjects": "View all projects",
-    "typicalTurnaround": "Typical turnaround",
-    "heroLine1": "Premium motion design",
-    "heroLine2": "for ambitious teams",
-    "heroSubtitle": "High-end custom work that drives results. Remote collaboration with studios worldwide.",
-    "heroCta1Text": "Work with us",
-    "heroCta2Text": "View projects",
-    "testimonialQuote": "Fastoosh delivered exceptional work in record time. Their attention to detail and understanding of our brand was remarkable.",
-    "testimonialAuthor": "Sarah Chen",
-    "testimonialRole": "Head of Marketing at TechCorp",
-    "featuredHeading": "Featured work",
-    "featuredSubtitle": "Selected projects for ambitious brands",
-    "capabilitiesHeading": "Why work with us",
-    "capability1Title": "Premium Craft",
-    "capability1Description": "Every frame matters. Pixel-perfect attention to detail that elevates your brand.",
-    "capability2Title": "Fast Turnaround",
-    "capability2Description": "Structured process. Clear milestones. On-time delivery without compromising quality.",
-    "capability3Title": "Business Impact",
-    "capability3Description": "Motion design that drives results. Conversion-focused, data-informed creative.",
-    "processHeading": "Our process",
-    "processSubtitle": "Clear, structured, and collaborative",
-    "processStep1Title": "Discovery",
-    "processStep1Description": "Deep dive into your goals, brand, and audience",
-    "processStep2Title": "Concept",
-    "processStep2Description": "Creative direction, styleframes, and motion tests",
-    "processStep3Title": "Production",
-    "processStep3Description": "Animation, sound design, and refinement",
-    "processStep4Title": "Delivery",
-    "processStep4Description": "Final assets + source files + documentation",
-    "turnaroundRow1Label": "Short-form video",
-    "turnaroundRow1Time": "1-2 weeks",
-    "turnaroundRow2Label": "Product explainer",
-    "turnaroundRow2Time": "2-3 weeks",
-    "turnaroundRow3Label": "Brand identity",
-    "turnaroundRow3Time": "3-4 weeks",
-    "turnaroundRow4Label": "Full campaign",
-    "turnaroundRow4Time": "4-6 weeks",
-    "turnaroundNote": "Rush options available",
-    "deliverablesTitle": "What you get",
-    "deliverable1": "Final rendered videos (all formats)",
-    "deliverable2": "Editable source files",
-    "deliverable3": "Brand guidelines (if needed)",
-    "deliverable4": "Sound design & music",
-    "deliverable5": "Unlimited revisions in scope",
-    "deliverable6": "Post-delivery support (30 days)",
-    "ctaHeading": "Ready to create something",
-    "ctaHeadingGradient": "extraordinary?",
-    "ctaSubtitle": "Let's discuss your project. We typically reply within 24-48 hours.",
-    "ctaBadge1": "✓ Reply in 24-48h",
-    "ctaBadge2": "✓ NDA-friendly",
-    "ctaBadge3": "✓ Remote worldwide"
+    "hero": {
+      "lines": [
+        "We put brands",
+        "in motion."
+      ],
+      "sub": "Motion design, interface animation, websites and After Effects tools. Ten years of experience, working remotely with teams everywhere.",
+      "start": "Start a project",
+      "work": "See the work",
+      "reel": "Watch with sound",
+      "reelTitle": "Showreel"
+    },
+    "cursor": {
+      "play": "Play",
+      "drag": "Drag",
+      "open": "Open"
+    },
+    "work": {
+      "title": "Selected work",
+      "see": "See the project",
+      "more": "More projects",
+      "all": "See all {{n}} projects",
+      "watch": "Play {{title}}"
+    },
+    "icons": {
+      "title": "Small animations that explain.",
+      "text": "Animated Lottie icons and a logo, made for Grapevine and Proxley.",
+      "hintMouse": "Move over them.",
+      "hintTouch": "Tap one to play it.",
+      "icon": "Play animation {{n}}"
+    },
+    "system": {
+      "title": "Timing is a design decision.",
+      "text": "In a design system, motion has rules: how long, how fast, and what happens for people who prefer less movement. Change them here and take the CSS with you.",
+      "duration": "Duration",
+      "curve": "Curve",
+      "spacing": "Spacing",
+      "reduced": "Reduced motion",
+      "play": "Play again",
+      "copy": "Copy CSS",
+      "copied": "Copied",
+      "presets": {
+        "standard": "Standard",
+        "enter": "Enter",
+        "exit": "Exit",
+        "overshoot": "Overshoot",
+        "linear": "Linear"
+      },
+      "handle": "Curve point {{n}}. Use the arrow keys to move it.",
+      "ui": {
+        "toast": "Your film is ready",
+        "toastSub": "Version 3, with subtitles",
+        "toggle": "Subtitles",
+        "button": "Export",
+        "done": "Done",
+        "rows": [
+          "Storyboard",
+          "Animation",
+          "Sound"
+        ]
+      }
+    },
+    "web": {
+      "title": "Websites, from design to code.",
+      "text": "Built with the same care for movement as our films.",
+      "sites": {
+        "smiletrip": "Travel agency website",
+        "laarifshop": "Online shop for photo and video gear"
+      },
+      "visit": "Visit {{name}} (opens in a new tab)"
+    },
+    "tools": {
+      "title": "When a task repeats, we build the tool.",
+      "text": "Both are made for motion designers, and we use them too.",
+      "automator": "One After Effects template and a spreadsheet become as many versions as you need.",
+      "packager": "Turns an Adobe extension folder into a signed file, ready to install.",
+      "see": "See the tool",
+      "cols": [
+        "Name",
+        "Colour"
+      ],
+      "steps": [
+        "Check the manifest",
+        "Protect the code",
+        "Sign",
+        "Build the .zxp"
+      ]
+    },
+    "years": {
+      "title": "Ten years on the timeline",
+      "now": "now",
+      "drag": "Year on the timeline",
+      "brands": "Names you will find in our projects",
+      "roles": {
+        "cop": "Film for COP22, with ADHOC",
+        "vadela": "Motion design for the agency and its clients",
+        "technocratie": "Films for Nestlé, Total, BIC, LG",
+        "greensmile": "Films for its berry, tomato and avocado events",
+        "fastoosh": "Our own studio",
+        "afd": "Films and visuals",
+        "bluelions": "Films for JTI and NOVACIM",
+        "careem": "Campaign videos in Morocco"
+      }
+    },
+    "process": {
+      "title": "How it goes",
+      "times": "How long it takes"
+    },
+    "end": {
+      "lines": [
+        "Let’s make",
+        "yours move."
+      ]
+    }
   },
   "about": {
     "titleLine1": "Motion design studio",
@@ -122,10 +183,22 @@
     "ctaHeading": "Let's work together",
     "ctaSubtitle": "We're always looking for exciting projects. If you're building something ambitious, let's talk.",
     "values": [
-      { "title": "Clarity",     "description": "Clear communication, transparent process, no surprises." },
-      { "title": "Speed",       "description": "Fast turnaround without compromising on quality." },
-      { "title": "Craft",       "description": "Obsessive attention to detail in every frame." },
-      { "title": "Reliability", "description": "On-time delivery, always. Your deadlines are sacred." }
+      {
+        "title": "Clarity",
+        "description": "Clear communication, transparent process, no surprises."
+      },
+      {
+        "title": "Speed",
+        "description": "Fast turnaround without compromising on quality."
+      },
+      {
+        "title": "Craft",
+        "description": "Obsessive attention to detail in every frame."
+      },
+      {
+        "title": "Reliability",
+        "description": "On-time delivery, always. Your deadlines are sacred."
+      }
     ]
   },
   "projects": {
@@ -308,23 +381,63 @@
     "orEmailDirectly": "Or email us directly",
     "whyChooseTitle": "Why teams choose Fastoosh",
     "trustSignals": [
-      { "title": "Fast response", "body": "We reply within 24–48 h, every time" },
-      { "title": "NDA-friendly", "body": "Happy to sign NDAs before discussing details" },
-      { "title": "Remote worldwide", "body": "We work seamlessly across all timezones" },
-      { "title": "Clear pricing", "body": "Transparent quotes, zero hidden fees" }
+      {
+        "title": "Fast response",
+        "body": "We reply within 24–48 h, every time"
+      },
+      {
+        "title": "NDA-friendly",
+        "body": "Happy to sign NDAs before discussing details"
+      },
+      {
+        "title": "Remote worldwide",
+        "body": "We work seamlessly across all timezones"
+      },
+      {
+        "title": "Clear pricing",
+        "body": "Transparent quotes, zero hidden fees"
+      }
     ],
-    "trustBadges": ["✓ NDA-friendly", "✓ Remote worldwide", "✓ Reply in 24–48 h"],
+    "trustBadges": [
+      "✓ NDA-friendly",
+      "✓ Remote worldwide",
+      "✓ Reply in 24–48 h"
+    ],
     "callSteps": [
-      { "title": "Quick pre-screen",  "body": "Tell us your name, email, and a bit about your project so we show up prepared." },
-      { "title": "Pick a time slot",  "body": "Choose any 30-minute slot that works in your timezone — no back-and-forth emails." },
-      { "title": "Discovery call",    "body": "We discuss scope, goals, and timeline live. You leave with full clarity." },
-      { "title": "Tailored proposal", "body": "Within 48 h of the call we send a detailed proposal with pricing and next steps." }
+      {
+        "title": "Quick pre-screen",
+        "body": "Tell us your name, email, and a bit about your project so we show up prepared."
+      },
+      {
+        "title": "Pick a time slot",
+        "body": "Choose any 30-minute slot that works in your timezone — no back-and-forth emails."
+      },
+      {
+        "title": "Discovery call",
+        "body": "We discuss scope, goals, and timeline live. You leave with full clarity."
+      },
+      {
+        "title": "Tailored proposal",
+        "body": "Within 48 h of the call we send a detailed proposal with pricing and next steps."
+      }
     ],
     "briefSteps": [
-      { "title": "Fill the brief",    "body": "Share your project type, budget range, timeline, and description — takes 3 minutes." },
-      { "title": "We review it",      "body": "Our team reads your brief and checks availability — reply within 24–48 h." },
-      { "title": "Discovery call",    "body": "We follow up with a call invitation to go deeper on scope and strategy." },
-      { "title": "Tailored proposal", "body": "You receive a comprehensive proposal with timeline, deliverables, and pricing." }
+      {
+        "title": "Fill the brief",
+        "body": "Share your project type, budget range, timeline, and description — takes 3 minutes."
+      },
+      {
+        "title": "We review it",
+        "body": "Our team reads your brief and checks availability — reply within 24–48 h."
+      },
+      {
+        "title": "Discovery call",
+        "body": "We follow up with a call invitation to go deeper on scope and strategy."
+      },
+      {
+        "title": "Tailored proposal",
+        "body": "You receive a comprehensive proposal with timeline, deliverables, and pricing."
+      }
     ],
     "projectTypes": [
       "Product explainer",
@@ -334,8 +447,20 @@
       "Full production",
       "Other"
     ],
-    "budgetRanges": ["$5k – $10k", "$10k – $25k", "$25k – $50k", "$50k+", "Not sure yet"],
-    "timelines": ["ASAP (rush)", "1–2 weeks", "2–4 weeks", "1–2 months", "Flexible"]
+    "budgetRanges": [
+      "$5k – $10k",
+      "$10k – $25k",
+      "$25k – $50k",
+      "$50k+",
+      "Not sure yet"
+    ],
+    "timelines": [
+      "ASAP (rush)",
+      "1–2 weeks",
+      "2–4 weeks",
+      "1–2 months",
+      "Flexible"
+    ]
   },
   "account": {
     "title": "My Account",

@@ -1,336 +1,171 @@
-import { useState, useEffect } from "react";
-import { Showreel } from '../components/home/Showreel';
-import { FeaturedShowcase, type ShowcaseProject } from '../components/projects/ProjectShowcase';
-import { loadShowcaseProjects } from '../utils/showcaseProjects';
-import { NeonButton } from "../components/shared/NeonButton";
-import { GlassCard } from "../components/shared/GlassCard";
-import { AvailabilityBadge } from "../components/shared/AvailabilityBadge";
-import { SeoHead } from "../components/shared/SeoHead";
-import { DEFAULT_HOME_CONTENT, ICON_MAP, type HomeContent } from "../components/admin/HomeTab";
-import { ArrowRight, CheckCircle2, Clock } from "lucide-react";
-import { motion } from "motion/react";
-import { useTranslation } from "react-i18next";
-import { fetchTranslations, deepMergeTranslations } from "../utils/translations";
-import { useLanguage } from "../hooks/useLanguage";
-import { projectId, publicAnonKey } from '/utils/supabase/info';
+// The home page. Texts: Admin → Page Text → Home. Showreel, steps and times:
+// Admin → Home. Featured projects: Admin → Projects.
+import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router';
+import { useTranslation } from 'react-i18next';
+import { publicAnonKey } from '/utils/supabase/info';
+import { SeoHead } from '../components/shared/SeoHead';
+import { AvailabilityBadge } from '../components/shared/AvailabilityBadge';
+import { toItem, useCredit, type ShowcaseProject } from '../components/projects/ProjectShowcase';
+import { VideoLightbox } from '../components/projects/VideoLightbox';
+import { API_BASE } from '../utils/api';
+import { DEFAULT_HOME_CONTENT, type HomeContent } from '../utils/homeContent';
+import { usePageOverrides, type PageOverrides } from '../utils/pageContent';
+import { loadShowcaseProjects, translateProjects, type ShowcaseData } from '../utils/showcaseProjects';
+import { deepMergeTranslations, fetchTranslations } from '../utils/translations';
+import { Cursor } from '../components/home/Cursor';
+import { Hero } from '../components/home/Hero';
+import { Icons } from '../components/home/Icons';
+import { Kinetic } from '../components/home/Kinetic';
+import { MotionSystem } from '../components/home/MotionSystem';
+import { Tools, WebDesign } from '../components/home/WebAndTools';
+import { Work } from '../components/home/Work';
+import { Years } from '../components/home/Years';
+import { homeTexts, TextsContext } from '../components/home/texts';
+import '../components/home/home.css';
 
-const API_BASE = `https://${projectId}.supabase.co/functions/v1/make-server-e07959ec`;
+const FONT = 'https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap';
 
-/** Retries a fetch up to `retries` times with exponential back-off.
- *  Handles cold-start failures (TypeError: Failed to fetch) from Supabase edge functions. */
-async function retryFetch(url: string, options: RequestInit, retries = 3, delay = 1200): Promise<Response> {
-  for (let attempt = 0; attempt <= retries; attempt++) {
+/** The server can need a few seconds to wake up, so try again. */
+async function load(path: string) {
+  for (let i = 0; ; i++) {
     try {
-      const res = await fetch(url, options);
-      return res;
-    } catch (err) {
-      if (attempt < retries) {
-        await new Promise(r => setTimeout(r, delay * (attempt + 1)));
-      } else {
-        throw err;
-      }
+      const r = await fetch(API_BASE + path, { headers: { Authorization: `Bearer ${publicAnonKey}` } });
+      const j = await r.json();
+      return j.success ? j.data : null;
+    } catch (e) {
+      if (i >= 3) throw e;
+      await new Promise(done => setTimeout(done, 1200 * (i + 1)));
     }
   }
-  throw new Error('retryFetch: unreachable');
+}
+
+interface Snapshot { content: Partial<HomeContent>; texts: PageOverrides; projects: ShowcaseProject[] }
+const saved = (file: string) => fetch(`/snapshot/${file}`).then(r => r.json());
+
+/** Keeps the current object when the new one says the same, so the page does not redraw. */
+const unlessSame = <T,>(next: T) => (old: T) => (JSON.stringify(old) === JSON.stringify(next) ? old : next);
+
+/** Shows the copy saved when the site was published at once, then the current
+ *  content from the server over it. */
+function useHomeData(lang: string) {
+  const [content, setContent] = useState<HomeContent>(DEFAULT_HOME_CONTENT);
+  const [work, setWork] = useState<ShowcaseData>({ projects: [], categoryLabels: {} });
+  const [savedTexts, setSavedTexts] = useState<PageOverrides | null>(null);
+  useEffect(() => {
+    let live = true, freshContent = false, freshWork = false;
+    const merge = (data: Partial<HomeContent> | null, trans: object) =>
+      deepMergeTranslations({ ...DEFAULT_HOME_CONTENT, ...data }, trans) as HomeContent;
+    Promise.all([saved('home.json'), lang === 'en' ? {} : saved(`home-${lang}.json`)])
+      .then(([base, trans]: [Snapshot, any]) => {
+        if (!live) return;
+        setSavedTexts(base.texts);
+        if (!freshContent) setContent(merge(base.content, trans.home ?? {}));
+        if (!freshWork) setWork(translateProjects(base.projects, trans.projects ?? {}, trans.categories ?? {}));
+      })
+      .catch(() => { /* no saved copy: the server's answer is enough */ });
+    Promise.all([load('/home-content'), lang === 'en' ? {} : fetchTranslations(lang, 'home')])
+      .then(([data, trans]) => { if (live) { freshContent = true; setContent(unlessSame(merge(data, trans))); } })
+      .catch(e => console.error('Home content:', e));
+    loadShowcaseProjects(lang)
+      .then(data => { if (live && data.projects.length) { freshWork = true; setWork(unlessSame(data)); } })
+      .catch(e => console.error('Projects:', e));
+    return () => { live = false; };
+  }, [lang]);
+  return { content, work, savedTexts };
+}
+
+/** Loads the display font and gives the header the colour of the section under it. */
+function usePageFrame() {
+  useEffect(() => {
+    const root = document.documentElement;
+    if (!document.querySelector(`link[href="${FONT}"]`)) {
+      document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: FONT }));
+    }
+    root.classList.add('hn-page');
+    const header = document.querySelector<HTMLElement>('#fastoosh-site header');
+    let raf = 0;
+    const apply = () => {
+      raf = 0;
+      const h = header?.offsetHeight ?? 64;
+      root.style.setProperty('--hn-top', `${h}px`);
+      let colour = '#1e1a5a';
+      for (const s of document.querySelectorAll<HTMLElement>('[data-head]')) {
+        if (s.getBoundingClientRect().top <= h + 24) colour = s.dataset.head!;
+      }
+      root.style.setProperty('--hn-head', colour);
+    };
+    const ask = () => { if (!raf) raf = requestAnimationFrame(apply); };
+    apply();
+    window.addEventListener('scroll', ask, { passive: true });
+    window.addEventListener('resize', ask);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener('scroll', ask);
+      window.removeEventListener('resize', ask);
+      root.classList.remove('hn-page');
+      root.style.removeProperty('--hn-top');
+      root.style.removeProperty('--hn-head');
+    };
+  }, []);
 }
 
 export function Home() {
-  const { t, i18n } = useTranslation();
-  const { isRTL } = useLanguage();
-  const [homeContent, setHomeContent] = useState<HomeContent>(DEFAULT_HOME_CONTENT);
-  // Starts empty, with tile-shaped placeholders until the projects arrive.
-  const [featured, setFeatured] = useState<{ projects: ShowcaseProject[]; categoryLabels: Record<string, string> }>({ projects: [], categoryLabels: {} });
-  const [featuredLoading, setFeaturedLoading] = useState(true);
-  const [availability, setAvailability] = useState<{ 
-    status: 'available' | 'busy' | 'booked'; 
-    message: string;
-    months?: any[];
-    firstAvailable?: string | null;
-  }>({
-    status: 'available',
-    message: '',
-    months: [],
-    firstAvailable: null
-  });
+  const { i18n } = useTranslation();
+  const creditFor = useCredit();
+  const { content, work, savedTexts } = useHomeData(i18n.language);
+  const { overrides, loaded } = usePageOverrides('home');
+  const edits = loaded ? overrides : savedTexts ?? overrides;
+  const t = useMemo(() => homeTexts(i18n.language, edits), [i18n.language, edits]);
+  const [free, setFree] = useState<any>(null);
+  const [player, setPlayer] = useState<{ list: ShowcaseProject[]; index: number } | null>(null);
+  usePageFrame();
 
-  useEffect(() => {
-    fetchHomeContent();
-    fetchAvailability();
-  }, []);
-
-  // Apply dynamic translations when language changes
-  useEffect(() => {
-    const loadContent = async () => {
-      // Always start by fetching base English content
-      await fetchHomeContent();
-      
-      // If not English, fetch and merge translations
-      if (i18n.language !== 'en') {
-        const trans = await fetchTranslations(i18n.language, 'home');
-        if (Object.keys(trans).length > 0) {
-          setHomeContent(prev => deepMergeTranslations(prev, trans) as HomeContent);
-        }
-      }
-    };
-    
-    loadContent();
-  }, [i18n.language]);
-
-  // Featured work, already translated, on arrival and when the language changes.
   useEffect(() => {
     let live = true;
-    loadShowcaseProjects(i18n.language)
-      .then(({ projects, categoryLabels }) => {
-        if (live && projects.length) setFeatured({ projects: projects.filter(p => p.featured).slice(0, 6), categoryLabels });
-      })
-      .catch(error => console.error('Error fetching featured projects:', error))
-      .finally(() => { if (live) setFeaturedLoading(false); });
+    load('/availability-calendar/current').then(d => { if (live) setFree(d); }).catch(() => { /* the badge is optional */ });
     return () => { live = false; };
-  }, [i18n.language]);
-
-  const fetchHomeContent = async () => {
-    try {
-      const res = await retryFetch(`${API_BASE}/home-content`, {
-        headers: { Authorization: `Bearer ${publicAnonKey}` },
-      });
-      const result = await res.json();
-      if (result.success && result.data) {
-        setHomeContent({ ...DEFAULT_HOME_CONTENT, ...result.data });
-      }
-    } catch (error) {
-      console.error('Error fetching home content:', error);
-    }
-  };
-
-  const fetchAvailability = async () => {
-    try {
-      const res = await retryFetch(`${API_BASE}/availability-calendar/current`, {
-        headers: { Authorization: `Bearer ${publicAnonKey}` },
-      });
-      const result = await res.json();
-      if (result.success && result.data) {
-        setAvailability({
-          status: result.data.status || 'available',
-          message: result.data.message || '',
-          months: result.data.months || [],
-          firstAvailable: result.data.firstAvailable || null
-        });
-      }
-    } catch (error) {
-      console.error('Error fetching availability:', error);
-    }
-  };
-
-  const c = homeContent;
+  }, []);
 
   return (
-    <div className="relative">
-      <SeoHead
-        pageKey="home"
-        fallback={{
-          title: "Fastoosh — Premium Motion Design Studio",
-          description: "Fastoosh crafts premium motion design, After Effects tools, and visual storytelling for brands that want to move audiences.",
-        }}
-      />
-
-      {/* ── Hero ─────────────────────────────────────────────────────────── */}
-      <section className="relative min-h-[90vh] flex items-center justify-center px-6 py-20">
-        <div className="w-full max-w-5xl mx-auto text-center space-y-8">
-          <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6 }}>
-            <h1 className="text-4xl sm:text-5xl md:text-7xl tracking-tight mb-6 leading-tight">
-              {c.heroLine1}
-              <br />
-              <span className="bg-gradient-to-r from-purple-400 to-blue-400 bg-clip-text text-transparent">
-                {c.heroLine2}
-              </span>
-            </h1>
-            <p className="text-lg md:text-xl text-white/70 max-w-2xl mx-auto">{c.heroSubtitle}</p>
-          </motion.div>
-
-          <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6, delay: 0.2 }} className="flex flex-col sm:flex-row rtl:sm:flex-row-reverse gap-4 justify-center items-center">
-            <NeonButton href="/work-with-us">{c.heroCta1Text} <ArrowRight className="w-5 h-5 ml-2 rtl:ml-0 rtl:mr-2 rtl:rotate-180 inline" /></NeonButton>
-            <NeonButton href="/projects" variant="secondary">{c.heroCta2Text}</NeonButton>
-          </motion.div>
-
-          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.6, delay: 0.4 }} className="flex justify-center pt-4">
-            <AvailabilityBadge 
-              status={availability.status} 
-              message={availability.message} 
-              months={availability.months}
-              firstAvailable={availability.firstAvailable}
-            />
-          </motion.div>
-
-          {/* Showreel */}
-          <motion.div initial={{ opacity: 0, y: 40 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.8, delay: 0.5 }} className="pt-12">
-            <GlassCard neonBorder className="aspect-video overflow-hidden">
-              {c.showreelUrl ? (
-                <Showreel key={c.showreelUrl} url={c.showreelUrl} thumbnail={c.showreelThumbnail} autoplay={c.showreelAutoplay !== false} />
-              ) : (
-                <div className="w-full h-full bg-gradient-to-br from-purple-900/20 to-blue-900/20 flex items-center justify-center">
-                  <div className="text-center space-y-4">
-                    <div className="w-20 h-20 mx-auto rounded-full bg-white/10 flex items-center justify-center">
-                      <div className="w-0 h-0 border-l-[16px] border-l-white border-t-[12px] border-t-transparent border-b-[12px] border-b-transparent ml-1" />
-                    </div>
-                    <p className="text-white/60">{t('home.showreelComingSoon')}</p>
-                  </div>
-                </div>
-              )}
-            </GlassCard>
-          </motion.div>
+    <TextsContext.Provider value={t}>
+    <div className="hn">
+      <SeoHead pageKey="home" fallback={{
+        title: 'Fastoosh | Motion Design Studio & After Effects Tools',
+        description: 'Motion design, interface animation, websites and After Effects tools. Ten years of experience, working remotely with teams everywhere.',
+      }} />
+      <Hero reelUrl={content.showreelUrl} reelCover={content.showreelThumbnail} />
+      <Work projects={work.projects} categoryLabel={c => work.categoryLabels[c] || c} onOpen={(list, index) => setPlayer({ list, index })} />
+      <Icons projects={work.projects} />
+      <MotionSystem />
+      <WebDesign />
+      <Tools />
+      <Years />
+      <section className="hn-process" data-head="#17152b">
+        <div>
+          <h2 className="hn-display">{t.process.title}</h2>
+          <ol>{content.processSteps.map(s => <li key={s.number}><b>{s.title}</b><span>{s.description}</span></li>)}</ol>
+        </div>
+        <div>
+          <h2 className="hn-display">{t.process.times}</h2>
+          <dl>{content.turnaroundRows.map((r, i) => <div key={i}><dt>{r.label}</dt><dd>{r.time}</dd></div>)}</dl>
+          {content.turnaroundNote && <p>{content.turnaroundNote}</p>}
         </div>
       </section>
-
-      {/* ── Testimonial ──────────────────────────────────────────────────── */}
-      <section className="px-6 py-12 border-y border-white/5 bg-white/[0.02]">
-        <div className="max-w-5xl mx-auto">
-          <GlassCard className="p-8">
-            <blockquote className="text-center">
-              <p className="text-lg md:text-xl text-white/90 mb-4">"{c.testimonialQuote}"</p>
-              <footer className="text-white/60">
-                <strong className="text-white">{c.testimonialAuthor}</strong>
-                {c.testimonialRole && `, ${c.testimonialRole}`}
-              </footer>
-            </blockquote>
-          </GlassCard>
+      <section className="hn-end" data-head="#1e1a5a">
+        <Kinetic lines={t.end.lines} />
+        <p>{content.ctaSubtitle}</p>
+        <div className="hn-actions">
+          <Link to="/work-with-us" className="hn-btn">{t.hero.start}</Link>
+          {free && <AvailabilityBadge status={free.status} message={free.message} months={free.months} firstAvailable={free.firstAvailable} />}
         </div>
       </section>
-
-      {/* ── Featured Projects ─────────────────────────────────────────────── */}
-      <section className="px-6 py-24">
-        <div className="max-w-7xl mx-auto">
-          <div className="text-center mb-16">
-            <h2 className="text-4xl md:text-5xl tracking-tight mb-4">{c.featuredHeading}</h2>
-            <p className="text-xl text-white/60">{c.featuredSubtitle}</p>
-          </div>
-          {featuredLoading ? (
-            // Same shape as the real tiles, so nothing jumps when they arrive.
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-12">
-              {Array.from({ length: 6 }).map((_, i) => (
-                <div key={`skeleton-${i}`} className="animate-pulse">
-                  <div className="aspect-video rounded-2xl bg-white/5 border border-white/8" />
-                  <div className="mt-4 h-6 w-1/2 rounded bg-white/5" />
-                </div>
-              ))}
-            </div>
-          ) : (
-            <FeaturedShowcase projects={featured.projects} categoryLabel={c => featured.categoryLabels[c] || c} />
-          )}
-          <div className="text-center mt-12">
-            <NeonButton href="/projects" variant="secondary">{t('home.viewAllProjects')}</NeonButton>
-          </div>
-        </div>
-      </section>
-
-      {/* ── Capabilities ─────────────────────────────────────────────────── */}
-      <section className="px-6 py-24 bg-white/[0.01]">
-        <div className="max-w-7xl mx-auto">
-          <div className="text-center mb-16">
-            <h2 className="text-4xl md:text-5xl tracking-tight mb-4">{c.capabilitiesHeading}</h2>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-            {c.capabilities.map((cap, index) => {
-              const IconComp = ICON_MAP[cap.icon] || ICON_MAP['sparkles'];
-              return (
-                <motion.div key={cap.title + index} initial={{ opacity: 0, y: 20 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ duration: 0.5, delay: index * 0.1 }}>
-                  <GlassCard className="p-8 text-center h-full">
-                    <div className="w-16 h-16 mx-auto mb-6 rounded-2xl bg-gradient-to-br from-purple-500/20 to-blue-500/20 flex items-center justify-center">
-                      <IconComp className="w-8 h-8 text-purple-400" />
-                    </div>
-                    <h3 className="text-2xl mb-4">{cap.title}</h3>
-                    <p className="text-white/60">{cap.description}</p>
-                  </GlassCard>
-                </motion.div>
-              );
-            })}
-          </div>
-        </div>
-      </section>
-
-      {/* ── Process ──────────────────────────────────────────────────────── */}
-      <section className="px-6 py-24">
-        <div className="max-w-5xl mx-auto">
-          <div className="text-center mb-16">
-            <h2 className="text-4xl md:text-5xl tracking-tight mb-4">{c.processHeading}</h2>
-            <p className="text-xl text-white/60">{c.processSubtitle}</p>
-          </div>
-          <div className="relative">
-            <div className="absolute left-8 rtl:left-auto rtl:right-8 top-0 bottom-0 w-px bg-gradient-to-b from-purple-500/50 to-blue-500/50 hidden md:block" />
-            <div className="space-y-8">
-              {c.processSteps.map((step, index) => (
-                <motion.div key={step.number + index} initial={{ opacity: 0, x: isRTL ? 20 : -20 }} whileInView={{ opacity: 1, x: 0 }} viewport={{ once: true }} transition={{ duration: 0.5, delay: index * 0.1 }} className="relative">
-                  <GlassCard className="p-8 ml-0 md:ml-20 rtl:md:ml-0 rtl:md:mr-20">
-                    <div className="absolute -left-8 rtl:left-auto rtl:-right-8 top-8 w-16 h-16 rounded-full bg-gradient-to-br from-purple-500 to-blue-500 flex items-center justify-center text-xl font-bold hidden md:flex">
-                      {step.number}
-                    </div>
-                    <div className="flex items-start gap-4 rtl:flex-row-reverse">
-                      <div className="md:hidden w-12 h-12 rounded-full bg-gradient-to-br from-purple-500 to-blue-500 flex items-center justify-center flex-shrink-0">{step.number}</div>
-                      <div className="flex-1 pl-2 rtl:pl-0 rtl:pr-2">
-                        <h3 className="text-2xl mb-2">{step.title}</h3>
-                        <p className="text-white/60">{step.description}</p>
-                      </div>
-                    </div>
-                  </GlassCard>
-                </motion.div>
-              ))}
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ── Turnaround & Deliverables ─────────────────────────────────────── */}
-      <section className="px-6 py-24 bg-white/[0.01]">
-        <div className="max-w-5xl mx-auto grid grid-cols-1 md:grid-cols-2 gap-8">
-          <motion.div initial={{ opacity: 0, x: isRTL ? 20 : -20 }} whileInView={{ opacity: 1, x: 0 }} viewport={{ once: true }} transition={{ duration: 0.5 }}>
-            <GlassCard className="p-8 h-full">
-              <Clock className="w-12 h-12 text-purple-400 mb-6" />
-              <h3 className="text-2xl mb-4">{t('home.typicalTurnaround')}</h3>
-              <div className="space-y-4 text-white/70">
-                {c.turnaroundRows.map((row, idx) => (
-                  <div key={idx} className={`flex justify-between items-center rtl:flex-row-reverse pb-3 ${idx < c.turnaroundRows.length - 1 ? 'border-b border-white/10' : ''}`}>
-                    <span>{row.label}</span>
-                    <span className="text-white">{row.time}</span>
-                  </div>
-                ))}
-              </div>
-              {c.turnaroundNote && <p className="text-sm text-white/50 mt-6">{c.turnaroundNote}</p>}
-            </GlassCard>
-          </motion.div>
-
-          <motion.div initial={{ opacity: 0, x: isRTL ? -20 : 20 }} whileInView={{ opacity: 1, x: 0 }} viewport={{ once: true }} transition={{ duration: 0.5 }}>
-            <GlassCard className="p-8 h-full">
-              <CheckCircle2 className="w-12 h-12 text-blue-400 mb-6" />
-              <h3 className="text-2xl mb-4">{c.deliverablesTitle}</h3>
-              <ul className="space-y-3">
-                {c.deliverables.map((item, index) => (
-                  <li key={index} className="flex items-start gap-3 flex-row-reverse">
-                    <CheckCircle2 className="w-5 h-5 text-green-400 mt-0.5 flex-shrink-0" />
-                    <span className="text-white/70 flex-1">{item}</span>
-                  </li>
-                ))}
-              </ul>
-            </GlassCard>
-          </motion.div>
-        </div>
-      </section>
-
-      {/* ── Final CTA ────────────────────────────────────────────────────── */}
-      <section className="px-6 py-32">
-        <div className="max-w-4xl mx-auto text-center">
-          <GlassCard className="p-12 w-full">
-            <h2 className="text-4xl md:text-5xl tracking-tight mb-6">
-              {c.ctaHeading}
-              <br />
-              <span className="bg-gradient-to-r from-purple-400 to-blue-400 bg-clip-text text-transparent">{c.ctaHeadingGradient}</span>
-            </h2>
-            <p className="text-xl text-white/70 mb-8 max-w-2xl mx-auto">{c.ctaSubtitle}</p>
-            <NeonButton href="/work-with-us">{c.heroCta1Text} <ArrowRight className="w-5 h-5 rtl:rotate-180" /></NeonButton>
-            <div className="flex flex-wrap justify-center gap-6 mt-8 text-sm text-white/50">
-              {c.ctaBadges.map((badge, i) => <span key={i}>{badge}</span>)}
-            </div>
-          </GlassCard>
-        </div>
-      </section>
+      {player && (
+        <VideoLightbox items={player.list.map(p => toItem(p, p.videoUrl!, creditFor(p)))} index={player.index} byProject
+          onIndex={index => setPlayer({ ...player, index })} onClose={() => setPlayer(null)} />
+      )}
+      <Cursor />
     </div>
+    </TextsContext.Provider>
   );
 }

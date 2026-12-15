@@ -108,42 +108,16 @@ function flattenHome(src: Record<string, any>): FlatField[] {
     if (typeof val === 'string' && isTranslatableKey(key) && isTranslatableValue(val)) rows.push({ key, label, section, enValue: val, multiline });
   };
 
-  add('heroLine1',          'Title Line 1',       'Hero');
-  add('heroLine2',          'Title Line 2',       'Hero');
-  add('heroSubtitle',       'Subtitle',           'Hero', true);
-  add('heroCta1Text',       'Primary CTA',        'Hero');
-  add('heroCta2Text',       'Secondary CTA',      'Hero');
-  add('testimonialQuote',   'Quote',              'Testimonial', true);
-  add('testimonialAuthor',  'Author',             'Testimonial');
-  add('testimonialRole',    'Role / Company',     'Testimonial');
-  add('featuredHeading',    'Heading',            'Featured Projects');
-  add('featuredSubtitle',   'Subtitle',           'Featured Projects', true);
-  add('capabilitiesHeading','Heading',            'Capabilities');
-  (src.capabilities ?? []).forEach((_: any, i: number) => {
-    add(`capabilities.${i}.title`,       `Capability ${i + 1} Title`,       'Capabilities');
-    add(`capabilities.${i}.description`, `Capability ${i + 1} Description`, 'Capabilities', true);
-  });
-  add('processHeading',     'Heading',            'Process');
-  add('processSubtitle',    'Subtitle',           'Process', true);
   (src.processSteps ?? []).forEach((_: any, i: number) => {
     add(`processSteps.${i}.title`,       `Step ${i + 1} Title`,       'Process');
     add(`processSteps.${i}.description`, `Step ${i + 1} Description`, 'Process', true);
-  });
-  add('deliverablesTitle',  'Section Title',      'Deliverables');
-  (src.deliverables ?? []).forEach((_: any, i: number) => {
-    add(`deliverables.${i}`, `Deliverable ${i + 1}`, 'Deliverables');
   });
   (src.turnaroundRows ?? []).forEach((_: any, i: number) => {
     add(`turnaroundRows.${i}.label`, `Row ${i + 1} Label`, 'Turnaround');
     add(`turnaroundRows.${i}.time`,  `Row ${i + 1} Time`,  'Turnaround');
   });
   add('turnaroundNote',     'Footer Note',        'Turnaround', true);
-  add('ctaHeading',         'Heading',            'CTA');
-  add('ctaHeadingGradient', 'Gradient Text',      'CTA');
-  add('ctaSubtitle',        'Subtitle',           'CTA', true);
-  (src.ctaBadges ?? []).forEach((_: any, i: number) => {
-    add(`ctaBadges.${i}`, `Badge ${i + 1}`, 'CTA');
-  });
+  add('ctaSubtitle',        'Contact sentence',   'End of the page', true);
   return rows;
 }
 

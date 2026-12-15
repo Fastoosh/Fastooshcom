@@ -7,130 +7,20 @@ import { AdminSelect } from './AdminSelect';
 import { AIImproveModal } from './AIImproveModal';
 import { ShowreelField } from './ShowreelField';
 import {
-  Save, Sparkles, ChevronDown, ChevronRight, Loader2, Plus, Trash2,
-  X, CheckCircle2, AlertCircle, Wand2, RotateCcw,
-  Home, Quote, Star, Zap, Target, Shield, TrendingUp, Award,
-  Heart, Layers, Globe, Clock, CheckCircle, MessageSquare,
-  Play, Users, ArrowRight, Lightbulb, Video, Calendar,
+  Save, Sparkles, ChevronDown, ChevronRight, Loader2, Plus, Trash2, X, CheckCircle2, AlertCircle, RotateCcw, Target, Clock, ArrowRight, Video, Calendar,
 } from 'lucide-react';
 import { projectId, publicAnonKey } from '/utils/supabase/info';
+import { DEFAULT_HOME_CONTENT, type HomeContent } from '../../utils/homeContent';
 
 const API_BASE = `https://${projectId}.supabase.co/functions/v1/make-server-e07959ec`;
 
-// ── Icon options for capabilities ────────────────────────────────────────────
-const ICON_OPTIONS = [
-  { value: 'sparkles', label: 'Sparkles ✨', Icon: Sparkles },
-  { value: 'zap', label: 'Zap ⚡', Icon: Zap },
-  { value: 'target', label: 'Target 🎯', Icon: Target },
-  { value: 'star', label: 'Star ⭐', Icon: Star },
-  { value: 'shield', label: 'Shield 🛡️', Icon: Shield },
-  { value: 'trending-up', label: 'Trending Up 📈', Icon: TrendingUp },
-  { value: 'award', label: 'Award 🏆', Icon: Award },
-  { value: 'heart', label: 'Heart ❤️', Icon: Heart },
-  { value: 'layers', label: 'Layers 🗂️', Icon: Layers },
-  { value: 'globe', label: 'Globe 🌍', Icon: Globe },
-  { value: 'clock', label: 'Clock ⏰', Icon: Clock },
-  { value: 'users', label: 'Users 👥', Icon: Users },
-  { value: 'lightbulb', label: 'Lightbulb 💡', Icon: Lightbulb },
-  { value: 'message', label: 'Message 💬', Icon: MessageSquare },
-  { value: 'play', label: 'Play ▶️', Icon: Play },
-  { value: 'video', label: 'Video 🎥', Icon: Video },
-  { value: 'calendar', label: 'Calendar 📅', Icon: Calendar },
-];
+type Section = 'showreel' | 'process' | 'turnaround' | 'cta';
 
-export const ICON_MAP: Record<string, any> = Object.fromEntries(
-  ICON_OPTIONS.map(o => [o.value, o.Icon])
-);
-
-// ── Default content ───────────────────────────────────────────────────────────
-export const DEFAULT_HOME_CONTENT: HomeContent = {
-  heroLine1: 'Premium motion design',
-  heroLine2: 'for ambitious teams',
-  heroSubtitle: 'High-end custom work that drives results. Remote collaboration with studios worldwide.',
-  heroCta1Text: 'Work with us',
-  heroCta2Text: 'View projects',
-  showreelUrl: '',
-  testimonialQuote: 'Fastoosh delivered exceptional work in record time. Their attention to detail and understanding of our brand was remarkable.',
-  testimonialAuthor: 'Sarah Chen',
-  testimonialRole: 'Head of Marketing at TechCorp',
-  featuredHeading: 'Featured work',
-  featuredSubtitle: 'Selected projects for ambitious brands',
-  capabilitiesHeading: 'Why work with us',
-  capabilities: [
-    { icon: 'sparkles', title: 'Premium Craft', description: 'Every frame matters. Pixel-perfect attention to detail that elevates your brand.' },
-    { icon: 'zap', title: 'Fast Turnaround', description: 'Structured process. Clear milestones. On-time delivery without compromising quality.' },
-    { icon: 'target', title: 'Business Impact', description: 'Motion design that drives results. Conversion-focused, data-informed creative.' },
-  ],
-  processHeading: 'Our process',
-  processSubtitle: 'Clear, structured, and collaborative',
-  processSteps: [
-    { number: '01', title: 'Discovery', description: 'Deep dive into your goals, brand, and audience' },
-    { number: '02', title: 'Concept', description: 'Creative direction, styleframes, and motion tests' },
-    { number: '03', title: 'Production', description: 'Animation, sound design, and refinement' },
-    { number: '04', title: 'Delivery', description: 'Final assets + source files + documentation' },
-  ],
-  turnaroundRows: [
-    { label: 'Short-form video', time: '1-2 weeks' },
-    { label: 'Product explainer', time: '2-3 weeks' },
-    { label: 'Brand identity', time: '3-4 weeks' },
-    { label: 'Full campaign', time: '4-6 weeks' },
-  ],
-  turnaroundNote: 'Rush options available',
-  deliverablesTitle: 'What you get',
-  deliverables: [
-    'Final rendered videos (all formats)',
-    'Editable source files',
-    'Brand guidelines (if needed)',
-    'Sound design & music',
-    'Unlimited revisions in scope',
-    'Post-delivery support (30 days)',
-  ],
-  ctaHeading: 'Ready to create something',
-  ctaHeadingGradient: 'extraordinary?',
-  ctaSubtitle: "Let's discuss your project. We typically reply within 24-48 hours.",
-  ctaBadges: ['✓ Reply in 24-48h', '✓ NDA-friendly', '✓ Remote worldwide'],
-};
-
-export interface HomeContent {
-  heroLine1: string;
-  heroLine2: string;
-  heroSubtitle: string;
-  heroCta1Text: string;
-  heroCta2Text: string;
-  showreelUrl: string;
-  showreelThumbnail?: string;
-  showreelAutoplay?: boolean; // unset = on
-  testimonialQuote: string;
-  testimonialAuthor: string;
-  testimonialRole: string;
-  featuredHeading: string;
-  featuredSubtitle: string;
-  capabilitiesHeading: string;
-  capabilities: Array<{ icon: string; title: string; description: string }>;
-  processHeading: string;
-  processSubtitle: string;
-  processSteps: Array<{ number: string; title: string; description: string }>;
-  turnaroundRows: Array<{ label: string; time: string }>;
-  turnaroundNote: string;
-  deliverablesTitle: string;
-  deliverables: string[];
-  ctaHeading: string;
-  ctaHeadingGradient: string;
-  ctaSubtitle: string;
-  ctaBadges: string[];
-}
-
-type Section = 'hero' | 'testimonial' | 'featured' | 'capabilities' | 'process' | 'turnaround' | 'deliverables' | 'cta';
-
-const SECTIONS: Array<{ id: Section; label: string; icon: any; description: string }> = [
-  { id: 'hero',         label: 'Hero',              icon: Home,        description: 'Headline, subtitle, showreel & CTA buttons' },
-  { id: 'testimonial',  label: 'Testimonial',       icon: Quote,       description: 'Social proof quote block' },
-  { id: 'featured',     label: 'Featured Work',     icon: Star,        description: 'Section heading & subtitle' },
-  { id: 'capabilities', label: 'Capabilities',      icon: Sparkles,    description: '"Why work with us" cards' },
-  { id: 'process',      label: 'Process Steps',     icon: ArrowRight,  description: 'Step-by-step workflow' },
-  { id: 'turnaround',   label: 'Turnaround Times',  icon: Clock,       description: 'Delivery timeline & note' },
-  { id: 'deliverables', label: 'Deliverables',      icon: CheckCircle, description: '"What you get" list' },
-  { id: 'cta',          label: 'Final CTA',         icon: Target,      description: 'Bottom call-to-action section' },
+const SECTIONS: Array<{ id: Section; label: string; icon: any; description: string; ai?: boolean }> = [
+  { id: 'showreel',   label: 'Showreel',         icon: Video,      description: 'The film at the top of the page' },
+  { id: 'process',    label: 'Process Steps',    icon: ArrowRight, description: 'Step-by-step workflow', ai: true },
+  { id: 'turnaround', label: 'Turnaround Times', icon: Clock,      description: 'Delivery timeline & note', ai: true },
+  { id: 'cta',        label: 'Contact sentence', icon: Target,     description: 'The sentence above the last button' },
 ];
 
 // ── Improve state type ────────────────────────────────────────────────────────
@@ -144,12 +34,12 @@ type ImproveState = {
 const HOME_CONTEXT = { entityType: 'home' as const };
 
 // ── Main component ─────────────────────────────────────────────────────────────
-export function HomeTab() {
+export function HomeTab({ onOpenPageText }: { onOpenPageText?: () => void }) {
   const [content, setContent] = useState<HomeContent>({ ...DEFAULT_HOME_CONTENT });
   const [loading, setLoading]  = useState(true);
   const [saving, setSaving]    = useState(false);
-  const [openSection, setOpenSection]     = useState<Section | null>('hero');
-  const [generating, setGenerating]       = useState<Section | 'all' | null>(null);
+  const [openSection, setOpenSection]     = useState<Section | null>('showreel');
+  const [generating, setGenerating]       = useState<Section | null>(null);
   const [aiInstruction, setAiInstruction] = useState('');
   const [improveMode, setImproveMode]     = useState(false);
   const [showAiOptions, setShowAiOptions] = useState(false);
@@ -194,7 +84,7 @@ export function HomeTab() {
   };
 
   // ── AI Generate ──────────────────────────────────────────────────────────
-  const handleGenerate = async (section: Section | 'all') => {
+  const handleGenerate = async (section: Section) => {
     setGenerating(section);
     setFormMessage(null);
     try {
@@ -209,12 +99,11 @@ export function HomeTab() {
 
       setContent(prev => deepMerge(prev, data.data));
 
-      const updated = section === 'all' ? SECTIONS.map(s => s.id) : [section as Section];
-      setHighlightedSections(new Set(updated));
+      setHighlightedSections(new Set([section]));
       setTimeout(() => setHighlightedSections(new Set()), 3500);
 
-      setFormMessage({ type: 'success', text: `✨ ${section === 'all' ? 'All sections' : SECTIONS.find(s => s.id === section)?.label} generated! Review and save.` });
-      if (section !== 'all') setOpenSection(section as Section);
+      setFormMessage({ type: 'success', text: `✨ ${SECTIONS.find(s => s.id === section)?.label} generated! Review and save.` });
+      setOpenSection(section);
     } catch (e) {
       setFormMessage({ type: 'error', text: `Error: ${e}` });
     }
@@ -240,11 +129,14 @@ export function HomeTab() {
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
           <h2 className="text-xl font-bold text-white">Home Page Content</h2>
-          <p className="text-white/40 text-sm mt-0.5">Edit every section of the home page. Changes are reflected live after saving.</p>
+          <p className="text-white/40 text-sm mt-0.5">Showreel, steps, times and availability. Titles and texts of the page are in{' '}
+            <button type="button" onClick={onOpenPageText} className="text-purple-300 hover:underline">Page Text → Home</button>.
+            Featured projects are chosen in Projects.
+          </p>
         </div>
         <div className="flex items-center gap-2">
           <button
-            onClick={() => setContent({ ...DEFAULT_HOME_CONTENT })}
+            onClick={() => setContent(p => ({ ...p, ...DEFAULT_HOME_CONTENT }))}
             title="Reset to defaults"
             className="p-2 rounded-lg text-white/30 hover:text-white/60 hover:bg-white/5 transition-all"
           >
@@ -274,15 +166,6 @@ export function HomeTab() {
             >
               Options {showAiOptions ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
             </button>
-            <Button
-              onClick={() => handleGenerate('all')}
-              disabled={generating !== null}
-              className="bg-gradient-to-r from-purple-600 to-blue-600 hover:from-purple-500 hover:to-blue-500 text-white text-sm h-9 px-4"
-            >
-              {generating === 'all'
-                ? <><Loader2 className="w-3.5 h-3.5 animate-spin mr-1.5" />Generating all…</>
-                : <><Wand2 className="w-3.5 h-3.5 mr-1.5" />Generate entire page</>}
-            </Button>
           </div>
         </div>
         {showAiOptions && (
@@ -305,7 +188,7 @@ export function HomeTab() {
           </div>
         )}
         <p className="text-white/25 text-xs mt-2">
-          Generate a single section via the ✨ button inside each card, or click "Generate entire page" to fill all sections at once.
+          Write the steps or the times with the ✨ button inside each card.
         </p>
       </GlassCard>
 
@@ -328,7 +211,7 @@ export function HomeTab() {
       <AvailabilityCalendar />
 
       {/* Sections */}
-      {SECTIONS.map(({ id, label, icon: Icon, description }) => (
+      {SECTIONS.map(({ id, label, icon: Icon, description, ai }) => (
         <div key={id} className={`border border-white/10 rounded-2xl overflow-hidden transition-all duration-300 ${hlCard(id)}`}>
           {/* Section header — div instead of button to avoid nested-button error */}
           <div
@@ -348,7 +231,7 @@ export function HomeTab() {
               </div>
             </div>
             <div className="flex items-center gap-2">
-              <button
+              {ai && <button
                 onClick={e => { e.stopPropagation(); handleGenerate(id); }}
                 disabled={generating !== null}
                 title={`AI generate "${label}"`}
@@ -358,7 +241,7 @@ export function HomeTab() {
                   ? <Loader2 className="w-3 h-3 animate-spin" />
                   : <Sparkles className="w-3 h-3" />}
                 AI
-              </button>
+              </button>}
               {openSection === id
                 ? <ChevronDown className="w-4 h-4 text-white/40" />
                 : <ChevronRight className="w-4 h-4 text-white/40" />}
@@ -368,14 +251,10 @@ export function HomeTab() {
           {/* Section content */}
           {openSection === id && (
             <div className="px-4 pb-5 border-t border-white/10 pt-4">
-              {id === 'hero'         && <HeroSection content={content} setContent={setContent} />}
-              {id === 'testimonial'  && <TestimonialSection content={content} setContent={setContent} />}
-              {id === 'featured'     && <FeaturedSection content={content} setContent={setContent} />}
-              {id === 'capabilities' && <CapabilitiesSection content={content} setContent={setContent} />}
-              {id === 'process'      && <ProcessSection content={content} setContent={setContent} />}
-              {id === 'turnaround'   && <TurnaroundSection content={content} setContent={setContent} />}
-              {id === 'deliverables' && <DeliverablesSection content={content} setContent={setContent} />}
-              {id === 'cta'          && <CtaSection content={content} setContent={setContent} />}
+              {id === 'showreel'   && <ShowreelField value={content} onChange={patch => setContent(p => ({ ...p, ...patch }))} />}
+              {id === 'process'    && <ProcessSection content={content} setContent={setContent} />}
+              {id === 'turnaround' && <TurnaroundSection content={content} setContent={setContent} />}
+              {id === 'cta'        && <CtaSection content={content} setContent={setContent} />}
             </div>
           )}
         </div>
@@ -404,214 +283,8 @@ function FieldLabel({ label, hint, onAI }: { label: string; hint?: string; onAI?
   );
 }
 
-// ── Hero ──────────────────────────────────────────────────────────────────────
-function HeroSection({ content, setContent }: { content: HomeContent; setContent: any }) {
-  const set = (key: keyof HomeContent, val: string) => setContent((p: HomeContent) => ({ ...p, [key]: val }));
-  const [activeImprove, setActiveImprove] = useState<ImproveState>(null);
-  const ai = (fieldKey: string, fieldLabel: string, currentValue: string, onApply: (v: string) => void) =>
-    setActiveImprove({ fieldKey, fieldLabel, currentValue, onApply });
-
-  return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div>
-          <FieldLabel label="Heading Line 1" hint="(plain text)" onAI={() => ai('heroLine1', 'Heading Line 1', content.heroLine1, v => set('heroLine1', v))} />
-          <Input value={content.heroLine1} onChange={e => set('heroLine1', e.target.value)} placeholder="Premium motion design" className="bg-white/5 border-white/10 text-white" />
-        </div>
-        <div>
-          <FieldLabel label="Heading Line 2" hint="(shown in gradient)" onAI={() => ai('heroLine2', 'Heading Line 2', content.heroLine2, v => set('heroLine2', v))} />
-          <Input value={content.heroLine2} onChange={e => set('heroLine2', e.target.value)} placeholder="for ambitious teams" className="bg-white/5 border-white/10 text-white" />
-        </div>
-      </div>
-      <div>
-        <FieldLabel label="Subtitle" onAI={() => ai('heroSubtitle', 'Hero Subtitle', content.heroSubtitle, v => set('heroSubtitle', v))} />
-        <Textarea value={content.heroSubtitle} onChange={e => set('heroSubtitle', e.target.value)} rows={2} className="bg-white/5 border-white/10 text-white resize-none" />
-      </div>
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div>
-          <FieldLabel label="Primary CTA Button" hint="(links to /work-with-us)" onAI={() => ai('heroCta', 'Primary CTA Button', content.heroCta1Text, v => set('heroCta1Text', v))} />
-          <Input value={content.heroCta1Text} onChange={e => set('heroCta1Text', e.target.value)} placeholder="Work with us" className="bg-white/5 border-white/10 text-white" />
-        </div>
-        <div>
-          <FieldLabel label="Secondary CTA Button" hint="(links to /projects)" onAI={() => ai('heroCta', 'Secondary CTA Button', content.heroCta2Text, v => set('heroCta2Text', v))} />
-          <Input value={content.heroCta2Text} onChange={e => set('heroCta2Text', e.target.value)} placeholder="View projects" className="bg-white/5 border-white/10 text-white" />
-        </div>
-      </div>
-
-      <ShowreelField value={content} onChange={patch => setContent((p: HomeContent) => ({ ...p, ...patch }))} />
-
-      {activeImprove && (
-        <AIImproveModal
-          fieldLabel={activeImprove.fieldLabel}
-          fieldKey={activeImprove.fieldKey}
-          currentValue={activeImprove.currentValue}
-          context={HOME_CONTEXT}
-          onApply={activeImprove.onApply}
-          onClose={() => setActiveImprove(null)}
-        />
-      )}
-
-      {/* Preview */}
-      <div className="p-3 bg-white/5 rounded-xl border border-white/10">
-        <p className="text-white/30 text-xs mb-2 font-medium">Heading preview</p>
-        <div className="text-center py-4">
-          <h1 className="text-2xl font-bold text-white leading-tight">
-            {content.heroLine1 || 'Heading Line 1'}
-            <br />
-            <span className="bg-gradient-to-r from-purple-400 to-blue-400 bg-clip-text text-transparent">
-              {content.heroLine2 || 'Heading Line 2'}
-            </span>
-          </h1>
-          <p className="text-sm text-white/60 mt-2">{content.heroSubtitle}</p>
-          <div className="flex gap-2 justify-center mt-3">
-            <span className="px-3 py-1.5 bg-purple-500 text-white text-xs rounded-lg">{content.heroCta1Text}</span>
-            <span className="px-3 py-1.5 bg-white/10 text-white text-xs rounded-lg">{content.heroCta2Text}</span>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// ── Testimonial ───────────────────────────────────────────────────────────────
-function TestimonialSection({ content, setContent }: { content: HomeContent; setContent: any }) {
-  const set = (key: keyof HomeContent, val: string) => setContent((p: HomeContent) => ({ ...p, [key]: val }));
-  const [activeImprove, setActiveImprove] = useState<ImproveState>(null);
-  const ai = (fieldKey: string, fieldLabel: string, currentValue: string, onApply: (v: string) => void) =>
-    setActiveImprove({ fieldKey, fieldLabel, currentValue, onApply });
-
-  return (
-    <div className="space-y-4">
-      <div>
-        <FieldLabel label="Quote" onAI={() => ai('testimonialQuote', 'Testimonial Quote', content.testimonialQuote, v => set('testimonialQuote', v))} />
-        <Textarea value={content.testimonialQuote} onChange={e => set('testimonialQuote', e.target.value)} rows={3} className="bg-white/5 border-white/10 text-white resize-none" placeholder="The most impressive motion design work..." />
-      </div>
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div>
-          <FieldLabel label="Author Name" />
-          <Input value={content.testimonialAuthor} onChange={e => set('testimonialAuthor', e.target.value)} placeholder="Sarah Chen" className="bg-white/5 border-white/10 text-white" />
-        </div>
-        <div>
-          <FieldLabel label="Author Role / Company" />
-          <Input value={content.testimonialRole} onChange={e => set('testimonialRole', e.target.value)} placeholder="Head of Marketing at TechCorp" className="bg-white/5 border-white/10 text-white" />
-        </div>
-      </div>
-      <div className="p-4 bg-white/5 rounded-xl border border-white/10 text-center italic text-white/80 text-sm">
-        "{content.testimonialQuote}"
-        <footer className="mt-2 not-italic text-white/50 text-xs">
-          <strong className="text-white">{content.testimonialAuthor}</strong>
-          {content.testimonialRole && `, ${content.testimonialRole}`}
-        </footer>
-      </div>
-      {activeImprove && (
-        <AIImproveModal fieldLabel={activeImprove.fieldLabel} fieldKey={activeImprove.fieldKey} currentValue={activeImprove.currentValue} context={HOME_CONTEXT} onApply={activeImprove.onApply} onClose={() => setActiveImprove(null)} />
-      )}
-    </div>
-  );
-}
-
-// ── Featured ──────────────────────────────────────────────────────────────────
-function FeaturedSection({ content, setContent }: { content: HomeContent; setContent: any }) {
-  const set = (key: keyof HomeContent, val: string) => setContent((p: HomeContent) => ({ ...p, [key]: val }));
-  const [activeImprove, setActiveImprove] = useState<ImproveState>(null);
-  const ai = (fieldKey: string, fieldLabel: string, currentValue: string, onApply: (v: string) => void) =>
-    setActiveImprove({ fieldKey, fieldLabel, currentValue, onApply });
-
-  return (
-    <div className="space-y-4">
-      <div>
-        <FieldLabel label="Section Heading" onAI={() => ai('sectionHeading', 'Featured Work Heading', content.featuredHeading, v => set('featuredHeading', v))} />
-        <Input value={content.featuredHeading} onChange={e => set('featuredHeading', e.target.value)} placeholder="Featured work" className="bg-white/5 border-white/10 text-white" />
-      </div>
-      <div>
-        <FieldLabel label="Section Subtitle" onAI={() => ai('sectionSubtitle', 'Featured Work Subtitle', content.featuredSubtitle, v => set('featuredSubtitle', v))} />
-        <Input value={content.featuredSubtitle} onChange={e => set('featuredSubtitle', e.target.value)} placeholder="Selected projects for ambitious brands" className="bg-white/5 border-white/10 text-white" />
-      </div>
-      <p className="text-white/30 text-xs">
-        The featured projects grid is automatically populated from projects marked as "Featured" in the Projects tab.
-      </p>
-      {activeImprove && (
-        <AIImproveModal fieldLabel={activeImprove.fieldLabel} fieldKey={activeImprove.fieldKey} currentValue={activeImprove.currentValue} context={HOME_CONTEXT} onApply={activeImprove.onApply} onClose={() => setActiveImprove(null)} />
-      )}
-    </div>
-  );
-}
-
-// ── Capabilities ──────────────────────────────────────────────────────────────
-function CapabilitiesSection({ content, setContent }: { content: HomeContent; setContent: any }) {
-  const setHeading = (val: string) => setContent((p: HomeContent) => ({ ...p, capabilitiesHeading: val }));
-  const updateCap = (idx: number, key: string, val: string) =>
-    setContent((p: HomeContent) => ({ ...p, capabilities: p.capabilities.map((c, i) => i === idx ? { ...c, [key]: val } : c) }));
-  const addCap = () =>
-    setContent((p: HomeContent) => ({ ...p, capabilities: [...p.capabilities, { icon: 'sparkles', title: '', description: '' }] }));
-  const removeCap = (idx: number) =>
-    setContent((p: HomeContent) => ({ ...p, capabilities: p.capabilities.filter((_, i) => i !== idx) }));
-  const [activeImprove, setActiveImprove] = useState<ImproveState>(null);
-  const ai = (fieldKey: string, fieldLabel: string, currentValue: string, onApply: (v: string) => void) =>
-    setActiveImprove({ fieldKey, fieldLabel, currentValue, onApply });
-
-  return (
-    <div className="space-y-4">
-      <div>
-        <FieldLabel label="Section Heading" onAI={() => ai('sectionHeading', 'Capabilities Heading', content.capabilitiesHeading, setHeading)} />
-        <Input value={content.capabilitiesHeading} onChange={e => setHeading(e.target.value)} placeholder="Why work with us" className="bg-white/5 border-white/10 text-white" />
-      </div>
-      <div className="space-y-3">
-        <p className="text-white/40 text-xs font-semibold uppercase tracking-wider">Capability Cards</p>
-        {content.capabilities.map((cap, idx) => {
-          const IconComp = ICON_MAP[cap.icon] || Sparkles;
-          return (
-            <div key={idx} className="p-4 bg-white/5 rounded-xl border border-white/10 space-y-3">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <div className="w-7 h-7 rounded-lg bg-purple-500/20 flex items-center justify-center">
-                    <IconComp className="w-3.5 h-3.5 text-purple-400" />
-                  </div>
-                  <span className="text-white/60 text-xs font-medium">Card {idx + 1}</span>
-                </div>
-                {content.capabilities.length > 1 && (
-                  <button onClick={() => removeCap(idx)} className="text-red-400/60 hover:text-red-400 transition-colors">
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                )}
-              </div>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                <div>
-                  <FieldLabel label="Icon" />
-                  <AdminSelect
-                    value={cap.icon}
-                    onChange={v => updateCap(idx, 'icon', v)}
-                    options={ICON_OPTIONS.map(o => ({ value: o.value, label: o.label }))}
-                  />
-                </div>
-                <div>
-                  <FieldLabel label="Title" onAI={() => ai('capabilityTitle', `Card ${idx + 1} Title`, cap.title, v => updateCap(idx, 'title', v))} />
-                  <Input value={cap.title} onChange={e => updateCap(idx, 'title', e.target.value)} placeholder="Premium Craft" className="bg-black/40 border-white/10 text-white text-sm" />
-                </div>
-                <div>
-                  <FieldLabel label="Description" onAI={() => ai('capabilityDescription', `Card ${idx + 1} Description`, cap.description, v => updateCap(idx, 'description', v))} />
-                  <Input value={cap.description} onChange={e => updateCap(idx, 'description', e.target.value)} placeholder="Every frame matters…" className="bg-black/40 border-white/10 text-white text-sm" />
-                </div>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-      {content.capabilities.length < 6 && (
-        <Button type="button" variant="outline" onClick={addCap} className="w-full border-dashed border-white/20 text-white/40 hover:text-white hover:border-purple-500/40">
-          <Plus className="w-3.5 h-3.5 mr-1.5" />Add capability card
-        </Button>
-      )}
-      {activeImprove && (
-        <AIImproveModal fieldLabel={activeImprove.fieldLabel} fieldKey={activeImprove.fieldKey} currentValue={activeImprove.currentValue} context={HOME_CONTEXT} onApply={activeImprove.onApply} onClose={() => setActiveImprove(null)} />
-      )}
-    </div>
-  );
-}
-
 // ── Process ───────────────────────────────────────────────────────────────────
 function ProcessSection({ content, setContent }: { content: HomeContent; setContent: any }) {
-  const set = (key: keyof HomeContent, val: string) => setContent((p: HomeContent) => ({ ...p, [key]: val }));
   const updateStep = (idx: number, key: string, val: string) =>
     setContent((p: HomeContent) => ({ ...p, processSteps: p.processSteps.map((s, i) => i === idx ? { ...s, [key]: val } : s) }));
   const addStep = () =>
@@ -624,16 +297,6 @@ function ProcessSection({ content, setContent }: { content: HomeContent; setCont
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div>
-          <FieldLabel label="Section Heading" onAI={() => ai('sectionHeading', 'Process Heading', content.processHeading, v => set('processHeading', v))} />
-          <Input value={content.processHeading} onChange={e => set('processHeading', e.target.value)} placeholder="Our process" className="bg-white/5 border-white/10 text-white" />
-        </div>
-        <div>
-          <FieldLabel label="Subtitle" onAI={() => ai('sectionSubtitle', 'Process Subtitle', content.processSubtitle, v => set('processSubtitle', v))} />
-          <Input value={content.processSubtitle} onChange={e => set('processSubtitle', e.target.value)} placeholder="Clear, structured, and collaborative" className="bg-white/5 border-white/10 text-white" />
-        </div>
-      </div>
       <div className="space-y-2">
         <p className="text-white/40 text-xs font-semibold uppercase tracking-wider">Steps</p>
         {content.processSteps.map((step, idx) => (
@@ -719,115 +382,18 @@ function TurnaroundSection({ content, setContent }: { content: HomeContent; setC
   );
 }
 
-// ── Deliverables ──────────────────────────────────────────────────────────────
-function DeliverablesSection({ content, setContent }: { content: HomeContent; setContent: any }) {
-  const set = (key: keyof HomeContent, val: string) => setContent((p: HomeContent) => ({ ...p, [key]: val }));
-  const [activeImprove, setActiveImprove] = useState<ImproveState>(null);
-  const ai = (fieldKey: string, fieldLabel: string, currentValue: string, onApply: (v: string) => void) =>
-    setActiveImprove({ fieldKey, fieldLabel, currentValue, onApply });
-  const updateItem = (idx: number, val: string) =>
-    setContent((p: HomeContent) => ({ ...p, deliverables: p.deliverables.map((d, i) => i === idx ? val : d) }));
-  const addItem = () => setContent((p: HomeContent) => ({ ...p, deliverables: [...p.deliverables, ''] }));
-  const removeItem = (idx: number) =>
-    setContent((p: HomeContent) => ({ ...p, deliverables: p.deliverables.filter((_, i) => i !== idx) }));
-
-  return (
-    <div className="space-y-4">
-      <div>
-        <FieldLabel label="Section Title" onAI={() => ai('sectionHeading', 'Deliverables Title', content.deliverablesTitle, v => set('deliverablesTitle', v))} />
-        <Input value={content.deliverablesTitle} onChange={e => set('deliverablesTitle', e.target.value)} placeholder="What you get" className="bg-white/5 border-white/10 text-white" />
-      </div>
-      <div className="space-y-2">
-        <p className="text-white/40 text-xs font-semibold uppercase tracking-wider">Items</p>
-        {content.deliverables.map((item, idx) => (
-          <div key={idx} className="flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-green-400 flex-shrink-0" />
-            <div className="flex-1 relative">
-              <Input value={item} onChange={e => updateItem(idx, e.target.value)} placeholder="Final rendered videos (all formats)" className="bg-white/5 border-white/10 text-white text-sm w-full pr-7" />
-              <button type="button" onClick={() => ai('deliverableItem', `Deliverable ${idx + 1}`, item, v => updateItem(idx, v))} title="AI Improve" className="absolute right-2 top-1/2 -translate-y-1/2 text-purple-400/40 hover:text-purple-300 transition-colors">
-                <Sparkles className="w-3 h-3" />
-              </button>
-            </div>
-            {content.deliverables.length > 1 && (
-              <button onClick={() => removeItem(idx)} className="text-red-400/60 hover:text-red-400 transition-colors">
-                <Trash2 className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </div>
-        ))}
-      </div>
-      <Button type="button" variant="outline" onClick={addItem} className="w-full border-dashed border-white/20 text-white/40 hover:text-white hover:border-purple-500/40">
-        <Plus className="w-3.5 h-3.5 mr-1.5" />Add deliverable
-      </Button>
-      {activeImprove && (
-        <AIImproveModal fieldLabel={activeImprove.fieldLabel} fieldKey={activeImprove.fieldKey} currentValue={activeImprove.currentValue} context={HOME_CONTEXT} onApply={activeImprove.onApply} onClose={() => setActiveImprove(null)} />
-      )}
-    </div>
-  );
-}
-
 // ── CTA ───────────────────────────────────────────────────────────────────────
 function CtaSection({ content, setContent }: { content: HomeContent; setContent: any }) {
   const set = (key: keyof HomeContent, val: string) => setContent((p: HomeContent) => ({ ...p, [key]: val }));
   const [activeImprove, setActiveImprove] = useState<ImproveState>(null);
   const ai = (fieldKey: string, fieldLabel: string, currentValue: string, onApply: (v: string) => void) =>
     setActiveImprove({ fieldKey, fieldLabel, currentValue, onApply });
-  const updateBadge = (idx: number, val: string) =>
-    setContent((p: HomeContent) => ({ ...p, ctaBadges: p.ctaBadges.map((b, i) => i === idx ? val : b) }));
-  const addBadge = () => setContent((p: HomeContent) => ({ ...p, ctaBadges: [...p.ctaBadges, ''] }));
-  const removeBadge = (idx: number) =>
-    setContent((p: HomeContent) => ({ ...p, ctaBadges: p.ctaBadges.filter((_, i) => i !== idx) }));
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div>
-          <FieldLabel label="Heading (first line)" onAI={() => ai('ctaHeading', 'CTA Heading', content.ctaHeading, v => set('ctaHeading', v))} />
-          <Input value={content.ctaHeading} onChange={e => set('ctaHeading', e.target.value)} placeholder="Ready to create something" className="bg-white/5 border-white/10 text-white" />
-        </div>
-        <div>
-          <FieldLabel label="Gradient word / phrase" hint="(second line, purple→blue)" onAI={() => ai('ctaGradient', 'CTA Gradient Phrase', content.ctaHeadingGradient, v => set('ctaHeadingGradient', v))} />
-          <Input value={content.ctaHeadingGradient} onChange={e => set('ctaHeadingGradient', e.target.value)} placeholder="extraordinary?" className="bg-white/5 border-white/10 text-white" />
-        </div>
-      </div>
       <div>
-        <FieldLabel label="Subtitle" onAI={() => ai('ctaSubtitle', 'CTA Subtitle', content.ctaSubtitle, v => set('ctaSubtitle', v))} />
+        <FieldLabel label="Sentence" onAI={() => ai('ctaSubtitle', 'Contact sentence', content.ctaSubtitle, v => set('ctaSubtitle', v))} />
         <Textarea value={content.ctaSubtitle} onChange={e => set('ctaSubtitle', e.target.value)} rows={2} className="bg-white/5 border-white/10 text-white resize-none" />
-      </div>
-      <div>
-        <p className="text-white/40 text-xs font-semibold uppercase tracking-wider mb-2">Trust Badges</p>
-        <div className="space-y-2">
-          {content.ctaBadges.map((badge, idx) => (
-            <div key={idx} className="flex items-center gap-2">
-              <Input value={badge} onChange={e => updateBadge(idx, e.target.value)} placeholder="✓ Reply in 24-48h" className="bg-white/5 border-white/10 text-white text-sm flex-1" />
-              {content.ctaBadges.length > 1 && (
-                <button onClick={() => removeBadge(idx)} className="text-red-400/60 hover:text-red-400 transition-colors">
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </div>
-          ))}
-        </div>
-        {content.ctaBadges.length < 6 && (
-          <Button type="button" variant="outline" onClick={addBadge} className="mt-2 w-full border-dashed border-white/20 text-white/40 hover:text-white hover:border-purple-500/40">
-            <Plus className="w-3.5 h-3.5 mr-1.5" />Add badge
-          </Button>
-        )}
-      </div>
-      {/* Preview */}
-      <div className="p-4 bg-white/5 rounded-xl border border-white/10 text-center space-y-2">
-        <p className="text-white/30 text-xs mb-2 font-medium text-left">Preview</p>
-        <h2 className="text-2xl font-bold text-white">
-          {content.ctaHeading}
-          <br />
-          <span className="bg-gradient-to-r from-purple-400 to-blue-400 bg-clip-text text-transparent">
-            {content.ctaHeadingGradient}
-          </span>
-        </h2>
-        <p className="text-white/60 text-sm">{content.ctaSubtitle}</p>
-        <div className="flex flex-wrap gap-3 justify-center mt-2">
-          {content.ctaBadges.map((b, i) => <span key={i} className="text-white/40 text-xs">{b}</span>)}
-        </div>
       </div>
       {activeImprove && (
         <AIImproveModal fieldLabel={activeImprove.fieldLabel} fieldKey={activeImprove.fieldKey} currentValue={activeImprove.currentValue} context={HOME_CONTEXT} onApply={activeImprove.onApply} onClose={() => setActiveImprove(null)} />
