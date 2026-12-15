@@ -15,7 +15,7 @@ import { Input } from '../ui/input';
 import { Textarea } from '../ui/textarea';
 import { uploadCover } from '../../utils/uploadImage';
 import {
-  analyzeCollection, aiInstructionFor, changeMain, markTwins, missingFields, uniqueSlug,
+  analyzeCollection, aiInstructionFor, changeMain, markTwins, missingFields, normalizeName, uniqueSlug,
   type AnalyzedCollection, type BunnyCollection, type BunnyVideo, type ProjectDraft,
 } from '../../utils/bunnyImport';
 
@@ -76,6 +76,7 @@ export function BunnyImportModal({ projects, categories, onClose, onOpenInForm, 
   const [scanning, setScanning] = useState(true);
   const [scanError, setScanError] = useState('');
   const [failed, setFailed] = useState<string[]>([]);
+  const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<Filter>('new');
   const [activeId, setActiveId] = useState('');
   const [checked, setChecked] = useState<Set<string>>(new Set());
@@ -90,7 +91,8 @@ export function BunnyImportModal({ projects, categories, onClose, onOpenInForm, 
   const working = !!bulk || Object.values(state).some(s => s.busy);
 
   const isDuplicate = (r: AnalyzedCollection) => r.usedBy.length === 0 && r.videos.length > 0 && (r.similar.length > 0 || r.twins.length > 0);
-  const isNew = (r: AnalyzedCollection) => r.usedBy.length === 0 && r.videos.length > 0 && !isDuplicate(r);
+  // Includes collections with nothing playable yet, so a fresh upload is never missing from the list.
+  const isNew = (r: AnalyzedCollection) => r.usedBy.length === 0 && !isDuplicate(r);
 
   // ── Scan ──
   const scan = async () => {
@@ -110,9 +112,8 @@ export function BunnyImportModal({ projects, categories, onClose, onOpenInForm, 
           const i = next++;
           const col = collections[i];
           try {
-            loaded[i] = col.videoCount === 0
-              ? []
-              : await fetchAllPages<BunnyVideo>('/admin/bunny/videos', { orderBy: 'title', collection: col.guid }, 'videos');
+            // Always ask: Bunny's own video count can lag behind new uploads.
+            loaded[i] = await fetchAllPages<BunnyVideo>('/admin/bunny/videos', { orderBy: 'title', collection: col.guid }, 'videos');
           } catch (err) {
             console.error('[BunnyImport] collection failed:', col.name, err);
             errors.push(col.name);
@@ -139,7 +140,7 @@ export function BunnyImportModal({ projects, categories, onClose, onOpenInForm, 
       setFailed(errors);
       // Phones show one pane at a time, so start them on the list.
       const wide = window.matchMedia('(min-width: 768px)').matches;
-      setActiveId((wide && ok.find(isNew)?.collection.guid) || '');
+      setActiveId((wide && ok.find(r => isNew(r) && r.videos.length > 0)?.collection.guid) || '');
     } catch (err: any) {
       console.error('[BunnyImport] scan failed:', err);
       if (alive.current) setScanError(err?.message || 'Could not read your Bunny library.');
@@ -157,7 +158,11 @@ export function BunnyImportModal({ projects, categories, onClose, onOpenInForm, 
 
   // ── Row helpers ──
   const counts = { new: rows.filter(isNew).length, check: rows.filter(isDuplicate).length, used: rows.filter(r => r.usedBy.length > 0).length, all: rows.length };
-  const visible = rows.filter(r => filter === 'all' || (filter === 'new' ? isNew(r) : filter === 'check' ? isDuplicate(r) : r.usedBy.length > 0));
+  // Searching looks through every tab; each row says where the collection stands.
+  const query = normalizeName(search);
+  const visible = rows.filter(r => query
+    ? normalizeName(`${r.collection.name} ${r.draft.title}`).includes(query)
+    : filter === 'all' || (filter === 'new' ? isNew(r) : filter === 'check' ? isDuplicate(r) : r.usedBy.length > 0));
   const active = rows.find(r => r.collection.guid === activeId) ?? null;
 
   const patchState = (id: string, patch: Partial<RowState>) =>
@@ -297,6 +302,15 @@ export function BunnyImportModal({ projects, categories, onClose, onOpenInForm, 
     return !pending || window.confirm('Leave the importer? Drafts you haven’t published will be lost.');
   };
 
+  // A rescan rebuilds every draft, so it asks first when there is unsaved work.
+  const rescan = () => {
+    if (working || (edited && !window.confirm('Rescan Bunny? Changes to drafts you haven’t published will be lost.'))) return;
+    setEdited(false);
+    setChecked(new Set());
+    setState(prev => Object.fromEntries(Object.entries(prev).filter(([, v]) => v.published)));
+    scan();
+  };
+
   const close = () => { if (!working && confirmDiscard()) onClose(createdAny); };
   const openExisting = (id: string) => { if (!working && confirmDiscard()) onOpenExisting(id, createdAny); };
 
@@ -366,7 +380,9 @@ export function BunnyImportModal({ projects, categories, onClose, onOpenInForm, 
         )}
 
         {row.videos.length === 0 ? (
-          <p className="text-sm text-white/50">No playable videos in this collection.</p>
+          <p className="text-sm text-white/50">
+            {row.unplayable ? 'Nothing to import yet. Once Bunny finishes encoding, press Rescan.' : 'This collection has no videos in it on Bunny. Move its videos into the collection, then press Rescan.'}
+          </p>
         ) : (
           <fieldset disabled={locked} className="space-y-5 disabled:opacity-60">
             <section>
@@ -521,23 +537,27 @@ export function BunnyImportModal({ projects, categories, onClose, onOpenInForm, 
           <div className="flex-1 flex min-h-0">
             {/* Collections */}
             <div className={`${active ? 'hidden md:flex' : 'flex'} w-full md:w-80 shrink-0 flex-col md:border-r border-white/10 min-h-0`}>
+              <div className="flex gap-2 px-3 pt-3">
+                <Input type="search" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search all collections" aria-label="Search all collections" className={`${inputCls} h-8 text-xs flex-1 min-w-0`} />
+                <button type="button" onClick={rescan} disabled={working} className="inline-flex items-center gap-1.5 px-2.5 h-8 rounded-lg text-xs bg-white/8 hover:bg-white/15 text-white disabled:opacity-40"><RefreshCw className="w-3.5 h-3.5" />Rescan</button>
+              </div>
               <div className="flex gap-1 p-3 border-b border-white/8">
                 {([['new', 'New'], ['check', 'Duplicates?'], ['used', 'Added'], ['all', 'All']] as const).map(([key, label]) => (
-                  <button key={key} type="button" aria-pressed={filter === key} onClick={() => setFilter(key)}
-                    className={`px-2.5 py-1.5 rounded-lg text-xs whitespace-nowrap ${filter === key ? 'bg-white/15 text-white' : 'text-white/50 hover:text-white'}`}>
+                  <button key={key} type="button" aria-pressed={!query && filter === key} onClick={() => { setSearch(''); setFilter(key); }}
+                    className={`px-2.5 py-1.5 rounded-lg text-xs whitespace-nowrap ${!query && filter === key ? 'bg-white/15 text-white' : 'text-white/50 hover:text-white'}`}>
                     {label} <span className="tabular-nums opacity-60">{counts[key]}</span>
                   </button>
                 ))}
               </div>
               {failed.length > 0 && (
                 <p className="px-4 py-2 text-xs text-amber-300/90 border-b border-white/8">
-                  Couldn’t read {failed.join(', ')}.{!edited && !createdAny && <> <button type="button" onClick={scan} className="text-xs underline">Scan again</button></>}
+                  Couldn’t read {failed.join(', ')}. Press Rescan to try again.
                 </p>
               )}
               <div className="flex-1 overflow-y-auto p-2 space-y-1">
                 {visible.length === 0 && (
                   <p className="text-sm text-white/40 text-center px-4 py-10">
-                    {rows.length === 0 ? 'No collections found in your Bunny library.' : filter === 'new' ? 'No new collections.' : 'Nothing here.'}
+                    {query ? `No collection matches “${search.trim()}”. If you just created it, press Rescan.` : rows.length === 0 ? 'No collections found in your Bunny library.' : filter === 'new' ? 'No new collections.' : 'Nothing here.'}
                   </p>
                 )}
                 {visible.map(r => {
@@ -548,7 +568,7 @@ export function BunnyImportModal({ projects, categories, onClose, onOpenInForm, 
                     : st.busy === 'ai' ? 'Writing text…'
                     : st.busy === 'publish' ? 'Publishing…'
                     : st.error ? 'Needs attention'
-                    : r.videos.length === 0 ? 'No playable videos'
+                    : r.videos.length === 0 ? (r.unplayable ? `${r.unplayable} video${r.unplayable === 1 ? '' : 's'} still encoding or failed` : 'Empty on Bunny')
                     : r.usedBy.length ? `In ${r.usedBy.map(p => p.title).join(', ')}`
                     : r.similar.length ? `Maybe ${r.similar.map(p => p.title).join(', ')}`
                     : r.twins.length ? `Like the collection ${r.twins.join(', ')}`
@@ -577,7 +597,7 @@ export function BunnyImportModal({ projects, categories, onClose, onOpenInForm, 
                   <div className="flex justify-between text-xs text-white/50">
                     <span>{selected.length} selected</span>
                     <button type="button" disabled={working} className="text-xs hover:text-white disabled:opacity-40"
-                      onClick={() => setChecked(selected.length ? new Set() : new Set(rows.filter(r => isNew(r) && !state[r.collection.guid]?.published).map(r => r.collection.guid)))}>
+                      onClick={() => setChecked(selected.length ? new Set() : new Set(rows.filter(r => isNew(r) && r.videos.length > 0 && !state[r.collection.guid]?.published).map(r => r.collection.guid)))}>
                       {selected.length ? 'Clear' : 'Select all new'}
                     </button>
                   </div>
