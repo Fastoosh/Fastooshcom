@@ -3,6 +3,7 @@
 import { publicAnonKey } from '/utils/supabase/info';
 import { API_BASE } from '../components/admin/adminShared';
 import { compressImage } from './compressImage';
+import { defaultThumbnailGuid, getBunnyThumbnail } from './bunnyStream';
 
 export const isEmbeddedImage = (url: string | null | undefined) => /^data:image\//i.test(url || '');
 
@@ -24,6 +25,12 @@ export async function fetchImageBlob(url: string): Promise<Blob> {
   try {
     const res = await fetch(url, { cache: 'no-store' });
     if (res.ok) return await res.blob();
+    const guid = defaultThumbnailGuid(url);
+    const real = guid ? await getBunnyThumbnail(guid) : null;
+    if (real && real !== url.split('?')[0]) {
+      const custom = await fetch(real, { cache: 'no-store' });
+      if (custom.ok) return await custom.blob();
+    }
   } catch { /* blocked by the other site: use the server */ }
   const res = await fetch(`${API_BASE}/admin/proxy-image?url=${encodeURIComponent(url)}`, {
     headers: { Authorization: `Bearer ${publicAnonKey}`, 'X-Admin-Token': localStorage.getItem('admin_token') ?? '' },

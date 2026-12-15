@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { Button } from "../ui/button";
 import { fetchImageBlob } from "../../utils/uploadImage";
+import { retryBunnyThumbnail } from "../../utils/bunnyStream";
 import { projectId, publicAnonKey } from "/utils/supabase/info";
 
 const API_BASE = `https://${projectId}.supabase.co/functions/v1/make-server-e07959ec`;
@@ -662,9 +663,10 @@ export function VideoThumbnailCapture({ videoUrl, initialFrames = [], onApply, o
                               className={`w-full object-cover bg-white/5 ${isSquare && squareFrames.has(frame.slice(0, 100)) ? "aspect-square" : "aspect-video"}`}
                               loading="lazy"
                               onError={e => {
-                                const el = e.target as HTMLImageElement;
-                                el.style.opacity = "0.2";
-                                el.style.filter = "grayscale(1)";
+                                retryBunnyThumbnail(e.currentTarget, el => {
+                                  el.style.opacity = "0.2";
+                                  el.style.filter = "grayscale(1)";
+                                });
                               }}
                             />
 

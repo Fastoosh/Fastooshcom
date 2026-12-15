@@ -3,7 +3,7 @@
 // devices. Nothing is downloaded until then. Visitors who prefer reduced motion
 // or are saving data only ever see the cover.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { previewClipUrl } from '../../utils/bunnyStream';
+import { previewClipUrl, retryBunnyThumbnail } from '../../utils/bunnyStream';
 
 const CLIP_SECONDS = 5;
 const media = (q: string) => typeof window !== 'undefined' && window.matchMedia(q).matches;
@@ -66,7 +66,7 @@ export function VideoPreview({ guid, cover, active, once }: {
   return (
     <>
       <img src={cover} alt="" loading="lazy" decoding="async"
-        onError={e => { e.currentTarget.style.visibility = 'hidden'; }}
+        onError={e => retryBunnyThumbnail(e.currentTarget, img => { img.style.visibility = 'hidden'; })}
         className="absolute inset-0 w-full h-full object-cover" />
       {active && guid && !finished && (
         <video

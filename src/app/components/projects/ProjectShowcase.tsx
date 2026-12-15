@@ -19,6 +19,7 @@ export interface ShowcaseProject {
   client?: string;
   description?: string;
   screenshots?: string[];
+  featured?: boolean;
 }
 
 const pageOf = (p: ShowcaseProject) => `/projects/${p.slug || p.id}`;
@@ -45,6 +46,11 @@ function projectVideos(p: ShowcaseProject): string[] {
 }
 const fmtLength = (s: number) => `${Math.floor(Math.round(s) / 60)}:${String(Math.round(s) % 60).padStart(2, '0')}`;
 
+const toItem = (p: ShowcaseProject, url: string, credit: string | null): LightboxItem => ({
+  url, videos: projectVideos(p), projectId: p.id, title: p.title, credit,
+  sentence: firstSentence(p.description), href: pageOf(p),
+});
+
 function useCredit() {
   const { t } = useTranslation();
   return (p: ShowcaseProject): string | null => {
@@ -57,8 +63,9 @@ function useCredit() {
   };
 }
 
-function Tile({ project, credit, categoryLabel, paused, onOpen }: {
+function Tile({ project, credit, categoryLabel, heading: Heading, paused, onOpen }: {
   project: ShowcaseProject; credit: string | null; categoryLabel: string;
+  heading: 'h2' | 'h3';
   /** No previews behind the open player. */
   paused: boolean;
   onOpen: () => void;
@@ -104,7 +111,7 @@ function Tile({ project, credit, categoryLabel, paused, onOpen }: {
       </span>
       <div className="pt-4">
         <span className="block text-sm text-white/60">{[credit, categoryLabel].filter(Boolean).join(' · ')}</span>
-        <h2 className="mt-1 text-xl md:text-2xl font-semibold text-white leading-snug">{project.title}</h2>
+        <Heading className="mt-1 text-xl md:text-2xl font-semibold text-white leading-snug">{project.title}</Heading>
         <span className="mt-1.5 text-white/70 leading-relaxed line-clamp-2">{firstSentence(project.description)}</span>
       </div>
     </Link>
@@ -154,6 +161,28 @@ function useVerticalVideos(projects: ShowcaseProject[], enabled: boolean) {
   return videos;
 }
 
+/** The same tiles and player without filters, for a short hand-picked list. */
+export function FeaturedShowcase({ projects, categoryLabel }: {
+  projects: ShowcaseProject[];
+  categoryLabel: (category: string) => string;
+}) {
+  const creditFor = useCredit();
+  const [open, setOpen] = useState<number | null>(null);
+  const playable = projects.filter(p => p.videoUrl?.trim());
+  return (
+    <>
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 items-start gap-x-8 gap-y-12">
+        {projects.map(p => (
+          <Tile key={p.id} project={p} heading="h3" credit={creditFor(p)} categoryLabel={categoryLabel(p.category)} paused={open !== null} onOpen={() => setOpen(playable.indexOf(p))} />
+        ))}
+      </div>
+      {open !== null && playable[open] && (
+        <VideoLightbox items={playable.map(p => toItem(p, p.videoUrl!, creditFor(p)))} index={open} byProject onIndex={setOpen} onClose={() => setOpen(null)} />
+      )}
+    </>
+  );
+}
+
 export function ProjectShowcase({ projects, categoryLabel, allLabel }: {
   projects: ShowcaseProject[];
   categoryLabel: (category: string) => string;
@@ -181,14 +210,10 @@ export function ProjectShowcase({ projects, categoryLabel, allLabel }: {
   }, []);
   const vertical = useVerticalVideos(projects, nearEnd);
 
-  const toItem = (p: ShowcaseProject, url: string): LightboxItem => ({
-    url, videos: projectVideos(p), projectId: p.id, title: p.title, credit: creditFor(p),
-    sentence: firstSentence(p.description), href: pageOf(p),
-  });
   // Next/previous covers every matching project, not just the tiles on screen.
   const items = open?.list === 'vertical'
-    ? vertical.map(v => toItem(v.project, v.url))
-    : playable.map(p => toItem(p, p.videoUrl!));
+    ? vertical.map(v => toItem(v.project, v.url, creditFor(v.project)))
+    : playable.map(p => toItem(p, p.videoUrl!, creditFor(p)));
 
   return (
     <>
@@ -203,7 +228,7 @@ export function ProjectShowcase({ projects, categoryLabel, allLabel }: {
 
       <div className="grid grid-cols-1 md:grid-cols-2 items-start gap-x-8 gap-y-14">
         {shown.map(p => (
-          <Tile key={p.id} project={p} credit={creditFor(p)} categoryLabel={categoryLabel(p.category)} paused={!!open} onOpen={() => setOpen({ list: 'main', index: playable.indexOf(p) })} />
+          <Tile key={p.id} project={p} heading="h2" credit={creditFor(p)} categoryLabel={categoryLabel(p.category)} paused={!!open} onOpen={() => setOpen({ list: 'main', index: playable.indexOf(p) })} />
         ))}
       </div>
       {matching.length > shown.length && (

@@ -9,6 +9,7 @@
 import { useEffect, useRef, useState } from "react";
 import { X, Search, Loader2, Video, Check, ChevronLeft, ChevronRight, Play, Folder, ListPlus } from "lucide-react";
 import { projectId, publicAnonKey } from "/utils/supabase/info";
+import { retryBunnyThumbnail } from "../../utils/bunnyStream";
 
 const API_BASE = `https://${projectId}.supabase.co/functions/v1/make-server-e07959ec`;
 
@@ -348,7 +349,7 @@ export function BunnyPicker({ onSelect, onClose, selectedUrls = [], onSelectMany
                           alt={v.title}
                           loading="lazy"
                           className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
-                          onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }}
+                          onError={(e) => retryBunnyThumbnail(e.currentTarget, img => { img.style.display = 'none'; })}
                         />
                       ) : (
                         <div className="w-full h-full flex items-center justify-center">

@@ -15,6 +15,7 @@ import { publicAnonKey } from '/utils/supabase/info';
 import { VimeoPicker } from './VimeoPicker';
 import { BunnyUploader } from './BunnyUploader';
 import { BunnyPicker } from './BunnyPicker';
+import { retryBunnyThumbnail } from '../../utils/bunnyStream';
 import { detectVideoProvider, getBunnyAutoThumbnailUrl } from '../../utils/videoProvider';
 import { VideoThumbnailCapture } from './VideoThumbnailCapture';
 import { API_BASE, createSlug, type Project, type Tool, fetchWithRetry } from './adminShared';
@@ -1196,7 +1197,7 @@ export function ProjectForm({
                                 loading="lazy"
                                 draggable={false}
                                 className="w-full h-full object-cover pointer-events-none"
-                                onError={(e) => { e.currentTarget.style.opacity = '0.2'; }}
+                                onError={(e) => retryBunnyThumbnail(e.currentTarget, img => { img.style.opacity = '0.2'; })}
                               />
                             ) : (
                               <div className="w-full h-full flex items-center justify-center text-orange-300 text-xs">Bunny video</div>

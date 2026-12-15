@@ -11,6 +11,7 @@ import { api } from "../utils/api";
 import { projectId as supabaseProjectId, publicAnonKey } from '/utils/supabase/info';
 import { useTranslation } from 'react-i18next';
 import { fetchTranslations, deepMergeTranslations } from '../utils/translations';
+import { retryBunnyThumbnail } from '../utils/bunnyStream';
 import { detectVideoProvider, getBunnyEmbedUrl, getBunnyAutoThumbnailUrl, subscribeBunnyPlayerEvents } from '../utils/videoProvider';
 import { useVideoWatchTracking } from '../hooks/useVideoWatchTracking';
 
@@ -73,7 +74,7 @@ function BunnyGalleryItem({ url, title, tracking }: { url: string; title: string
             const { naturalWidth: w, naturalHeight: h } = e.currentTarget;
             if (w > 0 && h > 0) setRatio(w / h);
           }}
-          onError={(e) => { e.currentTarget.style.display = 'none'; }}
+          onError={(e) => retryBunnyThumbnail(e.currentTarget, img => { img.style.display = 'none'; })}
         />
       )}
       <span className="absolute inset-0 flex items-center justify-center bg-black/20 group-hover:bg-black/40 transition-colors">

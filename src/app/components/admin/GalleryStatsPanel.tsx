@@ -4,6 +4,7 @@
 import { useEffect, useState } from 'react';
 import { ChevronDown, ChevronRight, ExternalLink, Film, Loader2, Play } from 'lucide-react';
 import { projectId, publicAnonKey } from '/utils/supabase/info';
+import { retryBunnyThumbnail } from '../../utils/bunnyStream';
 import { detectVideoProvider, getBunnyAutoThumbnailUrl } from '../../utils/videoProvider';
 
 const API_BASE = `https://${projectId}.supabase.co/functions/v1/make-server-e07959ec`;
@@ -47,7 +48,7 @@ function Thumb({ url }: { url: string }) {
   return (
     <div className="w-16 h-10 rounded-md overflow-hidden bg-white/5 flex-shrink-0 flex items-center justify-center">
       {thumb
-        ? <img src={thumb} alt="" loading="lazy" className="w-full h-full object-cover" />
+        ? <img src={thumb} alt="" loading="lazy" onError={e => retryBunnyThumbnail(e.currentTarget)} className="w-full h-full object-cover" />
         : <Film className="w-4 h-4 text-white/25" />}
     </div>
   );

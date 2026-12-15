@@ -13,7 +13,8 @@ import { API_BASE, createSlug, type Project } from './adminShared';
 import { AdminSelect } from './AdminSelect';
 import { Input } from '../ui/input';
 import { Textarea } from '../ui/textarea';
-import { uploadCover } from '../../utils/uploadImage';
+import { fetchImageBlob, uploadCover } from '../../utils/uploadImage';
+import { retryBunnyThumbnail } from '../../utils/bunnyStream';
 import {
   analyzeCollection, aiInstructionFor, changeMain, markTwins, missingFields, normalizeName, uniqueSlug,
   type AnalyzedCollection, type BunnyCollection, type BunnyVideo, type ProjectDraft,
@@ -63,9 +64,8 @@ async function fetchAllPages<T>(path: string, params: Record<string, string>, ke
 
 /** Copy a Bunny thumbnail into site storage, so covers are small, public files. */
 async function storeCover(video: BunnyVideo): Promise<string> {
-  const res = await fetch(video.thumbnail, { cache: 'no-store' });
-  if (!res.ok) throw new Error('Could not load the cover image from Bunny.');
-  return uploadCover(new File([await res.blob()], 'cover.jpg', { type: 'image/jpeg' }));
+  const image = await fetchImageBlob(video.thumbnail).catch(() => { throw new Error('Could not load the cover image from Bunny.'); });
+  return uploadCover(new File([image], 'cover.jpg', { type: 'image/jpeg' }));
 }
 
 const fmtLength = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -403,7 +403,7 @@ export function BunnyImportModal({ projects, categories, supportsHidden, onClose
                   return (
                     <div key={v.guid} className={`rounded-lg overflow-hidden border ${isMain ? 'border-violet-400 ring-1 ring-violet-400' : inGallery ? 'border-white/20' : 'border-white/8'}`}>
                       <button type="button" onClick={() => setPreview(v.embedUrl)} title="Play" className="relative block w-full aspect-video bg-black group">
-                        <img src={v.thumbnail} alt="" loading="lazy" className={`w-full h-full object-contain ${isMain || inGallery ? '' : 'opacity-35'}`} />
+                        <img src={v.thumbnail} alt="" loading="lazy" onError={e => retryBunnyThumbnail(e.currentTarget)} className={`w-full h-full object-contain ${isMain || inGallery ? '' : 'opacity-35'}`} />
                         <span className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 bg-black/40 transition-opacity"><Play className="w-6 h-6 text-white" /></span>
                         <span className="absolute bottom-1 right-1 px-1.5 py-0.5 rounded bg-black/75 text-[10px] text-white tabular-nums">{fmtLength(v.length)}</span>
                         {isMain && <span className="absolute top-1 left-1 px-1.5 py-0.5 rounded bg-violet-600 text-[10px] font-semibold text-white">Main video</span>}
@@ -589,7 +589,7 @@ export function BunnyImportModal({ projects, categories, supportsHidden, onClose
                         className="w-4 h-4 accent-violet-500 shrink-0 disabled:opacity-30" />
                       <button type="button" onClick={() => setActiveId(id)} className="flex-1 min-w-0 flex items-center gap-2.5 py-2 text-left">
                         <span className="w-14 h-9 rounded bg-black/60 shrink-0 overflow-hidden flex items-center justify-center">
-                          {thumb ? <img src={thumb} alt="" loading="lazy" className="w-full h-full object-cover" /> : <Folder className="w-4 h-4 text-white/25" />}
+                          {thumb ? <img src={thumb} alt="" loading="lazy" onError={e => retryBunnyThumbnail(e.currentTarget)} className="w-full h-full object-cover" /> : <Folder className="w-4 h-4 text-white/25" />}
                         </span>
                         <span className="min-w-0">
                           <span className="block text-sm text-white truncate">{r.draft.title || r.collection.name}</span>

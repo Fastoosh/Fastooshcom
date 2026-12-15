@@ -1,5 +1,7 @@
 import { useState, useEffect } from "react";
 import { Showreel } from '../components/home/Showreel';
+import { FeaturedShowcase, type ShowcaseProject } from '../components/projects/ProjectShowcase';
+import { loadShowcaseProjects } from '../utils/showcaseProjects';
 import { NeonButton } from "../components/shared/NeonButton";
 import { GlassCard } from "../components/shared/GlassCard";
 import { AvailabilityBadge } from "../components/shared/AvailabilityBadge";
@@ -36,12 +38,9 @@ export function Home() {
   const { t, i18n } = useTranslation();
   const { isRTL } = useLanguage();
   const [homeContent, setHomeContent] = useState<HomeContent>(DEFAULT_HOME_CONTENT);
-  // Start empty and render skeleton squares while /projects is in flight.
-  // Previously seeded with 6 Unsplash placeholders — a fast scroller would
-  // see the wrong images for ~200ms before the real featured work swapped in
-  // (visible flicker). Empty + skeleton avoids that entirely.
-  const [featuredProjects, setFeaturedProjects] = useState<any[]>([]);
-  const [featuredLoading,  setFeaturedLoading]  = useState(true);
+  // Starts empty, with tile-shaped placeholders until the projects arrive.
+  const [featured, setFeatured] = useState<{ projects: ShowcaseProject[]; categoryLabels: Record<string, string> }>({ projects: [], categoryLabels: {} });
+  const [featuredLoading, setFeaturedLoading] = useState(true);
   const [availability, setAvailability] = useState<{ 
     status: 'available' | 'busy' | 'booked'; 
     message: string;
@@ -56,7 +55,6 @@ export function Home() {
 
   useEffect(() => {
     fetchHomeContent();
-    fetchFeaturedProjects();
     fetchAvailability();
   }, []);
 
@@ -78,25 +76,16 @@ export function Home() {
     loadContent();
   }, [i18n.language]);
 
-  // Apply dynamic translations to featured projects when language changes
+  // Featured work, already translated, on arrival and when the language changes.
   useEffect(() => {
-    const loadProjectTranslations = async () => {
-      // Always reload base featured projects first
-      await fetchFeaturedProjects();
-      
-      // If not English, fetch and merge project translations
-      if (i18n.language !== 'en') {
-        const trans = await fetchTranslations(i18n.language, 'projects');
-        if (Object.keys(trans).length > 0) {
-          setFeaturedProjects(prev => prev.map(project => ({
-            ...project,
-            ...(trans[project.id] ? deepMergeTranslations(project, trans[project.id]) : {}),
-          })));
-        }
-      }
-    };
-    
-    loadProjectTranslations();
+    let live = true;
+    loadShowcaseProjects(i18n.language)
+      .then(({ projects, categoryLabels }) => {
+        if (live && projects.length) setFeatured({ projects: projects.filter(p => p.featured).slice(0, 6), categoryLabels });
+      })
+      .catch(error => console.error('Error fetching featured projects:', error))
+      .finally(() => { if (live) setFeaturedLoading(false); });
+    return () => { live = false; };
   }, [i18n.language]);
 
   const fetchHomeContent = async () => {
@@ -110,26 +99,6 @@ export function Home() {
       }
     } catch (error) {
       console.error('Error fetching home content:', error);
-    }
-  };
-
-  const fetchFeaturedProjects = async () => {
-    try {
-      const res = await retryFetch(`${API_BASE}/projects`, {
-        headers: { Authorization: `Bearer ${publicAnonKey}` },
-      });
-      const result = await res.json();
-      if (result.success && result.data?.length > 0) {
-        const featured = result.data
-          .filter((p: any) => p.featured)
-          .slice(0, 6)
-          .map((p: any) => ({ id: p.id, title: p.title, outcome: p.description || p.outcome || 'Featured project', thumbnail: p.imageUrl }));
-        if (featured.length > 0) setFeaturedProjects(featured);
-      }
-    } catch (error) {
-      console.error('Error fetching featured projects:', error);
-    } finally {
-      setFeaturedLoading(false);
     }
   };
 
@@ -234,44 +203,18 @@ export function Home() {
             <h2 className="text-4xl md:text-5xl tracking-tight mb-4">{c.featuredHeading}</h2>
             <p className="text-xl text-white/60">{c.featuredSubtitle}</p>
           </div>
-          {featuredLoading && featuredProjects.length === 0 ? (
-            // Skeleton grid — same 6-square layout the real content will use,
-            // pulsing so the user knows something is loading vs. broken.
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+          {featuredLoading ? (
+            // Same shape as the real tiles, so nothing jumps when they arrive.
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-12">
               {Array.from({ length: 6 }).map((_, i) => (
-                <div
-                  key={`skeleton-${i}`}
-                  className="aspect-square rounded-2xl bg-white/5 border border-white/8 animate-pulse"
-                />
+                <div key={`skeleton-${i}`} className="animate-pulse">
+                  <div className="aspect-video rounded-2xl bg-white/5 border border-white/8" />
+                  <div className="mt-4 h-6 w-1/2 rounded bg-white/5" />
+                </div>
               ))}
             </div>
           ) : (
-            <div className={`grid grid-cols-1 gap-8 ${
-              featuredProjects.length === 1
-                ? 'md:grid-cols-1 max-w-md mx-auto'
-                : featuredProjects.length === 2
-                  ? 'md:grid-cols-2 max-w-3xl mx-auto'
-                  : 'md:grid-cols-2 lg:grid-cols-3'
-            }`}>
-              {featuredProjects.map((project, index) => (
-                <motion.a key={project.id} href={`/projects/${project.slug || project.id}`} initial={{ opacity: 0, y: 20 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ duration: 0.5, delay: index * 0.1 }}>
-                  <GlassCard hover neonBorder className="overflow-hidden group aspect-square">
-                    {/* Full-bleed image */}
-                    <img
-                      src={project.thumbnail}
-                      alt={project.title}
-                      className="absolute inset-0 w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-                    />
-                    {/* Title-only hover overlay */}
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/10 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-end p-6" style={{ zIndex: 5 }}>
-                      <h3 className="text-white text-xl font-semibold leading-snug drop-shadow-lg">
-                        {project.title}
-                      </h3>
-                    </div>
-                  </GlassCard>
-                </motion.a>
-              ))}
-            </div>
+            <FeaturedShowcase projects={featured.projects} categoryLabel={c => featured.categoryLabels[c] || c} />
           )}
           <div className="text-center mt-12">
             <NeonButton href="/projects" variant="secondary">{t('home.viewAllProjects')}</NeonButton>
