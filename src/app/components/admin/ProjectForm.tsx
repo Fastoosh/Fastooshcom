@@ -86,7 +86,8 @@ export function ProjectForm({
     videoUrl: project.videoUrl || '',
     tags: project.tags || [],
     screenshots: project.screenshots || [],
-    year: project.year || new Date().getFullYear(),
+    // Left empty when unknown: the site then shows no year.
+    year: project.year || null,
     featured: project.featured || false,
   });
   const markSaved = useDirtyTracking(formData, onDirtyChange);
@@ -366,8 +367,8 @@ export function ProjectForm({
     if (!formData.category?.trim()) {
       newErrors.category = 'Category is required';
     }
-    if (!formData.year || formData.year < 1900 || formData.year > 2100) {
-      newErrors.year = 'Valid year is required';
+    if (formData.year && (formData.year < 1900 || formData.year > 2100)) {
+      newErrors.year = 'Enter a valid year, or leave it empty';
     }
     if (!formData.imageUrl?.trim()) {
       newErrors.imageUrl = 'Image is required';
@@ -578,14 +579,14 @@ export function ProjectForm({
           </div>
           <div>
             <label className="block text-sm font-medium text-gray-300 mb-2">
-              Year *
+              Year (leave empty if unknown)
             </label>
             <Input
               type="number"
               placeholder="2024"
-              value={formData.year}
+              value={formData.year ?? ''}
               onChange={(e) => {
-                setFormData({ ...formData, year: parseInt(e.target.value) });
+                setFormData({ ...formData, year: parseInt(e.target.value) || null });
                 setErrors(prev => ({ ...prev, year: '' }));
               }}
               className={`bg-black/50 border-white/20 text-white ${errors.year ? 'border-red-500' : ''}`}

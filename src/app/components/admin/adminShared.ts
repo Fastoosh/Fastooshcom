@@ -33,7 +33,7 @@ export interface Project {
   category: string;
   /** All categories, main one first. Missing until the database has the column. */
   categories?: string[] | null;
-  year: number;
+  year: number | null;
   imageUrl: string;
   videoUrl: string;
   tags: string[];
