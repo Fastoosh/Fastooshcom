@@ -128,6 +128,20 @@
     ]
   },
   "projects": {
+    "showcase": {
+      "studioProject": "Studio project",
+      "with": "with {{name}}",
+      "watch": "Watch",
+      "play": "Play {{title}}",
+      "more": "More about this project",
+      "similar": "Start a similar project",
+      "showAll": "Show all {{total}} projects",
+      "verticalTitle": "Social & vertical",
+      "verticalSubtitle": "Made for Reels, TikTok and Stories",
+      "previous": "Previous video",
+      "next": "Next video",
+      "close": "Close"
+    },
     "titlePart1": "Selected",
     "titlePart2": "Projects",
     "subtitle": "Curated work for ambitious brands and fast-growing startups",

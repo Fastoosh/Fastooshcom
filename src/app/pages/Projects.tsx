@@ -1,6 +1,7 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { motion } from "motion/react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
+import { ProjectShowcase } from "../components/projects/ProjectShowcase";
 import { GlassCard } from "../components/shared/GlassCard";
 import { NeonButton } from "../components/shared/NeonButton";
 import { SeoHead } from "../components/shared/SeoHead";
@@ -11,7 +12,7 @@ import { api } from "../utils/api";
 
 // Fallback projects (used if API fails or returns no data)
 // Projects from the API also carry a slug.
-type ListProject = (typeof fallbackProjects)[number] & { slug?: string };
+type ListProject = (typeof fallbackProjects)[number] & { slug?: string; baseCategory?: string };
 
 const fallbackProjects = [
   {
@@ -76,6 +77,9 @@ export function Projects() {
   const { t, i18n } = useTranslation();
   // Text edited in Admin → Page Text → Projects page.
   const { pt } = usePageOverrides('projects');
+  // New video-first layout, shown only at /projects?layout=new until approved.
+  const [searchParams] = useSearchParams();
+  const newLayout = searchParams.get('layout') === 'new';
   const [activeCategory, setActiveCategory] = useState("all");
   const [projects, setProjects] = useState<ListProject[]>([]);
   const [loading, setLoading] = useState(true);
@@ -101,6 +105,8 @@ export function Projects() {
           ...(lang !== 'en' && (projectTrans as Record<string, any>)[p.id]
             ? deepMergeTranslations(p, (projectTrans as Record<string, any>)[p.id])
             : {}),
+          // Untranslated: per-project translations word the same category differently.
+          baseCategory: p.category,
         }));
         setProjects(merged);
       } else {
@@ -128,6 +134,11 @@ export function Projects() {
     ? projects 
     : projects.filter(p => p.category === activeCategory);
 
+  const showcaseProjects = useMemo(
+    () => projects.map(p => ({ ...p, category: p.baseCategory ?? p.category })),
+    [projects],
+  );
+
   return (
     <div className="min-h-screen py-24 px-6">
       <SeoHead
@@ -143,8 +154,11 @@ export function Projects() {
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.6 }}
-          className="text-center mb-16"
+          className={`text-center ${newLayout ? 'mb-10' : 'mb-16'}`}
         >
+          {newLayout && (
+            <p dir="ltr" className="inline-block mb-6 px-4 py-2 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-200 text-sm">Preview of the new layout. Visitors still see the current page.</p>
+          )}
           <h1 className="text-5xl md:text-6xl tracking-tight mb-6">
             {pt('titlePart1') ?? t('projects.titlePart1')}
             <span className="bg-gradient-to-r from-purple-400 to-blue-400 bg-clip-text text-transparent"> {pt('titlePart2') ?? t('projects.titlePart2')}</span>
@@ -155,7 +169,7 @@ export function Projects() {
         </motion.div>
 
         {/* Filters */}
-        {!loading && (
+        {!loading && !newLayout && (
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
@@ -195,6 +209,12 @@ export function Projects() {
               />
             ))}
           </div>
+        ) : newLayout ? (
+          <ProjectShowcase
+            projects={showcaseProjects}
+            categoryLabel={(c) => categoryTranslations[c] || c}
+            allLabel={pt('allFilter') ?? t('projects.allFilter')}
+          />
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
             {filteredProjects.map((project, index) => (

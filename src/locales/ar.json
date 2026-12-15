@@ -128,6 +128,20 @@
     ]
   },
   "projects": {
+    "showcase": {
+      "studioProject": "مشروع داخلي للاستوديو",
+      "with": "بالتعاون مع {{name}}",
+      "watch": "شاهد",
+      "play": "تشغيل {{title}}",
+      "more": "المزيد عن هذا المشروع",
+      "similar": "ابدأ مشروعاً مشابهاً",
+      "showAll": "عرض كل المشاريع ({{total}})",
+      "verticalTitle": "فيديوهات عمودية للتواصل الاجتماعي",
+      "verticalSubtitle": "مصممة لـ Reels وTikTok وStories",
+      "previous": "الفيديو السابق",
+      "next": "الفيديو التالي",
+      "close": "إغلاق"
+    },
     "titlePart1": "مشاريع",
     "titlePart2": "مختارة",
     "subtitle": "أعمال مُنتقاة لعلامات تجارية طموحة وشركات ناشئة سريعة النمو",

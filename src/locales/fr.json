@@ -128,6 +128,20 @@
     ]
   },
   "projects": {
+    "showcase": {
+      "studioProject": "Projet du studio",
+      "with": "avec {{name}}",
+      "watch": "Regarder",
+      "play": "Lire {{title}}",
+      "more": "En savoir plus sur ce projet",
+      "similar": "Lancer un projet similaire",
+      "showAll": "Voir les {{total}} projets",
+      "verticalTitle": "Réseaux sociaux et vertical",
+      "verticalSubtitle": "Conçu pour Reels, TikTok et Stories",
+      "previous": "Vidéo précédente",
+      "next": "Vidéo suivante",
+      "close": "Fermer"
+    },
     "titlePart1": "Projets",
     "titlePart2": "Sélectionnés",
     "subtitle": "Des réalisations pour des marques ambitieuses et des startups en pleine croissance",

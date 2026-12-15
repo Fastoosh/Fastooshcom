@@ -1,6 +1,6 @@
 import { projectId, publicAnonKey } from '/utils/supabase/info';
 
-const API_BASE = `https://${projectId}.supabase.co/functions/v1/make-server-e07959ec`;
+export const API_BASE = `https://${projectId}.supabase.co/functions/v1/make-server-e07959ec`;
 
 interface ApiResponse<T> {
   success: boolean;
