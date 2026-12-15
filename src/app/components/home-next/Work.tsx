@@ -1,6 +1,6 @@
 // Featured projects, one screen each in the film's own colours, then every
 // other project in two rows that travel sideways with the scroll.
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { ArrowRight } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -30,11 +30,11 @@ const LOOKS: Record<string, Look> = {
 };
 const CARDS: Look[] = [
   { layout: 'card', bg: '#1e1a5a', ink: '#ffffff', head: '#1e1a5a' },
-  { layout: 'card', bg: '#f4d5e2', ink: '#1e1a5a', head: '#1e1a5a' },
-  { layout: 'card', bg: '#0f5c5a', ink: '#ffffff', head: '#0a3f3e' },
+  { layout: 'card', bg: '#efeefb', ink: '#1e1a5a', head: '#1e1a5a' },
+  { layout: 'card', bg: '#15131f', ink: '#ffffff', head: '#15131f' },
 ];
 
-function Chapter({ project, look, meta, onOpen }: { project: ShowcaseProject; look: Look; meta: string; onOpen: () => void }) {
+function Chapter({ project, look, meta, covered, onOpen }: { project: ShowcaseProject; look: Look; meta: string; covered: boolean; onOpen: () => void }) {
   const t = useTexts().work;
   const ref = useRef<HTMLElement>(null);
   const [name, ...rest] = project.title.split(/ [-–—] /);
@@ -48,7 +48,7 @@ function Chapter({ project, look, meta, onOpen }: { project: ShowcaseProject; lo
         {rest.length > 0 && <p className="hn-chapter-tail">{rest.join(' - ')}</p>}
       </div>
       <button type="button" className="hn-chapter-film" data-cursor="play" onClick={onOpen} aria-label={fill(t.watch, { title: project.title })}>
-        <Film guid={getBunnyVideoGuid(project.videoUrl)} cover={project.imageUrl} from={look.from} spill={look.spill ? ref : undefined} />
+        <Film guid={getBunnyVideoGuid(project.videoUrl)} cover={project.imageUrl} from={look.from} spill={look.spill ? ref : undefined} paused={covered} />
       </button>
       <div className="hn-chapter-text">
         <p className="hn-meta">{meta}</p>
@@ -133,6 +133,29 @@ function Row({ projects, back, onOpen }: { projects: ShowcaseProject[]; back?: b
   );
 }
 
+/** Index of the project in front. The ones before it are fully covered. */
+function useFront(list: React.RefObject<HTMLElement | null>, count: number) {
+  const [front, setFront] = useState(0);
+  useEffect(() => {
+    let raf = 0;
+    const read = () => {
+      raf = 0;
+      const items = list.current?.querySelectorAll<HTMLElement>('.hn-chapter') ?? [];
+      let at = 0;
+      items.forEach((el, i) => {
+        // Only pinned projects cover each other; on phones they follow one another.
+        if (i && getComputedStyle(el).position === 'sticky' && el.getBoundingClientRect().top <= parseFloat(getComputedStyle(el).top) + 4) at = i;
+      });
+      setFront(at);
+    };
+    const ask = () => { if (!raf) raf = requestAnimationFrame(read); };
+    read();
+    window.addEventListener('scroll', ask, { passive: true });
+    return () => { cancelAnimationFrame(raf); window.removeEventListener('scroll', ask); };
+  }, [list, count]);
+  return front;
+}
+
 export function Work({ projects, categoryLabel, onOpen }: {
   projects: ShowcaseProject[];
   categoryLabel: (c: string) => string;
@@ -147,16 +170,18 @@ export function Work({ projects, categoryLabel, onOpen }: {
   const others = playable.filter(p => !p.featured);
   const half = Math.ceil(others.length / 2);
   let card = 0;
+  const list = useRef<HTMLElement>(null);
+  const front = useFront(list, chapters.length);
 
   return (
     <>
-      <section id="work" className="hn-chapters">
+      <section ref={list} id="work" className="hn-chapters">
         <h2 className="sr-only">{t.title}</h2>
         {chapters.length === 0 && <div className="hn-chapter is-waiting" data-head="#4a2500" />}
         {chapters.map((p, i) => (
           <Chapter key={p.id + i18n.language} project={p} look={LOOKS[p.slug ?? ''] ?? CARDS[card++ % CARDS.length]}
             meta={[creditFor(p), categoriesOf(p).map(categoryLabel).join(', ')].filter(Boolean).join(' · ')}
-            onOpen={() => onOpen(chapters, i)} />
+            covered={i < front} onOpen={() => onOpen(chapters, i)} />
         ))}
       </section>
       <section className="hn-more" data-head="#15131f">

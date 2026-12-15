@@ -6,13 +6,13 @@ import { useTexts } from './texts';
 const FIRST = 2016, LAST = 2027; // LAST is the end of 2026
 const SPAN = LAST - FIRST;
 const LAYERS = [
-  { key: 'cop', name: 'COP22', from: 2016, to: 2017, colour: '#8fc7e8' },
-  { key: 'vadela', name: 'Vadela', from: 2017, to: 2025, colour: '#f2557f' },
-  { key: 'technocratie', name: 'Technocratie', from: 2019, to: 2024, colour: '#f89f17' },
-  { key: 'fastoosh', name: 'Fastoosh', from: 2021, to: LAST, colour: '#a78bfa' },
-  { key: 'afd', name: 'AFD', from: 2022, to: LAST, colour: '#5fd0c5' },
-  { key: 'bluelions', name: 'BlueLions', from: 2022, to: 2025, colour: '#6f9cff' },
-  { key: 'careem', name: 'Careem', from: 2024, to: 2026, colour: '#4be08b' },
+  { key: 'cop', name: 'COP22', from: 2016, to: 2017 },
+  { key: 'vadela', name: 'Vadela', from: 2017, to: 2025 },
+  { key: 'technocratie', name: 'Technocratie', from: 2019, to: 2024 },
+  { key: 'fastoosh', name: 'Fastoosh', from: 2021, to: LAST },
+  { key: 'afd', name: 'AFD', from: 2022, to: LAST },
+  { key: 'bluelions', name: 'BlueLions', from: 2022, to: 2025 },
+  { key: 'careem', name: 'Careem', from: 2024, to: 2026 },
 ] as const;
 const BRANDS = ['General Electric', 'Crédit du Maroc', 'Gartner', 'UNICEF', 'Careem', 'Nestlé', 'Total', 'BIC', 'LG', 'JTI', 'Elancyl', 'AFD', 'OpenSesame', 'CDG Capital'];
 const keep = (v: number) => Math.min(1, Math.max(0, v));
@@ -52,7 +52,7 @@ export function Years() {
   const year = Math.min(LAST - 1, FIRST + Math.floor(time * SPAN));
 
   return (
-    <section ref={section} className="hn-years" data-head="#1b1b20">
+    <section ref={section} className="hn-years" data-head="#15131f">
       <div ref={run} className="hn-years-run">
         <div className="hn-years-stage">
           <div className="hn-years-head">
@@ -67,7 +67,7 @@ export function Years() {
               {LAYERS.map(l => {
                 const s = (l.from - FIRST) / SPAN, e = (l.to - FIRST) / SPAN;
                 return (
-                  <li key={l.key} data-on={time >= s} style={{ '--c': l.colour } as React.CSSProperties}>
+                  <li key={l.key} data-on={time >= s} data-own={l.key === 'fastoosh'}>
                     <div className="hn-layer-name"><b>{l.name}</b><span>{t.roles[l.key]}</span><span className="sr-only">{l.from} – {l.to === LAST ? t.now : l.to - 1}</span></div>
                     <div className="hn-layer-track" aria-hidden="true">
                       <div style={{ insetInlineStart: `${s * 100}%`, width: `${(e - s) * 100}%` }}><i style={{ transform: `scaleX(${keep((time - s) / (e - s))})` }} /></div>

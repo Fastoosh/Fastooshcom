@@ -121,7 +121,7 @@ export function HomeNext() {
           {content.turnaroundNote && <p>{content.turnaroundNote}</p>}
         </div>
       </section>
-      <section className="hn-end" data-head="#8f1239">
+      <section className="hn-end" data-head="#1e1a5a">
         <Kinetic lines={t.end.lines} />
         <p>{content.ctaSubtitle}</p>
         <div className="hn-actions">

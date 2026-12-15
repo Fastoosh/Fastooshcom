@@ -49,6 +49,16 @@ export function MotionSystem() {
     return () => window.clearTimeout(timer);
   }, [inView, system, ms, on]);
 
+  // On touch screens only the two points hold the finger; anywhere else on the
+  // graph scrolls the page. (React's own touch listeners cannot stop a scroll.)
+  useEffect(() => {
+    const el = svg.current;
+    if (!el) return;
+    const hold = (e: TouchEvent) => { if ((e.target as Element).closest('.hn-handle')) e.preventDefault(); };
+    el.addEventListener('touchstart', hold, { passive: false });
+    return () => el.removeEventListener('touchstart', hold);
+  }, []);
+
   const moveHandle = (i: 0 | 1, x: number, y: number) => setCurve(c => {
     const next: Curve = [...c];
     next[i * 2] = round(clamp(x, 0, 1));

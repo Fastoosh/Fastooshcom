@@ -26,7 +26,7 @@ const en = {
   web: {
     title: 'Websites, from design to code.',
     text: 'Built with the same care for movement as our films.',
-    sites: { smiletrip: 'Travel agency website', laarifshop: 'Online shop for photo and video gear', fastoosh: 'This website' },
+    sites: { smiletrip: 'Travel agency website', laarifshop: 'Online shop for photo and video gear' },
     visit: 'Visit {{name}} (opens in a new tab)',
   },
   tools: {
@@ -70,7 +70,7 @@ const fr: Texts = {
   web: {
     title: 'Des sites web, du design au code.',
     text: 'Avec le même soin du mouvement que dans nos films.',
-    sites: { smiletrip: 'Site d’une agence de voyages', laarifshop: 'Boutique en ligne de matériel photo et vidéo', fastoosh: 'Ce site' },
+    sites: { smiletrip: 'Site d’une agence de voyages', laarifshop: 'Boutique en ligne de matériel photo et vidéo' },
     visit: 'Visiter {{name}} (nouvel onglet)',
   },
   tools: {
@@ -113,7 +113,7 @@ const ar: Texts = {
   web: {
     title: 'مواقع ويب، من التصميم إلى الكود.',
     text: 'بنفس العناية بالحركة التي نضعها في أفلامنا.',
-    sites: { smiletrip: 'موقع وكالة أسفار', laarifshop: 'متجر إلكتروني لمعدات التصوير والفيديو', fastoosh: 'هذا الموقع' },
+    sites: { smiletrip: 'موقع وكالة أسفار', laarifshop: 'متجر إلكتروني لمعدات التصوير والفيديو' },
     visit: 'زيارة {{name}} (في نافذة جديدة)',
   },
   tools: {
