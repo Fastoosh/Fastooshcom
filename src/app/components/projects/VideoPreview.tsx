@@ -8,7 +8,8 @@ import { previewClipUrl } from '../../utils/bunnyStream';
 const CLIP_SECONDS = 5;
 const media = (q: string) => typeof window !== 'undefined' && window.matchMedia(q).matches;
 
-export function usePreviewTrigger() {
+/** `touchPlays: false` for dense grids, where several tiles would play at once. */
+export function usePreviewTrigger({ touchPlays = true } = {}) {
   const ref = useRef<HTMLButtonElement>(null);
   const [active, setActive] = useState(false);
   const timer = useRef<number | undefined>(undefined);
@@ -16,12 +17,12 @@ export function usePreviewTrigger() {
   const touch = !media('(hover: hover)');
 
   useEffect(() => {
-    if (!allowed || !touch || !ref.current) return;
+    if (!allowed || !touch || !touchPlays || !ref.current) return;
     // A thin band across the middle of the screen: about one row at a time.
     const io = new IntersectionObserver(([e]) => setActive(e.isIntersecting), { rootMargin: '-45% 0px -45% 0px' });
     io.observe(ref.current);
     return () => io.disconnect();
-  }, [allowed, touch]);
+  }, [allowed, touch, touchPlays]);
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
   const start = () => {

@@ -129,6 +129,12 @@
   },
   "projects": {
     "showcase": {
+      "videoCount": "الفيديوهات: {{total}}",
+      "seeVideos": "شاهد كل الفيديوهات ({{total}})",
+      "allVideos": "كل فيديوهات المشروع",
+      "nowPlaying": "قيد التشغيل",
+      "previousProject": "المشروع السابق",
+      "nextProject": "المشروع التالي",
       "studioProject": "مشروع داخلي للاستوديو",
       "with": "بالتعاون مع {{name}}",
       "watch": "شاهد",

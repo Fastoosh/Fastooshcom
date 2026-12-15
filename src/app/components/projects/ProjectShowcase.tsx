@@ -2,8 +2,8 @@
 // title and one sentence always visible, and one click to watch with sound.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Play } from 'lucide-react';
-import { getBunnyAutoThumbnailUrl, getBunnyVideoGuid } from '../../utils/videoProvider';
+import { Layers, Play } from 'lucide-react';
+import { detectVideoProvider, getBunnyAutoThumbnailUrl, getBunnyVideoGuid } from '../../utils/videoProvider';
 import { getStreamLength, getStreamShape } from '../../utils/bunnyStream';
 import { usePreviewTrigger, VideoPreview } from './VideoPreview';
 import { VideoLightbox, type LightboxItem } from './VideoLightbox';
@@ -30,6 +30,17 @@ const PARTNERS: Record<string, string> = { vadela: 'Vadela' };
 
 const norm = (s = '') => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 const firstSentence = (s = '') => s.trim().split(/(?<=[.!?؟])\s+/)[0] ?? '';
+/** Main video first, then the gallery's videos, each once. Images are left out. */
+function projectVideos(p: ShowcaseProject): string[] {
+  const seen = new Set<string>();
+  return [p.videoUrl ?? '', ...(p.screenshots ?? [])].filter(url => {
+    const key = getBunnyVideoGuid(url) ?? url?.trim();
+    if (!key || seen.has(key)) return false;
+    if (url !== p.videoUrl && detectVideoProvider(url) === 'unknown') return false;
+    seen.add(key);
+    return true;
+  });
+}
 const fmtLength = (s: number) => `${Math.floor(Math.round(s) / 60)}:${String(Math.round(s) % 60).padStart(2, '0')}`;
 
 function useCredit() {
@@ -50,6 +61,7 @@ function Tile({ project, credit, categoryLabel, onOpen }: {
   const { t } = useTranslation();
   const { ref, active, touch, handlers } = usePreviewTrigger();
   const guid = getBunnyVideoGuid(project.videoUrl);
+  const total = useMemo(() => projectVideos(project).length, [project]);
   const [length, setLength] = useState<number | null>(null);
 
   useEffect(() => {
@@ -68,6 +80,11 @@ function Tile({ project, credit, categoryLabel, onOpen }: {
     <button ref={ref} type="button" onClick={onOpen} {...handlers} className="group block w-full text-start cursor-pointer rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-violet-400 focus-visible:ring-offset-4 focus-visible:ring-offset-black">
       <span className="relative block aspect-video rounded-2xl overflow-hidden bg-white/5 border border-white/10">
         <VideoPreview guid={guid} cover={project.imageUrl} active={active} once={touch} />
+        {total > 1 && (
+          <span className="absolute top-3 end-3 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/70 text-white text-xs">
+            <Layers className="w-3 h-3" aria-hidden="true" />{t('projects.showcase.videoCount', { total })}
+          </span>
+        )}
         <span className="absolute bottom-3 end-3 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/70 text-white text-xs tabular-nums" dir="ltr">
           <Play className="w-3 h-3 fill-current" aria-hidden="true" />{length ? fmtLength(length) : <span className="sr-only">{t('projects.showcase.watch')}</span>}
         </span>
@@ -151,14 +168,14 @@ export function ProjectShowcase({ projects, categoryLabel, allLabel }: {
   }, []);
   const vertical = useVerticalVideos(withVideo, nearEnd);
 
-  const toItem = (p: ShowcaseProject, url: string, isMain: boolean): LightboxItem => ({
-    url, isMain, projectId: p.id, title: p.title, credit: creditFor(p),
-    sentence: isMain ? firstSentence(p.description) : '', href: `/projects/${p.slug || p.id}`,
+  const toItem = (p: ShowcaseProject, url: string): LightboxItem => ({
+    url, videos: projectVideos(p), projectId: p.id, title: p.title, credit: creditFor(p),
+    sentence: firstSentence(p.description), href: `/projects/${p.slug || p.id}`,
   });
   // Next/previous covers every matching project, not just the tiles on screen.
   const items = open?.list === 'vertical'
-    ? vertical.map(v => toItem(v.project, v.url, false))
-    : matching.map(p => toItem(p, p.videoUrl!, true));
+    ? vertical.map(v => toItem(v.project, v.url))
+    : matching.map(p => toItem(p, p.videoUrl!));
 
   return (
     <>
@@ -197,7 +214,7 @@ export function ProjectShowcase({ projects, categoryLabel, allLabel }: {
       </div>
 
       {open && items[open.index] && (
-        <VideoLightbox items={items} index={open.index} onIndex={index => setOpen({ ...open, index })} onClose={() => setOpen(null)} />
+        <VideoLightbox items={items} index={open.index} byProject={open.list === 'main'} onIndex={index => setOpen({ ...open, index })} onClose={() => setOpen(null)} />
       )}
     </>
   );

@@ -4,21 +4,22 @@ import { useEffect, useRef, useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { publicAnonKey } from '/utils/supabase/info';
 import { API_BASE } from '../../utils/api';
 import { trackableKind, useVideoWatchTracking } from '../../hooks/useVideoWatchTracking';
 import { detectVideoProvider, getBunnyEmbedUrl, getBunnyVideoGuid, getVimeoId, getYouTubeId } from '../../utils/videoProvider';
 import { getStreamShape } from '../../utils/bunnyStream';
+import { ProjectVideoGrid } from './ProjectVideoGrid';
 
 export interface LightboxItem {
+  /** The video to open with. */
   url: string;
   projectId: string;
-  /** True for a project's main video; gallery videos are counted separately. */
-  isMain: boolean;
+  /** All of the project's videos, main one first. */
+  videos: string[];
   title: string;
   credit: string | null;
-  /** Empty for gallery videos: the description is about the main video. */
   sentence: string;
   href: string;
 }
@@ -32,9 +33,11 @@ function playerUrl(url: string): string {
   }
 }
 
-function report(item: LightboxItem, body: Record<string, unknown>, isPlay: boolean) {
-  const path = item.isMain ? 'video-view' : 'gallery-play';
-  const payload = item.isMain ? { addView: isPlay, ...body } : { url: item.url, addPlay: isPlay, ...body };
+/** `url` is the video on screen; gallery videos are counted apart from the main one. */
+function report(item: LightboxItem, url: string, body: Record<string, unknown>, isPlay: boolean) {
+  const isMain = url === item.videos[0];
+  const path = isMain ? 'video-view' : 'gallery-play';
+  const payload = isMain ? { addView: isPlay, ...body } : { url, addPlay: isPlay, ...body };
   fetch(`${API_BASE}/projects/${item.projectId}/${path}`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${publicAnonKey}`, 'Content-Type': 'application/json' },
@@ -43,37 +46,39 @@ function report(item: LightboxItem, body: Record<string, unknown>, isPlay: boole
   }).catch(() => { /* stats only */ });
 }
 
-function Player({ item }: { item: LightboxItem }) {
+function Player({ item, url }: { item: LightboxItem; url: string }) {
   const frame = useRef<HTMLIFrameElement & HTMLVideoElement>(null);
-  const direct = detectVideoProvider(item.url) === 'direct';
+  const direct = detectVideoProvider(url) === 'direct';
   const [ratio, setRatio] = useState(16 / 9);
   useEffect(() => {
-    const guid = getBunnyVideoGuid(item.url);
+    const guid = getBunnyVideoGuid(url);
     let live = true;
     if (guid) getStreamShape(guid).then(s => { if (live && s) setRatio(s.width / s.height); });
     return () => { live = false; };
-  }, [item.url]);
+  }, [url]);
   useVideoWatchTracking({
     elementRef: frame,
-    kind: trackableKind(item.url),
+    kind: trackableKind(url),
     enabled: true,
-    bindKey: item.url,
-    onView: () => report(item, { watchSeconds: 0 }, true),
-    onWatch: (watchSeconds, engaged) => report(item, { watchSeconds, engaged }, false),
+    bindKey: url,
+    onView: () => report(item, url, { watchSeconds: 0 }, true),
+    onWatch: (watchSeconds, engaged) => report(item, url, { watchSeconds, engaged }, false),
   });
   const cls = 'w-full h-full rounded-xl bg-black border-0';
   return (
-    <div className="mx-auto max-w-full" style={{ aspectRatio: ratio, width: `min(100%, calc(68dvh * ${ratio}))` }}>
+    <div className="mx-auto max-w-full" style={{ aspectRatio: ratio, width: `min(100%, calc(${item.videos.length > 1 ? 58 : 68}dvh * ${ratio}))` }}>
       {direct
-        ? <video ref={frame} src={item.url} controls autoPlay playsInline className={cls} />
-        : <iframe ref={frame} src={playerUrl(item.url)} title={item.title} allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowFullScreen className={cls} />}
+        ? <video ref={frame} src={url} controls autoPlay playsInline className={cls} />
+        : <iframe ref={frame} src={playerUrl(url)} title={item.title} allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowFullScreen className={cls} />}
     </div>
   );
 }
 
-export function VideoLightbox({ items, index, onIndex, onClose }: {
+export function VideoLightbox({ items, index, byProject, onIndex, onClose }: {
   items: LightboxItem[];
   index: number;
+  /** Whether next/previous moves between projects (or between single videos). */
+  byProject: boolean;
   onIndex: (i: number) => void;
   onClose: () => void;
 }) {
@@ -81,18 +86,28 @@ export function VideoLightbox({ items, index, onIndex, onClose }: {
   const item = items[index];
   // There is no Dialog.Trigger, so remember which tile to give focus back to.
   const opener = useRef(document.activeElement as HTMLElement | null);
+  const [picked, setPicked] = useState<string | null>(null); // chosen from the grid
+  const url = picked ?? item.url;
+  const isMain = url === item.videos[0];
+  const hasMore = item.videos.length > 1;
+  const scroller = useRef<HTMLDivElement>(null);
+  const grid = useRef<HTMLElement>(null);
+  const smooth = (): ScrollBehavior => window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+  useEffect(() => { scroller.current?.scrollTo({ top: 0 }); }, [index]);
   const rtl = i18n.language === 'ar';
-  const step = (d: number) => onIndex((index + d + items.length) % items.length);
-  const arrow = 'w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center shrink-0 cursor-pointer';
+  const step = (d: number) => { setPicked(null); onIndex((index + d + items.length) % items.length); };
+  const round = 'w-11 h-11 rounded-full text-white flex items-center justify-center shrink-0 cursor-pointer';
+  const arrow = `${round} bg-white/10 hover:bg-white/20`;
 
   return (
     <Dialog.Root open onOpenChange={open => { if (!open) onClose(); }}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-[9990] bg-black/90 backdrop-blur-sm" />
         <Dialog.Content
+          ref={scroller}
           dir={rtl ? 'rtl' : 'ltr'}
           onCloseAutoFocus={e => { e.preventDefault(); opener.current?.focus({ preventScroll: true }); }}
-          {...(item.sentence ? {} : { 'aria-describedby': undefined })}
+          {...(isMain && item.sentence ? {} : { 'aria-describedby': undefined })}
           onKeyDown={e => {
             if (items.length < 2) return;
             if (e.key === 'ArrowRight') step(rtl ? -1 : 1);
@@ -102,27 +117,40 @@ export function VideoLightbox({ items, index, onIndex, onClose }: {
           onClick={e => { if (e.target === e.currentTarget) onClose(); }}
         >
           <div className="max-w-6xl mx-auto">
-            <div className="flex justify-end mb-3">
-              <Dialog.Close aria-label={t('projects.showcase.close')} className={arrow}><X className="w-5 h-5" /></Dialog.Close>
+            <div className="sticky top-0 z-10 flex justify-end mb-3 pointer-events-none">
+              <Dialog.Close aria-label={t('projects.showcase.close')} className={`${round} pointer-events-auto bg-neutral-800 hover:bg-neutral-700`}><X className="w-5 h-5" /></Dialog.Close>
             </div>
-            <Player key={item.url} item={item} />
+            <Player key={url} item={item} url={url} />
             <div className="mt-5 flex items-start gap-3">
               <div className="flex-1 min-w-0">
                 {item.credit && <p className="text-sm text-white/60">{item.credit}</p>}
                 <Dialog.Title className="text-xl sm:text-2xl font-semibold leading-snug">{item.title}</Dialog.Title>
-                {item.sentence && <Dialog.Description className="mt-1 text-white/70 max-w-2xl">{item.sentence}</Dialog.Description>}
+                {isMain && item.sentence && <Dialog.Description className="mt-1 text-white/70 max-w-2xl">{item.sentence}</Dialog.Description>}
               </div>
               {items.length > 1 && (
                 <div className="flex gap-2">
-                  <button type="button" onClick={() => step(-1)} aria-label={t('projects.showcase.previous')} className={arrow}><ChevronLeft className="w-5 h-5 rtl:rotate-180" /></button>
-                  <button type="button" onClick={() => step(1)} aria-label={t('projects.showcase.next')} className={arrow}><ChevronRight className="w-5 h-5 rtl:rotate-180" /></button>
+                  <button type="button" onClick={() => step(-1)} aria-label={t(byProject ? 'projects.showcase.previousProject' : 'projects.showcase.previous')} className={arrow}><ChevronLeft className="w-5 h-5 rtl:rotate-180" /></button>
+                  <button type="button" onClick={() => step(1)} aria-label={t(byProject ? 'projects.showcase.nextProject' : 'projects.showcase.next')} className={arrow}><ChevronRight className="w-5 h-5 rtl:rotate-180" /></button>
                 </div>
               )}
             </div>
             <div className="mt-5 flex flex-wrap gap-3">
+              {hasMore && (
+                <button type="button" onClick={() => grid.current?.scrollIntoView({ behavior: smooth(), block: 'start' })}
+                  className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-white text-black font-medium cursor-pointer hover:bg-white/90">
+                  {t('projects.showcase.seeVideos', { total: item.videos.length })}<ChevronDown className="w-4 h-4" aria-hidden="true" />
+                </button>
+              )}
               <Link to="/work-with-us" className="px-5 py-3 rounded-xl bg-gradient-to-r from-violet-600 to-purple-600 hover:from-violet-500 hover:to-fuchsia-500 font-medium">{t('projects.showcase.similar')}</Link>
               <Link to={item.href} className="px-5 py-3 rounded-xl bg-white/10 hover:bg-white/20">{t('projects.showcase.more')}</Link>
             </div>
+            {hasMore && (
+              <section ref={grid} className="mt-10 pb-10 scroll-mt-6">
+                <h3 className="text-lg font-semibold mb-4">{t('projects.showcase.allVideos')} <span className="text-white/50 font-normal">({item.videos.length})</span></h3>
+                <ProjectVideoGrid videos={item.videos} title={item.title} current={url}
+                  onPick={next => { setPicked(next); scroller.current?.scrollTo({ top: 0, behavior: smooth() }); }} />
+              </section>
+            )}
           </div>
         </Dialog.Content>
       </Dialog.Portal>

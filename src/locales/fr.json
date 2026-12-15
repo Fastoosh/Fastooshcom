@@ -129,6 +129,12 @@
   },
   "projects": {
     "showcase": {
+      "videoCount": "{{total}} vidéos",
+      "seeVideos": "Voir les {{total}} vidéos",
+      "allVideos": "Toutes les vidéos du projet",
+      "nowPlaying": "En cours de lecture",
+      "previousProject": "Projet précédent",
+      "nextProject": "Projet suivant",
       "studioProject": "Projet du studio",
       "with": "avec {{name}}",
       "watch": "Regarder",
