@@ -9,8 +9,8 @@ const CLIP_SECONDS = 5;
 const media = (q: string) => typeof window !== 'undefined' && window.matchMedia(q).matches;
 
 /** `touchPlays: false` for dense grids, where several tiles would play at once. */
-export function usePreviewTrigger({ touchPlays = true } = {}) {
-  const ref = useRef<HTMLButtonElement>(null);
+export function usePreviewTrigger<T extends HTMLElement>({ touchPlays = true } = {}) {
+  const ref = useRef<T>(null);
   const [active, setActive] = useState(false);
   const timer = useRef<number | undefined>(undefined);
   const allowed = !media('(prefers-reduced-motion: reduce)') && !(navigator as any).connection?.saveData;

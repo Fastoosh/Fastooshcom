@@ -129,6 +129,8 @@
   },
   "projects": {
     "showcase": {
+      "loadError": "The projects couldn't be loaded. Please check your connection.",
+      "retry": "Try again",
       "videoCount": "{{total}} videos",
       "seeVideos": "See all {{total}} videos",
       "allVideos": "All videos in this project",

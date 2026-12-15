@@ -1,6 +1,7 @@
 // Video-first project list: large 16:9 tiles with a silent preview, the client,
 // title and one sentence always visible, and one click to watch with sound.
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Layers, Play } from 'lucide-react';
 import { detectVideoProvider, getBunnyAutoThumbnailUrl, getBunnyVideoGuid } from '../../utils/videoProvider';
@@ -20,6 +21,7 @@ export interface ShowcaseProject {
   screenshots?: string[];
 }
 
+const pageOf = (p: ShowcaseProject) => `/projects/${p.slug || p.id}`;
 const FIRST = 8;               // tiles before "Show all"
 const VERTICAL_MAX = 10;       // videos in the vertical row
 const VERTICAL_PER_PROJECT = 2;
@@ -62,7 +64,7 @@ function Tile({ project, credit, categoryLabel, paused, onOpen }: {
   onOpen: () => void;
 }) {
   const { t } = useTranslation();
-  const { ref, active, touch, handlers } = usePreviewTrigger();
+  const { ref, active, touch, handlers } = usePreviewTrigger<HTMLAnchorElement>();
   const guid = getBunnyVideoGuid(project.videoUrl);
   const total = useMemo(() => projectVideos(project).length, [project]);
   const [length, setLength] = useState<number | null>(null);
@@ -80,7 +82,15 @@ function Tile({ project, credit, categoryLabel, paused, onOpen }: {
   }, [guid, ref]);
 
   return (
-    <button ref={ref} type="button" onClick={onOpen} {...handlers} className="group block w-full text-start cursor-pointer rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-violet-400 focus-visible:ring-offset-4 focus-visible:ring-offset-black">
+    // A real link, so search engines and "open in new tab" reach the project
+    // page. A plain click plays the video; without a video it follows the link.
+    <Link ref={ref} to={pageOf(project)} {...handlers}
+      onClick={e => {
+        if (!project.videoUrl?.trim() || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        e.preventDefault();
+        onOpen();
+      }}
+      className="group block w-full text-start cursor-pointer rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-violet-400 focus-visible:ring-offset-4 focus-visible:ring-offset-black">
       <span className="relative block aspect-video rounded-2xl overflow-hidden bg-white/5 border border-white/10">
         <VideoPreview guid={guid} cover={project.imageUrl} active={active && !paused} once={touch} />
         {total > 1 && (
@@ -88,16 +98,16 @@ function Tile({ project, credit, categoryLabel, paused, onOpen }: {
             <Layers className="w-3 h-3" aria-hidden="true" />{t('projects.showcase.videoCount', { total })}
           </span>
         )}
-        <span className="absolute bottom-3 end-3 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/70 text-white text-xs tabular-nums" dir="ltr">
+        {project.videoUrl?.trim() && <span className="absolute bottom-3 end-3 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/70 text-white text-xs tabular-nums" dir="ltr">
           <Play className="w-3 h-3 fill-current" aria-hidden="true" />{length ? fmtLength(length) : <span className="sr-only">{t('projects.showcase.watch')}</span>}
-        </span>
+        </span>}
       </span>
-      <span className="block pt-4">
+      <div className="pt-4">
         <span className="block text-sm text-white/60">{[credit, categoryLabel].filter(Boolean).join(' · ')}</span>
-        <span className="block mt-1 text-xl md:text-2xl font-semibold text-white leading-snug">{project.title}</span>
+        <h2 className="mt-1 text-xl md:text-2xl font-semibold text-white leading-snug">{project.title}</h2>
         <span className="mt-1.5 text-white/70 leading-relaxed line-clamp-2">{firstSentence(project.description)}</span>
-      </span>
-    </button>
+      </div>
+    </Link>
   );
 }
 
@@ -105,7 +115,7 @@ interface VerticalVideo { url: string; guid: string; project: ShowcaseProject }
 
 function VerticalTile({ video, paused, onOpen }: { video: VerticalVideo; paused: boolean; onOpen: () => void }) {
   const { t } = useTranslation();
-  const { ref, active, touch, handlers } = usePreviewTrigger();
+  const { ref, active, touch, handlers } = usePreviewTrigger<HTMLButtonElement>();
   return (
     <button ref={ref} type="button" onClick={onOpen} {...handlers} aria-label={t('projects.showcase.play', { title: video.project.title })}
       className="snap-start shrink-0 w-40 sm:w-52 text-start cursor-pointer rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-violet-400">
@@ -157,10 +167,10 @@ export function ProjectShowcase({ projects, categoryLabel, allLabel }: {
   const [nearEnd, setNearEnd] = useState(false);
   const verticalRef = useRef<HTMLDivElement>(null);
 
-  // A project without a main video has nothing to play here; its page still exists.
-  const withVideo = useMemo(() => projects.filter(p => p.videoUrl?.trim()), [projects]);
-  const categories = useMemo(() => [...new Set(withVideo.map(p => p.category).filter(Boolean))], [withVideo]);
-  const matching = category === 'all' ? withVideo : withVideo.filter(p => p.category === category);
+  const categories = useMemo(() => [...new Set(projects.map(p => p.category).filter(Boolean))], [projects]);
+  const matching = category === 'all' ? projects : projects.filter(p => p.category === category);
+  // Only these can open in the player.
+  const playable = matching.filter(p => p.videoUrl?.trim());
   const shown = showAll ? matching : matching.slice(0, FIRST);
 
   useEffect(() => {
@@ -169,16 +179,16 @@ export function ProjectShowcase({ projects, categoryLabel, allLabel }: {
     io.observe(verticalRef.current);
     return () => io.disconnect();
   }, []);
-  const vertical = useVerticalVideos(withVideo, nearEnd);
+  const vertical = useVerticalVideos(projects, nearEnd);
 
   const toItem = (p: ShowcaseProject, url: string): LightboxItem => ({
     url, videos: projectVideos(p), projectId: p.id, title: p.title, credit: creditFor(p),
-    sentence: firstSentence(p.description), href: `/projects/${p.slug || p.id}`,
+    sentence: firstSentence(p.description), href: pageOf(p),
   });
   // Next/previous covers every matching project, not just the tiles on screen.
   const items = open?.list === 'vertical'
     ? vertical.map(v => toItem(v.project, v.url))
-    : matching.map(p => toItem(p, p.videoUrl!));
+    : playable.map(p => toItem(p, p.videoUrl!));
 
   return (
     <>
@@ -192,8 +202,8 @@ export function ProjectShowcase({ projects, categoryLabel, allLabel }: {
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 items-start gap-x-8 gap-y-14">
-        {shown.map((p, i) => (
-          <Tile key={p.id} project={p} credit={creditFor(p)} categoryLabel={categoryLabel(p.category)} paused={!!open} onOpen={() => setOpen({ list: 'main', index: i })} />
+        {shown.map(p => (
+          <Tile key={p.id} project={p} credit={creditFor(p)} categoryLabel={categoryLabel(p.category)} paused={!!open} onOpen={() => setOpen({ list: 'main', index: playable.indexOf(p) })} />
         ))}
       </div>
       {matching.length > shown.length && (
