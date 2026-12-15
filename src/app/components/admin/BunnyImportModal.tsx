@@ -15,7 +15,7 @@ import { Input } from '../ui/input';
 import { Textarea } from '../ui/textarea';
 import { uploadCover } from '../../utils/uploadImage';
 import {
-  analyzeCollection, aiInstructionFor, changeMain, missingFields, uniqueSlug,
+  analyzeCollection, aiInstructionFor, changeMain, markTwins, missingFields, uniqueSlug,
   type AnalyzedCollection, type BunnyCollection, type BunnyVideo, type ProjectDraft,
 } from '../../utils/bunnyImport';
 
@@ -29,7 +29,7 @@ interface BunnyImportModalProps {
   onOpenExisting: (id: string, createdAny: boolean) => void;
 }
 
-type Filter = 'new' | 'used' | 'all';
+type Filter = 'new' | 'check' | 'used' | 'all';
 interface RowState { busy?: 'ai' | 'publish'; error?: string; published?: string /* slug */ }
 
 const authHeaders = () => ({
@@ -89,6 +89,9 @@ export function BunnyImportModal({ projects, categories, onClose, onOpenInForm, 
   const createdAny = Object.values(state).some(s => s.published);
   const working = !!bulk || Object.values(state).some(s => s.busy);
 
+  const isDuplicate = (r: AnalyzedCollection) => r.usedBy.length === 0 && r.videos.length > 0 && (r.similar.length > 0 || r.twins.length > 0);
+  const isNew = (r: AnalyzedCollection) => r.usedBy.length === 0 && r.videos.length > 0 && !isDuplicate(r);
+
   // ── Scan ──
   const scan = async () => {
     setScanning(true);
@@ -97,7 +100,7 @@ export function BunnyImportModal({ projects, categories, onClose, onOpenInForm, 
     setProgress(null);
     try {
       const collections = await fetchAllPages<BunnyCollection>('/admin/bunny/collections', {}, 'collections');
-      const result: (AnalyzedCollection | null)[] = collections.map(() => null);
+      const loaded: (BunnyVideo[] | null)[] = collections.map(() => null);
       const errors: string[] = [];
       let next = 0;
       let done = 0;
@@ -107,10 +110,9 @@ export function BunnyImportModal({ projects, categories, onClose, onOpenInForm, 
           const i = next++;
           const col = collections[i];
           try {
-            const videos = col.videoCount === 0
+            loaded[i] = col.videoCount === 0
               ? []
               : await fetchAllPages<BunnyVideo>('/admin/bunny/videos', { orderBy: 'title', collection: col.guid }, 'videos');
-            result[i] = analyzeCollection(col, videos, projects, categories);
           } catch (err) {
             console.error('[BunnyImport] collection failed:', col.name, err);
             errors.push(col.name);
@@ -121,12 +123,23 @@ export function BunnyImportModal({ projects, categories, onClose, onOpenInForm, 
       };
       await Promise.all([worker(), worker(), worker(), worker()]);
       if (!alive.current) return;
-      const ok = result.filter((r): r is AnalyzedCollection => !!r);
+      // Whole library, including videos outside any collection, so re-uploaded
+      // copies of a project's videos are recognised. Optional: names still work without it.
+      const extra = await fetchAllPages<BunnyVideo>('/admin/bunny/videos', { orderBy: 'title' }, 'videos').catch(err => {
+        console.warn('[BunnyImport] library list failed:', err);
+        return [] as BunnyVideo[];
+      });
+      if (!alive.current) return;
+      const library = new Map([...loaded.flatMap(v => v ?? []), ...extra].map(v => [v.guid.toLowerCase(), v]));
+      const ok = markTwins(collections.flatMap((col, i) => {
+        const videos = loaded[i];
+        return videos ? [analyzeCollection(col, videos, projects, categories, undefined, library)] : [];
+      }));
       setRows(ok);
       setFailed(errors);
       // Phones show one pane at a time, so start them on the list.
       const wide = window.matchMedia('(min-width: 768px)').matches;
-      setActiveId((wide && ok.find(r => !r.usedBy.length && r.videos.length)?.collection.guid) || '');
+      setActiveId((wide && ok.find(isNew)?.collection.guid) || '');
     } catch (err: any) {
       console.error('[BunnyImport] scan failed:', err);
       if (alive.current) setScanError(err?.message || 'Could not read your Bunny library.');
@@ -143,9 +156,8 @@ export function BunnyImportModal({ projects, categories, onClose, onOpenInForm, 
   }, []);
 
   // ── Row helpers ──
-  const isNew = (r: AnalyzedCollection) => r.usedBy.length === 0 && r.videos.length > 0;
-  const counts = { new: rows.filter(isNew).length, used: rows.filter(r => r.usedBy.length > 0).length, all: rows.length };
-  const visible = rows.filter(r => filter === 'all' || (filter === 'new' ? isNew(r) : r.usedBy.length > 0));
+  const counts = { new: rows.filter(isNew).length, check: rows.filter(isDuplicate).length, used: rows.filter(r => r.usedBy.length > 0).length, all: rows.length };
+  const visible = rows.filter(r => filter === 'all' || (filter === 'new' ? isNew(r) : filter === 'check' ? isDuplicate(r) : r.usedBy.length > 0));
   const active = rows.find(r => r.collection.guid === activeId) ?? null;
 
   const patchState = (id: string, patch: Partial<RowState>) =>
@@ -331,11 +343,23 @@ export function BunnyImportModal({ projects, categories, onClose, onOpenInForm, 
               : 'All of its videos are on the site.'}
           </div>
         )}
-        {row.sameName && (
+        {row.similar.length > 0 && (
           <div className="rounded-lg border border-amber-500/25 bg-amber-500/10 p-3 text-sm text-amber-100">
-            You already have a project called{' '}
-            <button type="button" onClick={() => openExisting(row.sameName!.id)} className="text-sm underline underline-offset-2 hover:text-white">{row.sameName.title}</button>, using different videos.
+            <p>You may already have this project. Compare before publishing:</p>
+            <ul className="mt-1 space-y-0.5">
+              {row.similar.map(p => (
+                <li key={p.id}><button type="button" onClick={() => openExisting(p.id)} className="text-sm underline underline-offset-2 hover:text-white">{p.title}</button> ({p.why})</li>
+              ))}
+            </ul>
           </div>
+        )}
+        {row.twins.length > 0 && (
+          <div className="rounded-lg border border-amber-500/25 bg-amber-500/10 p-3 text-sm text-amber-100">
+            Looks like the same content as {row.twins.length === 1 ? 'another Bunny collection' : 'other Bunny collections'}: {row.twins.join(', ')}. Publish only one of them.
+          </div>
+        )}
+        {row.sameClient.length > 0 && (
+          <p className="text-xs text-white/50">Already on the site for this client: {row.sameClient.map(p => p.title).join(', ')}</p>
         )}
         {row.unplayable > 0 && (
           <p className="text-xs text-amber-300/80">{row.unplayable} video{row.unplayable === 1 ? ' is' : 's are'} still encoding or failed on Bunny, so {row.unplayable === 1 ? 'it isn’t' : 'they aren’t'} shown.</p>
@@ -498,7 +522,7 @@ export function BunnyImportModal({ projects, categories, onClose, onOpenInForm, 
             {/* Collections */}
             <div className={`${active ? 'hidden md:flex' : 'flex'} w-full md:w-80 shrink-0 flex-col md:border-r border-white/10 min-h-0`}>
               <div className="flex gap-1 p-3 border-b border-white/8">
-                {([['new', 'Not on the site'], ['used', 'Added'], ['all', 'All']] as const).map(([key, label]) => (
+                {([['new', 'New'], ['check', 'Duplicates?'], ['used', 'Added'], ['all', 'All']] as const).map(([key, label]) => (
                   <button key={key} type="button" aria-pressed={filter === key} onClick={() => setFilter(key)}
                     className={`px-2.5 py-1.5 rounded-lg text-xs whitespace-nowrap ${filter === key ? 'bg-white/15 text-white' : 'text-white/50 hover:text-white'}`}>
                     {label} <span className="tabular-nums opacity-60">{counts[key]}</span>
@@ -513,7 +537,7 @@ export function BunnyImportModal({ projects, categories, onClose, onOpenInForm, 
               <div className="flex-1 overflow-y-auto p-2 space-y-1">
                 {visible.length === 0 && (
                   <p className="text-sm text-white/40 text-center px-4 py-10">
-                    {rows.length === 0 ? 'No collections found in your Bunny library.' : filter === 'new' ? 'Every collection is already on the site.' : 'Nothing here.'}
+                    {rows.length === 0 ? 'No collections found in your Bunny library.' : filter === 'new' ? 'No new collections.' : 'Nothing here.'}
                   </p>
                 )}
                 {visible.map(r => {
@@ -526,7 +550,8 @@ export function BunnyImportModal({ projects, categories, onClose, onOpenInForm, 
                     : st.error ? 'Needs attention'
                     : r.videos.length === 0 ? 'No playable videos'
                     : r.usedBy.length ? `In ${r.usedBy.map(p => p.title).join(', ')}`
-                    : r.sameName ? 'Same name as a project'
+                    : r.similar.length ? `Maybe ${r.similar.map(p => p.title).join(', ')}`
+                    : r.twins.length ? `Like the collection ${r.twins.join(', ')}`
                     : `${r.videos.length} video${r.videos.length === 1 ? '' : 's'}${r.draft.description.trim() ? ' · ready' : ''}`;
                   return (
                     <div key={id} className={`flex items-center gap-2 rounded-lg px-2 ${activeId === id ? 'bg-white/10' : 'hover:bg-white/5'}`}>
@@ -540,19 +565,19 @@ export function BunnyImportModal({ projects, categories, onClose, onOpenInForm, 
                         </span>
                         <span className="min-w-0">
                           <span className="block text-sm text-white truncate">{r.draft.title || r.collection.name}</span>
-                          <span className={`block text-xs truncate ${st.published ? 'text-emerald-400' : st.error ? 'text-red-300' : r.sameName && !r.usedBy.length ? 'text-amber-300/80' : 'text-white/40'}`}>{note}</span>
+                          <span className={`block text-xs truncate ${st.published ? 'text-emerald-400' : st.error ? 'text-red-300' : isDuplicate(r) ? 'text-amber-300/80' : 'text-white/40'}`}>{note}</span>
                         </span>
                       </button>
                     </div>
                   );
                 })}
               </div>
-              {counts.new > 0 && (
+              {counts.new + counts.check > 0 && (
                 <div className="border-t border-white/10 p-3 space-y-2">
                   <div className="flex justify-between text-xs text-white/50">
                     <span>{selected.length} selected</span>
                     <button type="button" disabled={working} className="text-xs hover:text-white disabled:opacity-40"
-                      onClick={() => setChecked(selected.length ? new Set() : new Set(rows.filter(r => isNew(r) && !r.sameName && !state[r.collection.guid]?.published).map(r => r.collection.guid)))}>
+                      onClick={() => setChecked(selected.length ? new Set() : new Set(rows.filter(r => isNew(r) && !state[r.collection.guid]?.published).map(r => r.collection.guid)))}>
                       {selected.length ? 'Clear' : 'Select all new'}
                     </button>
                   </div>

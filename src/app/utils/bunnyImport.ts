@@ -55,8 +55,12 @@ export interface AnalyzedCollection {
   usedBy: { id: string; title: string }[];
   /** Playable videos no existing project uses. */
   unusedCount: number;
-  /** Same name as an existing project, but no shared videos. */
-  sameName: { id: string; title: string } | null;
+  /** Projects that look like the same work although no video is shared. */
+  similar: { id: string; title: string; why: string }[];
+  /** Existing projects for the same client (only when nothing looks similar). */
+  sameClient: { id: string; title: string }[];
+  /** Other collections that look like a copy of this one. */
+  twins: string[];
   mainReason: string;
   mainUnsure: boolean;
   /** guid → why it was left out of the gallery */
@@ -219,6 +223,63 @@ function guessCategory(text: string, categories: string[], projects: ExistingPro
   return { value: top, why: 'Your most used category' };
 }
 
+// ── Possible duplicates ──────────────────────────────────────────────────────
+
+// Words that say nothing about which project it is.
+const GENERIC = new Set(['project', 'projects', 'projet', 'video', 'videos', 'film', 'films', 'final', 'the', 'a', 'of', 'for', 'and', 'de', 'du', 'des', 'la', 'le', 'les', 'et', 'series', 'campaign', 'new']);
+
+const nameWords = (s: string): string[] => {
+  const all = withoutYear(s).split(' ').filter(Boolean);
+  const useful = all.filter(w => !GENERIC.has(w));
+  return useful.length ? useful : all;
+};
+const within = (a: string[], b: string[]) => a.length > 0 && a.every(w => b.includes(w));
+const yearIn = (s: string) => normalizeName(s).match(/\b(?:19|20)\d{2}\b/)?.[0];
+/** "Conference 2024" and "Conference 2025" are different work. */
+const yearsDiffer = (a: string, b: string) => !!yearIn(a) && !!yearIn(b) && yearIn(a) !== yearIn(b);
+
+function sameWorkByName(a: string, b: string): boolean {
+  if (yearsDiffer(a, b)) return false;
+  const x = nameWords(a), y = nameWords(b);
+  // Joined comparison catches "Open Sesame" / "OpenSesame".
+  return within(x, y) || within(y, x) || (x.length > 0 && x.join('') === y.join(''));
+}
+
+function findSimilar(title: string, videos: BunnyVideo[], projects: ExistingProject[], library: Map<string, BunnyVideo>): AnalyzedCollection['similar'] {
+  const keys = new Set(videos.filter(v => v.length > 0).map(duplicateKey));
+  const found: AnalyzedCollection['similar'] = [];
+  const add = (p: ExistingProject, why: string) => found.push({ id: p.id, title: p.title.trim(), why });
+  for (const p of projects) {
+    const copies = [...guidsOfProject(p)].filter(g => { const v = library.get(g); return !!v && keys.has(duplicateKey(v)); }).length;
+    // Yearly editions may reuse a clip or two; that alone doesn't make them the same.
+    const enough = yearsDiffer(title, p.title) ? copies >= keys.size / 2 : true;
+    if (copies && enough) add(p, `${copies} video${copies === 1 ? ' has' : 's have'} the same name, length and size`);
+    else if (sameWorkByName(title, p.title)) add(p, 'similar name');
+  }
+  if (found.length) return found;
+  // Collection named after the client alone, or client plus part of the title.
+  const words = nameWords(title);
+  for (const p of projects) {
+    const full = `${p.title} ${p.client || ''}`;
+    if (!yearsDiffer(title, p.title) && within(words, nameWords(full))) add(p, `named after the client, ${(p.client || '').trim()}`);
+  }
+  return found;
+}
+
+/** Fill in `twins`: collections with the same name, or mostly the same videos. */
+export function markTwins(rows: AnalyzedCollection[]): AnalyzedCollection[] {
+  const keys = rows.map(r => new Set(r.videos.filter(v => v.length > 0).map(duplicateKey)));
+  return rows.map((r, i) => ({
+    ...r,
+    twins: rows.filter((o, j) => {
+      if (i === j || !r.videos.length || !o.videos.length) return false;
+      const shared = [...keys[i]].filter(k => keys[j].has(k)).length;
+      const smaller = Math.min(keys[i].size, keys[j].size);
+      return normalizeName(r.draft.title) === normalizeName(o.draft.title) || (smaller > 0 && shared / smaller >= 0.5);
+    }).map(o => o.collection.name),
+  }));
+}
+
 // ── Whole collection ─────────────────────────────────────────────────────────
 
 export function analyzeCollection(
@@ -227,6 +288,8 @@ export function analyzeCollection(
   projects: ExistingProject[],
   categories: string[],
   currentYear = new Date().getFullYear(),
+  /** Every video in the library by lowercase guid, to spot re-uploaded copies. */
+  library: Map<string, BunnyVideo> = new Map(),
 ): AnalyzedCollection {
   const videos = allVideos
     .filter(isPlayable)
@@ -242,13 +305,13 @@ export function analyzeCollection(
 
   const title = titleFromCollection(collection.name);
   const name = normalizeName(title);
-  const sameName = usedBy.length ? null : (name && projects.find(p => normalizeName(p.title) === name)) || null;
+  const similar = usedBy.length ? [] : findSimilar(title, videos, projects, library);
 
   // Another edition of the same thing ("Berry Conference 2024" / "… 2025")
   // almost always has the same client and category.
   const series = withoutYear(title);
   const sibling = series.length >= 3
-    ? usedBy[0] ?? projects.find(p => withoutYear(p.title) === series)
+    ? usedBy[0] ?? projects.find(p => withoutYear(p.title) === series) ?? projects.find(p => p.id === similar[0]?.id)
     : usedBy[0];
   const padded = ` ${name} `;
   const namedClient = projects
@@ -288,7 +351,10 @@ export function analyzeCollection(
     unplayable: allVideos.length - videos.length,
     usedBy: usedBy.map(p => ({ id: p.id, title: p.title.trim() })),
     unusedCount: videos.filter(v => !used.has(v.guid.toLowerCase())).length,
-    sameName: sameName ? { id: sameName.id, title: sameName.title.trim() } : null,
+    similar,
+    sameClient: usedBy.length || similar.length || !client ? []
+      : projects.filter(p => normalizeName(p.client || '') === normalizeName(client)).map(p => ({ id: p.id, title: p.title.trim() })),
+    twins: [],
     mainReason: main.reason,
     mainUnsure: main.unsure,
     leftOut,
