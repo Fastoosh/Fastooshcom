@@ -105,7 +105,13 @@ export const api = {
     return cachedFetch<any[]>('projects', `${API_BASE}/projects`, { headers: authHeaders() });
   },
 
-  async getProject(id: string) {
+  /** `preview` lets a signed-in admin open a hidden project; never cached. */
+  async getProject(id: string, preview = false) {
+    if (preview) {
+      return safeFetch<any>(`${API_BASE}/projects/${encodeURIComponent(id)}?preview=1`, {
+        headers: authHeaders({ 'X-Admin-Token': localStorage.getItem('admin_token') ?? '' }),
+      });
+    }
     return cachedFetch<any>(`project:${id}`, `${API_BASE}/projects/${encodeURIComponent(id)}`, { headers: authHeaders() });
   },
 

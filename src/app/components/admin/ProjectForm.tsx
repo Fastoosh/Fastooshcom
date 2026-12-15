@@ -3,6 +3,7 @@ import { useState } from 'react';
 import React from 'react';
 import { useDirtyTracking } from '../../hooks/useDirtyTracking';
 import { compressImage } from '../../utils/compressImage';
+import { cleanGallery } from '../../utils/projectGallery';
 import { dataUrlToFile, isEmbeddedImage, uploadCover } from '../../utils/uploadImage';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
@@ -62,12 +63,14 @@ export function ProjectForm({
   onCancel,
   categories,
   onDirtyChange,
+  supportsHidden = false,
 }: {
   project: Project;
   onSave: (project: Project) => Promise<{ success: boolean; message: string }>;
   onCancel: () => void;
   categories: string[];
   onDirtyChange?: (dirty: boolean) => void;
+  supportsHidden?: boolean;
 }) {
   const [formData, setFormData] = useState({
     ...project,
@@ -373,12 +376,13 @@ export function ProjectForm({
     if (validateForm()) {
       setSaving(true);
       setFormMessage(null);
-      let toSave = formData;
+      // Empty rows from the gallery editor are never worth saving.
+      let toSave = { ...formData, screenshots: cleanGallery(formData.screenshots) };
       // Captured frames arrive as base64 text: store them as a file instead.
       if (isEmbeddedImage(formData.imageUrl)) {
         try {
           const imageUrl = await uploadCover(dataUrlToFile(formData.imageUrl));
-          toSave = { ...formData, imageUrl };
+          toSave = { ...toSave, imageUrl };
           setFormData(prev => ({ ...prev, imageUrl }));
         } catch (err: any) {
           setSaving(false);
@@ -1280,6 +1284,29 @@ export function ProjectForm({
           />
           Featured Project
         </label>
+
+        <div>
+          <label className={`flex items-center gap-2 ${supportsHidden ? 'text-white' : 'text-white/40'}`}>
+            <input
+              type="checkbox"
+              checked={!!formData.hidden}
+              disabled={!supportsHidden}
+              onChange={(e) => setFormData({ ...formData, hidden: e.target.checked })}
+              className="w-4 h-4"
+            />
+            Hidden from the site
+          </label>
+          <p className="text-xs text-white/45 mt-1 ml-6">
+            {!supportsHidden
+              ? 'Available once the server and database are updated.'
+              : formData.hidden
+                ? 'Only you can see it. If it was public before, press Republish after saving to remove its old page too.'
+                : 'Visible to everyone.'}
+            {supportsHidden && !isNewProject && project.hidden && project.slug && (
+              <> <a href={`/projects/${project.slug}?preview=1`} target="_blank" rel="noreferrer" className="text-violet-300 underline hover:text-white">Preview the saved version</a></>
+            )}
+          </p>
+        </div>
 
         {/* Inline form message */}
         {formMessage && (

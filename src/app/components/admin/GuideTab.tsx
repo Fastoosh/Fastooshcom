@@ -83,6 +83,7 @@ const SECTIONS: Section[] = [
       { text: 'Add gallery images or videos in the Media section; they appear in the project detail lightbox.' },
       { text: 'Use the "AI Improve" ✦ button on any text field to let Gemini rephrase or expand the copy.' },
       { text: 'Toggle the Featured switch to pin the project to the top of the Projects page.' },
+      { text: 'Tick "Hidden from the site" to keep a project private while you work on it. Only signed-in admins can preview it.', tip: 'If the project was public before, press Republish after hiding it so its old page is removed too.' },
       { text: 'Delete a project with the trash icon — this is immediate and permanent.' },
     ],
     notes: ['Project slugs must be unique. If you enter a duplicate, the form will warn you before saving.'],

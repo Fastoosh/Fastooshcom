@@ -9,6 +9,7 @@ import {
   Eye, EyeOff, FileText, Shield, RotateCcw, AlertTriangle,
 } from 'lucide-react';
 import { projectId, publicAnonKey } from '/utils/supabase/info';
+import { adminHeaders } from './adminShared';
 import { bustTranslationCache } from '../../utils/translations';
 
 const API_BASE = `https://${projectId}.supabase.co/functions/v1/make-server-e07959ec`;
@@ -597,7 +598,7 @@ export function TranslationTab() {
       if (contentType === 'home') {
         srcRes = await fetch(`${API_BASE}/home-content`, { headers: { Authorization: `Bearer ${publicAnonKey}` } });
       } else if (contentType === 'projects') {
-        srcRes = await fetch(`${API_BASE}/projects`, { headers: { Authorization: `Bearer ${publicAnonKey}` } });
+        srcRes = await fetch(`${API_BASE}/projects?all=1`, { headers: adminHeaders() });
       } else if (contentType === 'tools') {
         srcRes = await fetch(`${API_BASE}/tools`, { headers: { Authorization: `Bearer ${publicAnonKey}` } });
       } else if (contentType === 'categories' || contentType === 'legal') {
@@ -636,7 +637,7 @@ export function TranslationTab() {
       setSourceData(src);
 
       // 2. Fetch stored translations
-      const transRes  = await fetch(`${API_BASE}/translations/${lang}/${contentType}`, { headers: { Authorization: `Bearer ${publicAnonKey}` } });
+      const transRes  = await fetch(`${API_BASE}/translations/${lang}/${contentType}`, { headers: adminHeaders() });
       const transJson = await transRes.json();
       const stored    = (transJson.success && transJson.data) ? transJson.data : {};
 

@@ -9,12 +9,14 @@ import { DraggableProjectCard } from './DraggableProjectCard';
 import { type Project, type Settings } from './adminShared';
 import { ProjectForm } from './ProjectForm';
 import { BunnyImportModal } from './BunnyImportModal';
-import { MoveCoversNotice } from './MoveCoversNotice';
+import { ProjectFixNotice } from './ProjectFixNotice';
 
 const DEFAULT_CATEGORIES = ['Motion Design', 'Branding', '3D Animation', 'Video Editing', 'VFX', 'UI/UX Animation', 'Other'];
 
 export interface ProjectsTabProps {
   projects: Project[];
+  /** False until the server and database know about hidden projects. */
+  supportsHidden: boolean;
   settings: Settings;
   setFormDirty: (dirty: boolean) => void;
   leaveForm: (action: () => void) => void;
@@ -34,7 +36,7 @@ export interface ProjectsTabProps {
   refreshProjects: () => void | Promise<void>;
 }
 
-export function ProjectsTab({ projects, settings, setFormDirty, leaveForm, newProjectCat, setNewProjectCat, catSaving, editingProject, setEditingProject, saveProject, deleteProject, moveProject, stepProject, reorderProjects, addProjectCategory, removeProjectCategory, refreshProjects }: ProjectsTabProps) {
+export function ProjectsTab({ projects, supportsHidden, settings, setFormDirty, leaveForm, newProjectCat, setNewProjectCat, catSaving, editingProject, setEditingProject, saveProject, deleteProject, moveProject, stepProject, reorderProjects, addProjectCategory, removeProjectCategory, refreshProjects }: ProjectsTabProps) {
   const [importing, setImporting] = useState(false);
   const categories = settings.projectCategories?.length ? settings.projectCategories : DEFAULT_CATEGORIES;
   return (
@@ -81,11 +83,15 @@ export function ProjectsTab({ projects, settings, setFormDirty, leaveForm, newPr
           </button>
         </div>
     
-        <MoveCoversNotice
-          projects={projects}
-          beforeStart={(start) => leaveForm(() => { setEditingProject(null); start(); })}
-          onDone={refreshProjects}
-        />
+        {(['covers', 'gallery'] as const).map(fix => (
+          <ProjectFixNotice
+            key={fix}
+            fix={fix}
+            projects={projects}
+            beforeStart={(start) => leaveForm(() => { setEditingProject(null); start(); })}
+            onDone={refreshProjects}
+          />
+        ))}
 
         {/* Project list */}
         <div className="flex-1 px-3 pt-4 pb-3 lg:p-3 space-y-1">
@@ -157,6 +163,7 @@ export function ProjectsTab({ projects, settings, setFormDirty, leaveForm, newPr
               onCancel={() => leaveForm(() => setEditingProject(null))}
               onDirtyChange={setFormDirty}
               categories={categories}
+              supportsHidden={supportsHidden}
             />
           </div>
         ) : (
@@ -174,6 +181,7 @@ export function ProjectsTab({ projects, settings, setFormDirty, leaveForm, newPr
       <BunnyImportModal
         projects={projects}
         categories={categories}
+        supportsHidden={supportsHidden}
         onClose={(createdAny) => { setImporting(false); if (createdAny) refreshProjects(); }}
         onOpenInForm={(project, createdAny) => { setImporting(false); setEditingProject(project); if (createdAny) refreshProjects(); }}
         onOpenExisting={(id, createdAny) => {

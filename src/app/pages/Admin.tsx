@@ -29,7 +29,7 @@ import { LegalTab } from '../components/admin/LegalTab';
 import { BroadcastTab } from '../components/admin/BroadcastTab';
 import { ToolRequestsTab } from '../components/admin/ToolRequestsTab';
 import { ScrollingGradientBackground } from '../components/shared/ScrollingGradientBackground';
-import { API_BASE, createSlug, type Project, type Tool, type TeamMember, type Settings, ADMIN_NAV, ADMIN_TAB_VALUES, fetchWithRetry } from '../components/admin/adminShared';
+import { API_BASE, createSlug, type Project, type Tool, type TeamMember, type Settings, ADMIN_NAV, ADMIN_TAB_VALUES, fetchAdminProjects, fetchWithRetry } from '../components/admin/adminShared';
 import { SettingsTab } from '../components/admin/SettingsTab';
 import { TeamTab } from '../components/admin/TeamTab';
 import { ToolsTab } from '../components/admin/ToolsTab';
@@ -40,6 +40,7 @@ import { ProjectsTab } from '../components/admin/ProjectsTab';
 export function Admin() {
   const navigate = useNavigate();
   const [projects, setProjects] = useState<Project[]>([]);
+  const [supportsHidden, setSupportsHidden] = useState(false);
   const [tools, setTools] = useState<Tool[]>([]);
   const [team, setTeam] = useState<TeamMember[]>([]);
   const [settings, setSettings] = useState<Settings>({
@@ -250,7 +251,7 @@ export function Admin() {
     try {
       const headers = { Authorization: `Bearer ${publicAnonKey}` };
       const [projectsRes, toolsRes, teamRes, settingsRes] = await Promise.allSettled([
-        fetchWithRetry(`${API_BASE}/projects`, { headers }, 2),
+        fetchAdminProjects(2),
         fetchWithRetry(`${API_BASE}/tools`,    { headers }, 2),
         fetchWithRetry(`${API_BASE}/team`,     { headers }, 2),
         // Admin token lets the server include secret settings (e.g. Gemini key)
@@ -262,14 +263,16 @@ export function Admin() {
         try { return await r.value.json(); } catch { return {}; }
       };
 
-      const [projectsData, toolsData, teamData, settingsData] = await Promise.all([
-        safeJson(projectsRes),
+      const [toolsData, teamData, settingsData] = await Promise.all([
         safeJson(toolsRes),
         safeJson(teamRes),
         safeJson(settingsRes),
       ]);
 
-      setProjects(projectsData.data || []);
+      if (projectsRes.status === 'fulfilled') {
+        setProjects(projectsRes.value.projects);
+        setSupportsHidden(projectsRes.value.supportsHidden);
+      } else setProjects([]);
       setTools(toolsData.data || []);
       setTeam(teamData.data || []);
       const serverSettings = settingsData.data || {};
@@ -964,6 +967,7 @@ export function Admin() {
           <TabsContent value="projects">
             <ProjectsTab
               projects={projects}
+              supportsHidden={supportsHidden}
               settings={settings}
               setFormDirty={setFormDirty}
               leaveForm={leaveForm}

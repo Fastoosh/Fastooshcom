@@ -110,7 +110,7 @@ export function SeoTab() {
     const headers = { Authorization: `Bearer ${publicAnonKey}`, 'X-Admin-Token': token || '' };
     Promise.all([
       fetch(`${API_BASE}/tools`,    { headers: { Authorization: `Bearer ${publicAnonKey}` } }).then(r => r.json()),
-      fetch(`${API_BASE}/projects`, { headers: { Authorization: `Bearer ${publicAnonKey}` } }).then(r => r.json()),
+      fetch(`${API_BASE}/projects?all=1`, { headers }).then(r => r.json()),
       fetch(`${API_BASE}/settings`, { headers }).then(r => r.json()),
     ]).then(([td, pd, sd]) => {
       setTools(td.data || []);

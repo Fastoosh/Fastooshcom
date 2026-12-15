@@ -2,7 +2,7 @@ import { useRef } from 'react';
 import { useDrag, useDrop } from 'react-dnd';
 import type { Identifier, XYCoord } from 'dnd-core';
 import { Button } from '../ui/button';
-import { Pencil, Trash2, GripVertical, ChevronDown, ChevronUp } from 'lucide-react';
+import { EyeOff, Pencil, Trash2, GripVertical, ChevronDown, ChevronUp } from 'lucide-react';
 
 interface DraggableProjectCardProps {
   project: {
@@ -11,6 +11,7 @@ interface DraggableProjectCardProps {
     category: string;
     year: number;
     imageUrl?: string;
+    hidden?: boolean;
   };
   index: number;
   moveProject: (dragIndex: number, hoverIndex: number) => void;
@@ -152,7 +153,10 @@ export function DraggableProjectCard({
 
         <div className="flex-1 min-w-0">
           <p className={`text-xs font-medium truncate ${isExpanded ? 'text-purple-300' : 'text-white/80'}`}>{project.title}</p>
-          <p className="text-white/30 text-[10px] truncate">{project.category} • {project.year}</p>
+          <p className="text-white/30 text-[10px] truncate">
+            {project.hidden && <span className="text-amber-300/90"><EyeOff className="inline w-3 h-3 mr-1 -mt-0.5" />Hidden • </span>}
+            {project.category} • {project.year}
+          </p>
         </div>
 
         {/* Move up / down — always visible on touch screens, on hover with a mouse */}

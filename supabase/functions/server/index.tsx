@@ -3098,8 +3098,18 @@ app.post("/make-server-e07959ec/admin/vimeo-sprite-frame", requireAuth, async (c
   }
 });
 
+/** True when the request carries a valid admin session (for public endpoints that show admins more). */
+async function isAdminRequest(c: any): Promise<boolean> {
+  const token = c.req.header('X-Admin-Token')?.trim();
+  if (!token) return false;
+  const session = await kv.get(`admin_session:${token}`);
+  return !!session && new Date(session.expiresAt) > new Date();
+}
+
+// Hidden projects are left out for everyone; the admin panel asks for them with ?all=1.
 app.get("/make-server-e07959ec/projects", async (c) => {
   try {
+    const all = c.req.query('all') === '1' && await isAdminRequest(c);
     const { data, error } = await supabase
       .from('projects')
       .select('*')
@@ -3111,7 +3121,12 @@ app.get("/make-server-e07959ec/projects", async (c) => {
       return c.json({ success: true, data: [] });
     }
     
-    return c.json({ success: true, data: (data || []).map(fromDbRow) });
+    if (all) {
+      // Tells the admin panel whether projects_hidden.sql has been run.
+      const { error: noColumn } = await supabase.from('projects').select('hidden').limit(1);
+      return c.json({ success: true, data: (data || []).map(fromDbRow), supportsHidden: !noColumn });
+    }
+    return c.json({ success: true, data: (data || []).filter((p: any) => !p.hidden).map(fromDbRow) });
   } catch (error) {
     console.log(`Error fetching projects: ${error}`);
     return c.json({ success: true, data: [] });
@@ -3126,6 +3141,8 @@ app.get("/make-server-e07959ec/projects/:id", async (c) => {
 
     // Try slug lookup first (works for both slug and UUID columns)
     const isUuid = UUID_RE.test(idOrSlug);
+    // A hidden project looks missing, except to an admin previewing it.
+    const visible = async (row: any) => !row.hidden || (c.req.query('preview') === '1' && await isAdminRequest(c));
     
     // Build query: if it looks like a UUID, match on id; otherwise match on slug
     let query = supabase.from('projects').select('*');
@@ -3133,7 +3150,7 @@ app.get("/make-server-e07959ec/projects/:id", async (c) => {
       // Could be either a real UUID id or a slug that happens to look like a UUID (unlikely)
       // Try id first, then fall back to slug
       const { data: byId, error: idErr } = await query.eq('id', idOrSlug).single();
-      if (!idErr && byId) {
+      if (!idErr && byId && await visible(byId)) {
         return c.json({ success: true, data: fromDbRow(byId) });
       }
     }
@@ -3145,7 +3162,7 @@ app.get("/make-server-e07959ec/projects/:id", async (c) => {
       .eq('slug', idOrSlug)
       .single();
 
-    if (!slugErr && bySlug) {
+    if (!slugErr && bySlug && await visible(bySlug)) {
       return c.json({ success: true, data: fromDbRow(bySlug) });
     }
 
@@ -7909,6 +7926,12 @@ app.post('/make-server-e07959ec/setup/brand', requireAuth, async (c) => {
 const VALID_TRANS_LANGS = ['fr', 'ar'] as const;
 const VALID_TRANS_TYPES = ['home', 'projects', 'tools', 'team', 'categories', 'legal'] as const;
 
+/** Ids of hidden projects (empty until projects_hidden.sql has been run). */
+async function hiddenProjectIds(): Promise<string[]> {
+  const { data } = await supabase.from('projects').select('id').eq('hidden', true);
+  return (data ?? []).map((p: any) => p.id);
+}
+
 /** GET /translations/:lang/:type — public */
 app.get('/make-server-e07959ec/translations/:lang/:type', async (c) => {
   const lang = c.req.param('lang');
@@ -7919,6 +7942,9 @@ app.get('/make-server-e07959ec/translations/:lang/:type', async (c) => {
   try {
     const raw = await kv.get(`translations:${lang}:${type}`);
     const data = raw ? JSON.parse(raw) : {};
+    if (type === 'projects' && !(await isAdminRequest(c))) {
+      for (const id of await hiddenProjectIds()) delete data[id];
+    }
     return c.json({ success: true, data });
   } catch (err) {
     console.log('[translations GET] error:', err);
@@ -7935,6 +7961,16 @@ app.put('/make-server-e07959ec/translations/:lang/:type', requireAuth, async (c)
   }
   try {
     const body = await c.req.json();
+    // This replaces the whole set. If the editor didn't include a hidden
+    // project, keep its translations instead of dropping them.
+    if (type === 'projects') {
+      const missing = (await hiddenProjectIds()).filter(id => !(id in body));
+      if (missing.length) {
+        const raw = await kv.get(`translations:${lang}:${type}`);
+        const stored = raw ? JSON.parse(raw) : {};
+        for (const id of missing) if (stored[id]) body[id] = stored[id];
+      }
+    }
     await kv.set(`translations:${lang}:${type}`, JSON.stringify(body));
     console.log(`✅ Translations saved: ${lang}:${type}`);
     return c.json({ success: true });

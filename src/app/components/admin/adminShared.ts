@@ -1,6 +1,6 @@
 // Types and helpers shared by the admin screens — split out of pages/Admin.tsx.
 import { type StudioProfile } from './StudioProfileEditor';
-import { projectId } from '/utils/supabase/info';
+import { projectId, publicAnonKey } from '/utils/supabase/info';
 
 export const API_BASE = `https://${projectId}.supabase.co/functions/v1/make-server-e07959ec`;
 
@@ -42,6 +42,21 @@ export interface Project {
   deliverables?: string[];
   outcome?: string;
   screenshots?: string[];
+  /** Kept off the public site. Missing until the database has the column. */
+  hidden?: boolean;
+}
+
+export const adminHeaders = (): Record<string, string> => ({
+  Authorization: `Bearer ${publicAnonKey}`,
+  'X-Admin-Token': localStorage.getItem('admin_token') ?? '',
+});
+
+/** Every project, hidden ones included. `supportsHidden` is false until the
+ *  server and database have been updated for the Hidden switch. */
+export async function fetchAdminProjects(retries = 0): Promise<{ projects: Project[]; supportsHidden: boolean }> {
+  const res = await fetchWithRetry(`${API_BASE}/projects?all=1`, { headers: adminHeaders(), cache: 'no-store' }, retries);
+  const json = await res.json().catch(() => ({}));
+  return { projects: json?.data ?? [], supportsHidden: json?.supportsHidden === true };
 }
 
 export interface Tool {

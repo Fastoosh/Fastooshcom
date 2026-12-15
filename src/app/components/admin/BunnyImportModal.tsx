@@ -22,6 +22,8 @@ import {
 interface BunnyImportModalProps {
   projects: Project[];
   categories: string[];
+  /** Drafts can be saved hidden (needs the server and database update). */
+  supportsHidden: boolean;
   /** createdAny = projects were published, so the parent should refresh its list. */
   onClose: (createdAny: boolean) => void;
   /** Continue editing this draft in the normal project form. */
@@ -30,7 +32,7 @@ interface BunnyImportModalProps {
 }
 
 type Filter = 'new' | 'check' | 'used' | 'all';
-interface RowState { busy?: 'ai' | 'publish'; error?: string; published?: string /* slug */ }
+interface RowState { busy?: 'ai' | 'publish'; error?: string; published?: string /* slug */; hidden?: boolean }
 
 const authHeaders = () => ({
   Authorization: `Bearer ${publicAnonKey}`,
@@ -70,7 +72,7 @@ const fmtLength = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 
 const toLines = (s: string) => s.split('\n');
 const clean = (list: string[]) => list.map(s => s.trim()).filter(Boolean);
 
-export function BunnyImportModal({ projects, categories, onClose, onOpenInForm, onOpenExisting }: BunnyImportModalProps) {
+export function BunnyImportModal({ projects, categories, supportsHidden, onClose, onOpenInForm, onOpenExisting }: BunnyImportModalProps) {
   const [rows, setRows] = useState<AnalyzedCollection[]>([]);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [scanning, setScanning] = useState(true);
@@ -81,7 +83,7 @@ export function BunnyImportModal({ projects, categories, onClose, onOpenInForm, 
   const [activeId, setActiveId] = useState('');
   const [checked, setChecked] = useState<Set<string>>(new Set());
   const [state, setState] = useState<Record<string, RowState>>({});
-  const [bulk, setBulk] = useState<'ai' | 'publish' | null>(null);
+  const [bulk, setBulk] = useState<'ai' | 'publish' | 'hide' | null>(null);
   const [preview, setPreview] = useState('');
   const [edited, setEdited] = useState(false);
   const alive = useRef(true);
@@ -244,7 +246,7 @@ export function BunnyImportModal({ projects, categories, onClose, onOpenInForm, 
     };
   };
 
-  const publish = async (row: AnalyzedCollection): Promise<boolean> => {
+  const publish = async (row: AnalyzedCollection, hidden = false): Promise<boolean> => {
     const id = row.collection.guid;
     patchState(id, { busy: 'publish', error: undefined });
     try {
@@ -252,14 +254,14 @@ export function BunnyImportModal({ projects, categories, onClose, onOpenInForm, 
       await callApi('/projects', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(project),
+        body: JSON.stringify(hidden ? { ...project, hidden: true } : project),
       });
       takenSlugs.current.add(project.slug!);
-      patchState(id, { busy: undefined, published: project.slug });
+      patchState(id, { busy: undefined, published: project.slug, hidden });
       setChecked(prev => { const n = new Set(prev); n.delete(id); return n; });
       return true;
     } catch (err: any) {
-      patchState(id, { busy: undefined, error: `Not published: ${err?.message || 'failed'}` });
+      patchState(id, { busy: undefined, error: `Not ${hidden ? 'saved' : 'published'}: ${err?.message || 'failed'}` });
       return false;
     }
   };
@@ -269,13 +271,13 @@ export function BunnyImportModal({ projects, categories, onClose, onOpenInForm, 
   );
 
   // One at a time: the server numbers projects in order, and the AI has rate limits.
-  const runBulk = async (kind: 'ai' | 'publish') => {
+  const runBulk = async (kind: 'ai' | 'publish' | 'hide') => {
     const list = kind === 'ai' ? needText : readyToPublish;
     if (!list.length || (kind === 'publish' && !confirmPublish(list))) return;
     setBulk(kind);
     for (const row of list) {
       if (!alive.current) return;
-      await (kind === 'ai' ? writeText(row) : publish(row));
+      await (kind === 'ai' ? writeText(row) : publish(row, kind === 'hide'));
     }
     setBulk(null);
   };
@@ -333,11 +335,11 @@ export function BunnyImportModal({ projects, categories, onClose, onOpenInForm, 
       return (
         <div className="h-full flex flex-col items-center justify-center text-center p-8 gap-3">
           <div className="w-12 h-12 rounded-full bg-emerald-500/15 flex items-center justify-center"><Check className="w-6 h-6 text-emerald-400" /></div>
-          <p className="text-white font-semibold">{d.title} is live</p>
-          <a href={`/projects/${st.published}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-sm text-violet-300 hover:text-white">
-            View the page <ExternalLink className="w-3.5 h-3.5" />
+          <p className="text-white font-semibold">{d.title} is {st.hidden ? 'saved as hidden' : 'live'}</p>
+          <a href={`/projects/${st.published}${st.hidden ? '?preview=1' : ''}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-sm text-violet-300 hover:text-white">
+            {st.hidden ? 'Preview the page' : 'View the page'} <ExternalLink className="w-3.5 h-3.5" />
           </a>
-          <p className="text-xs text-white/40 max-w-xs">When you’ve finished adding projects, use Republish in Settings so Google and link previews pick them up.</p>
+          <p className="text-xs text-white/40 max-w-xs">{st.hidden ? 'Visitors can’t see it. When it’s ready, open it in Projects and untick “Hidden from the site”.' : 'When you’ve finished adding projects, press Republish so Google and link previews pick them up.'}</p>
         </div>
       );
     }
@@ -500,11 +502,17 @@ export function BunnyImportModal({ projects, categories, onClose, onOpenInForm, 
               {st.busy === 'publish' && <Loader2 className="w-4 h-4 animate-spin" />}
               Publish project
             </button>
+            {supportsHidden && (
+              <button type="button" disabled={locked || missing.length > 0} onClick={() => publish(row, true)}
+                className="px-4 py-2 rounded-lg text-sm bg-white/8 hover:bg-white/15 text-white disabled:opacity-40">
+                Save as hidden
+              </button>
+            )}
             <button type="button" disabled={locked || !d.mainGuid} onClick={() => openInForm(row)}
               className="px-4 py-2 rounded-lg text-sm bg-white/8 hover:bg-white/15 text-white disabled:opacity-40">
               Continue in the full form
             </button>
-            {missing.length > 0 && <p className="text-xs text-white/50">To publish, add: {missing.join(', ')}</p>}
+            {missing.length > 0 && <p className="text-xs text-white/50">Still needed: {missing.join(', ')}</p>}
           </div>
         )}
       </div>
@@ -564,7 +572,7 @@ export function BunnyImportModal({ projects, categories, onClose, onOpenInForm, 
                   const id = r.collection.guid;
                   const st = state[id] ?? {};
                   const thumb = r.videos.find(v => v.guid === r.draft.coverGuid)?.thumbnail;
-                  const note = st.published ? 'Published'
+                  const note = st.published ? (st.hidden ? 'Saved as hidden' : 'Published')
                     : st.busy === 'ai' ? 'Writing text…'
                     : st.busy === 'publish' ? 'Publishing…'
                     : st.error ? 'Needs attention'
@@ -611,6 +619,12 @@ export function BunnyImportModal({ projects, categories, onClose, onOpenInForm, 
                       {bulk === 'publish' && <Loader2 className="w-3.5 h-3.5 animate-spin" />}Publish{readyToPublish.length > 0 && ` (${readyToPublish.length})`}
                     </button>
                   </div>
+                  {supportsHidden && (
+                    <button type="button" disabled={working || !readyToPublish.length} onClick={() => runBulk('hide')}
+                      className="w-full inline-flex items-center justify-center gap-1.5 px-2 py-2 rounded-lg text-xs bg-white/8 hover:bg-white/15 text-white disabled:opacity-40">
+                      {bulk === 'hide' && <Loader2 className="w-3.5 h-3.5 animate-spin" />}Save as hidden{readyToPublish.length > 0 && ` (${readyToPublish.length})`}
+                    </button>
+                  )}
                 </div>
               )}
             </div>

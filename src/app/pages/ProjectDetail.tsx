@@ -1,4 +1,5 @@
 import { useParams } from "react-router";
+import { NotFound } from './NotFound';
 import { useState, useEffect, useRef, useCallback } from "react";
 import Player from '@vimeo/player';
 import { motion } from "motion/react";
@@ -177,6 +178,7 @@ export function ProjectDetail() {
   const [project, setProject] = useState<any>(fallbackProject);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [notFound, setNotFound] = useState(false);
   const [showVideo, setShowVideo] = useState(true); // Changed to true for autoplay
   // Gallery uses 2 masonry columns from the md breakpoint (768px), 1 below.
   const [isWideGallery, setIsWideGallery] = useState(
@@ -481,11 +483,12 @@ export function ProjectDetail() {
 
     setLoading(true);
     setError(null);
+    setNotFound(false);
 
     try {
       // Fetch project + translations in parallel — merge before setState
       const [response, trans] = await Promise.all([
-        api.getProject(slug),
+        api.getProject(slug, new URLSearchParams(window.location.search).get('preview') === '1'),
         lang !== 'en' ? fetchTranslations(lang, 'projects') : Promise.resolve({}),
       ]);
 
@@ -502,6 +505,8 @@ export function ProjectDetail() {
         }
 
         setProject(projectData);
+      } else if (response.error?.startsWith('HTTP 404')) {
+        setNotFound(true); // deleted, hidden or mistyped: never show the sample project
       } else {
         setError('Project not found');
       }
@@ -566,8 +571,15 @@ export function ProjectDetail() {
     );
   }
 
+  if (notFound) return <NotFound />;
+
   return (
     <div className="min-h-screen py-24 px-6">
+      {project?.hidden && (
+        <p className="max-w-5xl mx-auto mb-6 px-4 py-3 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-200 text-sm">
+          Preview: this project is hidden. Only signed-in admins can open this page.
+        </p>
+      )}
       <SeoHead
         pageKey={`project--${slug}`}
         fallback={{
