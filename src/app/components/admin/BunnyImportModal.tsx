@@ -13,7 +13,7 @@ import { API_BASE, createSlug, type Project } from './adminShared';
 import { AdminSelect } from './AdminSelect';
 import { Input } from '../ui/input';
 import { Textarea } from '../ui/textarea';
-import { compressImage } from '../../utils/compressImage';
+import { uploadCover } from '../../utils/uploadImage';
 import {
   analyzeCollection, aiInstructionFor, changeMain, missingFields, uniqueSlug,
   type AnalyzedCollection, type BunnyCollection, type BunnyVideo, type ProjectDraft,
@@ -63,12 +63,7 @@ async function fetchAllPages<T>(path: string, params: Record<string, string>, ke
 async function storeCover(video: BunnyVideo): Promise<string> {
   const res = await fetch(video.thumbnail, { cache: 'no-store' });
   if (!res.ok) throw new Error('Could not load the cover image from Bunny.');
-  const blob = await res.blob();
-  const { file } = await compressImage(new File([blob], 'cover.jpg', { type: 'image/jpeg' }), { maxSize: 1920 });
-  const form = new FormData();
-  form.append('file', file);
-  const data = await callApi('/upload-image', { method: 'POST', body: form });
-  return data.data.url;
+  return uploadCover(new File([await res.blob()], 'cover.jpg', { type: 'image/jpeg' }));
 }
 
 const fmtLength = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;

@@ -9,6 +9,7 @@ import { DraggableProjectCard } from './DraggableProjectCard';
 import { type Project, type Settings } from './adminShared';
 import { ProjectForm } from './ProjectForm';
 import { BunnyImportModal } from './BunnyImportModal';
+import { MoveCoversNotice } from './MoveCoversNotice';
 
 const DEFAULT_CATEGORIES = ['Motion Design', 'Branding', '3D Animation', 'Video Editing', 'VFX', 'UI/UX Animation', 'Other'];
 
@@ -80,6 +81,12 @@ export function ProjectsTab({ projects, settings, setFormDirty, leaveForm, newPr
           </button>
         </div>
     
+        <MoveCoversNotice
+          projects={projects}
+          beforeStart={(start) => leaveForm(() => { setEditingProject(null); start(); })}
+          onDone={refreshProjects}
+        />
+
         {/* Project list */}
         <div className="flex-1 px-3 pt-4 pb-3 lg:p-3 space-y-1">
           {projects.length > 0 && (

@@ -3,6 +3,7 @@ import { useState } from 'react';
 import React from 'react';
 import { useDirtyTracking } from '../../hooks/useDirtyTracking';
 import { compressImage } from '../../utils/compressImage';
+import { dataUrlToFile, isEmbeddedImage, uploadCover } from '../../utils/uploadImage';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { Textarea } from '../ui/textarea';
@@ -372,7 +373,20 @@ export function ProjectForm({
     if (validateForm()) {
       setSaving(true);
       setFormMessage(null);
-      const result = await onSave(formData);
+      let toSave = formData;
+      // Captured frames arrive as base64 text: store them as a file instead.
+      if (isEmbeddedImage(formData.imageUrl)) {
+        try {
+          const imageUrl = await uploadCover(dataUrlToFile(formData.imageUrl));
+          toSave = { ...formData, imageUrl };
+          setFormData(prev => ({ ...prev, imageUrl }));
+        } catch (err: any) {
+          setSaving(false);
+          setFormMessage({ type: 'error', text: `Could not upload the cover image, so the project was not saved. ${err?.message || ''}` });
+          return;
+        }
+      }
+      const result = await onSave(toSave);
       if (result.success) markSaved();
       setSaving(false);
       setFormMessage({ type: result.success ? 'success' : 'error', text: result.message });
