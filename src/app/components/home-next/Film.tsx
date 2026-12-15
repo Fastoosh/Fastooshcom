@@ -29,7 +29,7 @@ function paintSpill(ctx: CanvasRenderingContext2D, v: HTMLVideoElement, film: DO
   }
 }
 
-export function Film({ guid, cover, height = 480, from = 0, spill, paused = false, className = '' }: {
+export function Film({ guid, cover, height = 480, from = 0, spill, paused = false, ready = false, className = '' }: {
   guid: string | null; cover?: string; height?: 360 | 480 | 720;
   /** Where to start the first time, as a share of the length. */
   from?: number;
@@ -37,6 +37,8 @@ export function Film({ guid, cover, height = 480, from = 0, spill, paused = fals
   spill?: RefObject<HTMLElement | null>;
   /** On screen but hidden behind something. */
   paused?: boolean;
+  /** Load now, before it is on screen. */
+  ready?: boolean;
   className?: string;
 }) {
   const wrap = useRef<HTMLSpanElement>(null);
@@ -46,7 +48,7 @@ export function Film({ guid, cover, height = 480, from = 0, spill, paused = fals
   const inView = useInView(wrap, '-10% 0px') && !paused;
   const [allowed] = useState(canAutoplay);
   const [showing, setShowing] = useState(false);
-  const load = allowed && near && !!guid;
+  const load = allowed && (near || ready) && !!guid;
 
   const attach = useCallback((el: HTMLVideoElement | null) => {
     if (el) el.muted = true;

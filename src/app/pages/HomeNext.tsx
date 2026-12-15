@@ -54,7 +54,7 @@ function usePageFrame() {
       root.style.setProperty('--hn-top', `${h}px`);
       let colour = '#1e1a5a';
       for (const s of document.querySelectorAll<HTMLElement>('[data-head]')) {
-        if (s.getBoundingClientRect().top <= h + 2) colour = s.dataset.head!;
+        if (s.getBoundingClientRect().top <= h + 24) colour = s.dataset.head!;
       }
       root.style.setProperty('--hn-head', colour);
     };

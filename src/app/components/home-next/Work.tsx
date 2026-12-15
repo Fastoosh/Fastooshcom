@@ -10,7 +10,7 @@ import { firstSentence, pageOf, useCredit, type ShowcaseProject } from '../proje
 import { usePreviewTrigger, VideoPreview } from '../projects/VideoPreview';
 import { Film } from './Film';
 import { Kinetic } from './Kinetic';
-import { prefersReduced } from './hooks';
+import { prefersReduced, useMedia } from './hooks';
 import { fill, useTexts } from './texts';
 
 interface Look {
@@ -34,7 +34,7 @@ const CARDS: Look[] = [
   { layout: 'card', bg: '#15131f', ink: '#ffffff', head: '#15131f' },
 ];
 
-function Chapter({ project, look, meta, covered, onOpen }: { project: ShowcaseProject; look: Look; meta: string; covered: boolean; onOpen: () => void }) {
+function Chapter({ project, look, meta, covered, ready, onOpen }: { project: ShowcaseProject; look: Look; meta: string; covered: boolean; ready: boolean; onOpen: () => void }) {
   const t = useTexts().work;
   const ref = useRef<HTMLElement>(null);
   const [name, ...rest] = project.title.split(/ [-–—] /);
@@ -48,7 +48,7 @@ function Chapter({ project, look, meta, covered, onOpen }: { project: ShowcasePr
         {rest.length > 0 && <p className="hn-chapter-tail">{rest.join(' - ')}</p>}
       </div>
       <button type="button" className="hn-chapter-film" data-cursor="play" onClick={onOpen} aria-label={fill(t.watch, { title: project.title })}>
-        <Film guid={getBunnyVideoGuid(project.videoUrl)} cover={project.imageUrl} from={look.from} spill={look.spill ? ref : undefined} paused={covered} />
+        <Film guid={getBunnyVideoGuid(project.videoUrl)} cover={project.imageUrl} from={look.from} spill={look.spill ? ref : undefined} paused={covered} ready={ready} />
       </button>
       <div className="hn-chapter-text">
         <p className="hn-meta">{meta}</p>
@@ -133,27 +133,51 @@ function Row({ projects, back, onOpen }: { projects: ShowcaseProject[]; back?: b
   );
 }
 
-/** Index of the project in front. The ones before it are fully covered. */
-function useFront(list: React.RefObject<HTMLElement | null>, count: number) {
+const STEP = 1.8;   // screens of scrolling from one project to the next
+const SETTLE = 0.5;  // 0: constant speed. 1: stops completely on each project.
+const LIFT = 0.2;    // how far the project behind drifts up, in screens
+
+/** Slides each project over the one before, slower than the page itself. It
+ *  slows down when a project fills the screen, but never stops moving.
+ *  Returns the index of the project in front. */
+function useStack(section: React.RefObject<HTMLElement | null>, count: number, on: boolean) {
   const [front, setFront] = useState(0);
+  const go = useRef<(i: number) => void>(() => {});
   useEffect(() => {
+    const el = section.current;
+    if (!on || !el || !count) { setFront(0); return; }
+    const stage = el.firstElementChild as HTMLElement;
+    const items = [...stage.querySelectorAll<HTMLElement>('.hn-chapter')];
+    const eased = (t: number) => t - (SETTLE * Math.sin(2 * Math.PI * t)) / (2 * Math.PI);
     let raf = 0;
-    const read = () => {
+    const apply = () => {
       raf = 0;
-      const items = list.current?.querySelectorAll<HTMLElement>('.hn-chapter') ?? [];
-      let at = 0;
-      items.forEach((el, i) => {
-        // Only pinned projects cover each other; on phones they follow one another.
-        if (i && getComputedStyle(el).position === 'sticky' && el.getBoundingClientRect().top <= parseFloat(getComputedStyle(el).top) + 4) at = i;
+      const top = parseFloat(getComputedStyle(stage).top) || 0;
+      const p = Math.min(count - 1, Math.max(0, (top - el.getBoundingClientRect().top) / (stage.offsetHeight * STEP)));
+      const at = Math.floor(p), moved = at + eased(p - at);
+      items.forEach((item, i) => {
+        const y = i > moved ? Math.min(1, i - moved) : -LIFT * Math.min(1, moved - i);
+        item.style.transform = `translate3d(0, ${(y * 100).toFixed(3)}%, 0)`;
+        item.style.visibility = i < at || i > at + 1 ? 'hidden' : '';
       });
       setFront(at);
     };
-    const ask = () => { if (!raf) raf = requestAnimationFrame(read); };
-    read();
+    const ask = () => { if (!raf) raf = requestAnimationFrame(apply); };
+    go.current = i => {
+      const top = parseFloat(getComputedStyle(stage).top) || 0;
+      window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - top + i * stage.offsetHeight * STEP + 1, behavior: 'smooth' });
+    };
+    apply();
     window.addEventListener('scroll', ask, { passive: true });
-    return () => { cancelAnimationFrame(raf); window.removeEventListener('scroll', ask); };
-  }, [list, count]);
-  return front;
+    window.addEventListener('resize', ask);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener('scroll', ask);
+      window.removeEventListener('resize', ask);
+      items.forEach(item => { item.style.transform = item.style.visibility = ''; });
+    };
+  }, [section, count, on]);
+  return { front, go };
 }
 
 export function Work({ projects, categoryLabel, onOpen }: {
@@ -171,18 +195,29 @@ export function Work({ projects, categoryLabel, onOpen }: {
   const half = Math.ceil(others.length / 2);
   let card = 0;
   const list = useRef<HTMLElement>(null);
-  const front = useFront(list, chapters.length);
+  const roomy = useMedia('(min-width: 900px) and (min-height: 560px)');
+  const reduced = useMedia('(prefers-reduced-motion: reduce)');
+  const stacked = roomy && !reduced;
+  const { front, go } = useStack(list, chapters.length, stacked);
 
   return (
     <>
-      <section ref={list} id="work" className="hn-chapters">
+      <section ref={list} id="work" className={`hn-chapters ${stacked ? 'is-stacked' : ''}`}
+        style={stacked ? { '--screens': 1 + Math.max(0, chapters.length - 1) * STEP } as React.CSSProperties : undefined}>
+        <div className="hn-chapters-stage" onFocus={e => {
+          // Tabbing with the keyboard brings the project that has the focus on screen.
+          if (!stacked || !e.target.matches(':focus-visible')) return;
+          const i = [...e.currentTarget.querySelectorAll('.hn-chapter')].findIndex(c => c.contains(e.target));
+          if (i >= 0 && i !== front) go.current(i);
+        }}>
         <h2 className="sr-only">{t.title}</h2>
         {chapters.length === 0 && <div className="hn-chapter is-waiting" data-head="#4a2500" />}
         {chapters.map((p, i) => (
           <Chapter key={p.id + i18n.language} project={p} look={LOOKS[p.slug ?? ''] ?? CARDS[card++ % CARDS.length]}
             meta={[creditFor(p), categoriesOf(p).map(categoryLabel).join(', ')].filter(Boolean).join(' · ')}
-            covered={i < front} onOpen={() => onOpen(chapters, i)} />
+            covered={stacked && i < front} ready={stacked && i <= front + 1} onOpen={() => onOpen(chapters, i)} />
         ))}
+        </div>
       </section>
       <section className="hn-more" data-head="#15131f">
         <div className="hn-more-head">

@@ -102,12 +102,12 @@ html.hn-cursor-on [data-cursor], html.hn-cursor-on [data-cursor] * { cursor: non
 .is-card .hn-film { border-radius: 14px; }
 
 @media (min-width: 900px) and (min-height: 560px) {
-  .hn-chapter { position: sticky; top: var(--top); height: calc(100svh - var(--top)); display: block; padding: 0; }
+  .hn-chapter { height: calc(100svh - var(--top)); display: block; padding: 0; }
+  /* Projects lie on top of each other and slide with the scroll (see useStack). */
+  .hn-chapters.is-stacked { height: calc((100svh - var(--top)) * var(--screens)); }
+  .is-stacked .hn-chapters-stage { position: sticky; top: var(--top); height: calc(100svh - var(--top)); overflow: clip; }
+  .is-stacked .hn-chapter { position: absolute; inset: 0; height: 100%; will-change: transform; }
   .hn-chapter > .hn-chapter-title, .hn-chapter > .hn-chapter-text, .hn-chapter > .hn-chapter-film { position: absolute; }
-  /* Each project stays alone on screen for a while before the next one arrives.
-     The last one gets its pause from the space after it. */
-  .hn-chapter:not(:last-child) { margin-bottom: 75vh; }
-  .hn-chapters::after { content: ''; display: block; height: 75vh; }
   .hn-chapter h3 { font-size: min(calc(var(--w) * 1.72vw / var(--len)), var(--max, 24svh)); }
 
   /* Crédit du Maroc: the film sits in the corner and its orange fills the screen. */

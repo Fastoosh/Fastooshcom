@@ -9,12 +9,13 @@ const LAYERS = [
   { key: 'cop', name: 'COP22', from: 2016, to: 2017 },
   { key: 'vadela', name: 'Vadela', from: 2017, to: 2025 },
   { key: 'technocratie', name: 'Technocratie', from: 2019, to: 2024 },
+  { key: 'greensmile', name: 'Green Smile', from: 2019, to: LAST },
   { key: 'fastoosh', name: 'Fastoosh', from: 2021, to: LAST },
   { key: 'afd', name: 'AFD', from: 2022, to: LAST },
   { key: 'bluelions', name: 'BlueLions', from: 2022, to: 2025 },
   { key: 'careem', name: 'Careem', from: 2024, to: 2026 },
 ] as const;
-const BRANDS = ['General Electric', 'Crédit du Maroc', 'Gartner', 'UNICEF', 'Careem', 'Nestlé', 'Total', 'BIC', 'LG', 'JTI', 'Elancyl', 'AFD', 'OpenSesame', 'CDG Capital'];
+const BRANDS = ['General Electric', 'Crédit du Maroc', 'Gartner', 'UNICEF', 'Careem', 'Nestlé', 'Total', 'BIC', 'LG', 'JTI', 'Elancyl', 'AFD', 'Green Smile', 'OpenSesame', 'CDG Capital'];
 const keep = (v: number) => Math.min(1, Math.max(0, v));
 
 export function Years() {

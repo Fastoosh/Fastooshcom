@@ -39,7 +39,7 @@ const en = {
   },
   years: {
     title: 'Ten years on the timeline', now: 'now', drag: 'Year on the timeline', brands: 'Names you will find in our projects',
-    roles: { cop: 'Film for COP22, with ADHOC', vadela: 'Motion design for the agency and its clients', technocratie: 'Films for Nestlé, Total, BIC, LG', fastoosh: 'Our own studio', afd: 'Films and visuals', bluelions: 'Films for JTI and NOVACIM', careem: 'Campaign videos in Morocco' },
+    roles: { cop: 'Film for COP22, with ADHOC', vadela: 'Motion design for the agency and its clients', technocratie: 'Films for Nestlé, Total, BIC, LG', greensmile: 'Films for its berry, tomato and avocado events', fastoosh: 'Our own studio', afd: 'Films and visuals', bluelions: 'Films for JTI and NOVACIM', careem: 'Campaign videos in Morocco' },
   },
   process: { title: 'How it goes', times: 'How long it takes' },
   end: { lines: ['Let’s make', 'yours move.'] },
@@ -83,7 +83,7 @@ const fr: Texts = {
   },
   years: {
     title: 'Dix ans sur la timeline', now: 'aujourd’hui', drag: 'Année sur la timeline', brands: 'Des noms à retrouver dans nos projets',
-    roles: { cop: 'Film pour la COP22, avec ADHOC', vadela: 'Motion design pour l’agence et ses clients', technocratie: 'Films pour Nestlé, Total, BIC, LG', fastoosh: 'Notre propre studio', afd: 'Films et visuels', bluelions: 'Films pour JTI et NOVACIM', careem: 'Vidéos de campagne au Maroc' },
+    roles: { cop: 'Film pour la COP22, avec ADHOC', vadela: 'Motion design pour l’agence et ses clients', technocratie: 'Films pour Nestlé, Total, BIC, LG', greensmile: 'Films pour ses événements fruits rouges, tomate et avocat', fastoosh: 'Notre propre studio', afd: 'Films et visuels', bluelions: 'Films pour JTI et NOVACIM', careem: 'Vidéos de campagne au Maroc' },
   },
   process: { title: 'Comment ça se passe', times: 'Combien de temps' },
   end: { lines: ['À votre tour', 'de bouger.'] },
@@ -126,7 +126,7 @@ const ar: Texts = {
   },
   years: {
     title: 'عشر سنوات على الخط الزمني', now: 'الآن', drag: 'السنة على الخط الزمني', brands: 'أسماء ستجدها في مشاريعنا',
-    roles: { cop: 'فيلم لمؤتمر COP22 مع ADHOC', vadela: 'موشن ديزاين للوكالة وعملائها', technocratie: 'أفلام لـ Nestlé وTotal وBIC وLG', fastoosh: 'استوديونا الخاص', afd: 'أفلام ومواد بصرية', bluelions: 'أفلام لـ JTI وNOVACIM', careem: 'فيديوهات حملات في المغرب' },
+    roles: { cop: 'فيلم لمؤتمر COP22 مع ADHOC', vadela: 'موشن ديزاين للوكالة وعملائها', technocratie: 'أفلام لـ Nestlé وTotal وBIC وLG', greensmile: 'أفلام لمؤتمراتها حول التوت والطماطم والأفوكادو', fastoosh: 'استوديونا الخاص', afd: 'أفلام ومواد بصرية', bluelions: 'أفلام لـ JTI وNOVACIM', careem: 'فيديوهات حملات في المغرب' },
   },
   process: { title: 'كيف نعمل', times: 'كم يستغرق ذلك' },
   end: { lines: ['حان وقت', 'أن تتحرك علامتك.'] },
