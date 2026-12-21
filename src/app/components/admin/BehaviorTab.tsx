@@ -526,7 +526,7 @@ export function BehaviorTab() {
   const [activeSection, setActiveSection] = useState<'overview' | 'heatmap'>('overview');
 
   // Filters
-  const [dateRange,   setDateRange]   = useState<'7d' | '30d' | '90d' | 'all'>('30d');
+  const [dateRange,   setDateRange]   = useState<'24h' | '7d' | '30d' | '90d' | 'all'>('30d');
   const [deviceFilter, setDeviceFilter] = useState('all');
   const [stageFilter,  setStageFilter]  = useState('all');
   const [convFilter,   setConvFilter]   = useState('all');
@@ -537,7 +537,10 @@ export function BehaviorTab() {
 
   const buildQuery = useCallback(() => {
     const params = new URLSearchParams({ page: String(page), limit: '20' });
-    if (dateRange !== 'all') {
+    if (dateRange === '24h') {
+      // Last 24 hours: the exact start time, not just the date
+      params.set('from', new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString());
+    } else if (dateRange !== 'all') {
       const days = dateRange === '7d' ? 7 : dateRange === '30d' ? 30 : 90;
       const from = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
       params.set('from', from);
@@ -614,7 +617,7 @@ export function BehaviorTab() {
       <div className="flex flex-wrap gap-2 items-center">
         {/* Date range */}
         <div className="flex gap-0.5 p-0.5 rounded-lg bg-white/5 border border-white/8">
-          {(['7d', '30d', '90d', 'all'] as const).map(r => (
+          {(['24h', '7d', '30d', '90d', 'all'] as const).map(r => (
             <button key={r} onClick={() => { setDateRange(r); setPage(1); }}
               className={`px-3 py-1 rounded-md text-xs font-medium transition-all ${dateRange === r ? 'bg-purple-500/20 text-purple-300' : 'text-white/30 hover:text-white/60'}`}>
               {r === 'all' ? 'All time' : r}
