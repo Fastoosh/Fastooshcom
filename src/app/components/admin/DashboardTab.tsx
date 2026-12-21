@@ -143,6 +143,8 @@ interface Purchase {
 interface DashboardData {
   stats: DashboardStats;
   series: SeriesPoint[];
+  /** Last 24 hours, one point per hour (only from servers with this field). */
+  hourly?: SeriesPoint[];
   topTools: TopTool[];
   downloadsByTool: DownloadsByTool[];
   leadSources: LeadSource[];
@@ -264,8 +266,9 @@ function StatCard({ label, value, icon, color, sub, pulse, onClick }: StatCardPr
 
 // ── Custom tooltip for charts ──────────────────────────────────────────────────
 
-function ChartTooltip({ active, payload, label }: any) {
+function ChartTooltip({ active, payload, label, formatLabel }: any) {
   if (!active || !payload?.length) return null;
+  if (formatLabel) label = formatLabel(label);
   return (
     <div className="rounded-xl border border-white/10 bg-[#1a1025]/95 backdrop-blur px-3 py-2.5 shadow-xl text-xs">
       <p className="text-white/50 mb-1.5">{label}</p>
@@ -709,7 +712,7 @@ export function DashboardTab({ onNavigate }: { onNavigate?: (tab: string) => voi
   const [marking,     setMarking]     = useState<string | null>(null);
   const [prevUnread,  setPrevUnread]  = useState(0);
   const [hasNewMsg,   setHasNewMsg]   = useState(false);
-  const [chartRange,  setChartRange]  = useState<7 | 14 | 30>(30);
+  const [chartRange,  setChartRange]  = useState<1 | 7 | 14 | 30>(30);
 
   const pollRef = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
 
@@ -908,7 +911,7 @@ export function DashboardTab({ onNavigate }: { onNavigate?: (tab: string) => voi
 
   // Deduplicate by date (guards against DST / timezone edge cases that produce duplicate date strings)
   const chartSeries = (() => {
-    const raw = data?.series.slice(-chartRange) ?? [];
+    const raw = chartRange === 1 ? (data?.hourly ?? []) : (data?.series.slice(-chartRange) ?? []);
     const seen = new Set<string>();
     return raw.filter(d => {
       if (seen.has(d.date)) return false;
@@ -920,8 +923,20 @@ export function DashboardTab({ onNavigate }: { onNavigate?: (tab: string) => voi
   // ── Helpers ────────────────────────────────────────────────────────────────
   const formatXDate = (dateStr: string) => {
     const d = new Date(dateStr);
+    if (chartRange === 1) return `${String(d.getHours()).padStart(2, '0')}:00`;
     return `${d.getMonth() + 1}/${d.getDate()}`;
   };
+  // Tooltip heading: the hour range for 24h, the date otherwise
+  const formatTipLabel = (label: string) => {
+    if (chartRange !== 1) return label;
+    const d = new Date(label);
+    const h = (x: Date) => `${String(x.getHours()).padStart(2, '0')}:00`;
+    return `${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}, ${h(d)}–${h(new Date(d.getTime() + 3600000))}`;
+  };
+  const rangeLabel = chartRange === 1 ? '24h' : `${chartRange}d`;
+  // The 24h view needs the updated server (it sends `hourly`)
+  const emptyText = (fallback: string) =>
+    chartRange === 1 && !data?.hourly ? 'Update the server to see the last 24 hours' : fallback;
 
   // Combine unread from both msg: and custom_tool_request: entries for a live count
   const unreadCount = messages.filter(m => !m.read).length
@@ -1310,7 +1325,7 @@ export function DashboardTab({ onNavigate }: { onNavigate?: (tab: string) => voi
                 <h3 className="text-white font-semibold">Downloads & Sign-ups Over Time</h3>
               </div>
               <div className="flex gap-1 p-0.5 rounded-lg bg-white/5 border border-white/8">
-                {([7, 14, 30] as const).map(r => (
+                {([1, 7, 14, 30] as const).map(r => (
                   <button
                     key={r}
                     onClick={() => setChartRange(r)}
@@ -1318,7 +1333,7 @@ export function DashboardTab({ onNavigate }: { onNavigate?: (tab: string) => voi
                       chartRange === r ? 'bg-purple-500/25 text-white' : 'text-white/30 hover:text-white/60'
                     }`}
                   >
-                    {r}d
+                    {r === 1 ? '24h' : `${r}d`}
                   </button>
                 ))}
               </div>
@@ -1328,7 +1343,7 @@ export function DashboardTab({ onNavigate }: { onNavigate?: (tab: string) => voi
               <div className="h-52 flex items-center justify-center">
                 <div className="text-center">
                   <BarChart2 className="w-10 h-10 text-white/10 mx-auto mb-2" />
-                  <p className="text-white/30 text-sm">No data for this period</p>
+                  <p className="text-white/30 text-sm">{emptyText('No data for this period')}</p>
                 </div>
               </div>
             ) : (
@@ -1358,7 +1373,7 @@ export function DashboardTab({ onNavigate }: { onNavigate?: (tab: string) => voi
                     tickLine={false}
                     allowDecimals={false}
                   />
-                  <Tooltip content={<ChartTooltip />} />
+                  <Tooltip content={<ChartTooltip formatLabel={formatTipLabel} />} />
                   <Legend
                     iconType="circle"
                     iconSize={8}
@@ -1477,7 +1492,7 @@ export function DashboardTab({ onNavigate }: { onNavigate?: (tab: string) => voi
 
             {chartSeries.every(d => d.messages === 0) ? (
               <div className="h-40 flex items-center justify-center">
-                <p className="text-white/30 text-sm">No messages received in this period</p>
+                <p className="text-white/30 text-sm">{emptyText('No messages received in this period')}</p>
               </div>
             ) : (
               <ResponsiveContainer width="100%" height={160}>
@@ -1491,7 +1506,7 @@ export function DashboardTab({ onNavigate }: { onNavigate?: (tab: string) => voi
                   <CartesianGrid strokeDasharray="3 3" stroke="#ffffff08" />
                   <XAxis dataKey="date" tickFormatter={formatXDate} tick={{ fill: '#ffffff30', fontSize: 10 }} axisLine={{ stroke: '#ffffff10' }} tickLine={false} />
                   <YAxis tick={{ fill: '#ffffff30', fontSize: 10 }} axisLine={false} tickLine={false} allowDecimals={false} />
-                  <Tooltip content={<ChartTooltip />} />
+                  <Tooltip content={<ChartTooltip formatLabel={formatTipLabel} />} />
                   <Area key="messages" type="monotone" dataKey="messages" stroke={NEON_PINK} strokeWidth={2} fill="url(#gradMsg)" name="Messages" />
                 </AreaChart>
               </ResponsiveContainer>
@@ -1507,14 +1522,14 @@ export function DashboardTab({ onNavigate }: { onNavigate?: (tab: string) => voi
                 <DollarSign className="w-4 h-4 text-amber-400" />
                 <h3 className="text-white font-semibold">Revenue Over Time</h3>
               </div>
-              <span className="text-white/25 text-xs">USD · {chartRange}d</span>
+              <span className="text-white/25 text-xs">USD · {rangeLabel}</span>
             </div>
 
             {chartSeries.every(d => d.revenue === 0) ? (
               <div className="h-52 flex items-center justify-center">
                 <div className="text-center">
                   <DollarSign className="w-10 h-10 text-white/10 mx-auto mb-2" />
-                  <p className="text-white/30 text-sm">No sales recorded yet</p>
+                  <p className="text-white/30 text-sm">{emptyText('No sales recorded yet')}</p>
                   <p className="text-white/20 text-xs mt-1">Revenue appears here once Lemon Squeezy webhooks fire</p>
                 </div>
               </div>
@@ -1540,7 +1555,7 @@ export function DashboardTab({ onNavigate }: { onNavigate?: (tab: string) => voi
                       if (!active || !payload?.length) return null;
                       return (
                         <div className="rounded-xl border border-white/10 bg-[#1a1025]/95 backdrop-blur px-3 py-2.5 shadow-xl text-xs">
-                          <p className="text-white/50 mb-1.5">{label}</p>
+                          <p className="text-white/50 mb-1.5">{formatTipLabel(label)}</p>
                           {payload.map((p: any, i: number) => (
                             <p key={i} className="flex items-center gap-2 text-white">
                               <span className="w-2 h-2 rounded-full inline-block" style={{ background: p.color }} />

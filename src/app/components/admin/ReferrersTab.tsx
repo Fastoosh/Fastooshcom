@@ -132,6 +132,7 @@ function ChartTip({ active, payload, label }: any) {
 
 // ── Date range presets ─────────────────────────────────────────────────────────
 const RANGES = [
+  { label: '24h', days: 1   },
   { label: '7d',  days: 7   },
   { label: '30d', days: 30  },
   { label: '90d', days: 90  },
@@ -1451,7 +1452,10 @@ export function ReferrersTab() {
     setLoading(true); setError('');
     try {
       const params = new URLSearchParams();
-      if (range < 999) {
+      if (range === 1) {
+        // Last 24 hours: send the exact start time, not just the date
+        params.set('from', new Date(Date.now() - 24 * 3600000).toISOString());
+      } else if (range < 999) {
         const from = new Date(); from.setDate(from.getDate() - range);
         params.set('from', from.toISOString().split('T')[0]);
       }

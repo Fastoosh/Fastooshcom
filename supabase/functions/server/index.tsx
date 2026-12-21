@@ -6477,6 +6477,24 @@ app.get('/make-server-e07959ec/admin/dashboard', requireAuth, async (c) => {
       { name: 'Sign-ups',       value: signupUsers.length },
     ];
 
+    // ── Time series: last 24 hours, one point per hour (last point = current hour) ──
+    const hourStart = new Date(now); hourStart.setUTCMinutes(0, 0, 0);
+    const hourly: typeof series = [];
+    for (let i = 23; i >= 0; i--) {
+      const start = hourStart.getTime() - i * 3600000;
+      const end   = start + 3600000;
+      const inHour = (iso: string) => { const t = Date.parse(iso || ''); return t >= start && t < end; };
+      const hourPurchases = activePurchases.filter((p: any) => inHour(p.purchased_at));
+      hourly.push({
+        date:      new Date(start).toISOString(),
+        downloads: (kvLeads as any[]).filter(l => inHour(l.downloadedAt)).length,
+        signups:   signupUsers.filter((u: any) => inHour(u.created_at)).length,
+        messages:  (messages as any[]).filter(m => inHour(m.createdAt)).length,
+        revenue:   parseFloat(hourPurchases.reduce((s: number, p: any) => s + (parseFloat(p.amount) || 0), 0).toFixed(2)),
+        sales:     hourPurchases.length,
+      });
+    }
+
     // ── Downloads by tool ──
     const downloadsByTool = Object.values(toolCountMap)
       .sort((a, b) => b.count - a.count)
@@ -6549,6 +6567,7 @@ app.get('/make-server-e07959ec/admin/dashboard', requireAuth, async (c) => {
           refundCount:   refundedPurchases.length,
         },
         series,
+        hourly,
         topTools,
         downloadsByTool,
         leadSources,
