@@ -10,7 +10,7 @@ import {
   CheckCheck, ChevronDown, ChevronUp, BarChart2, LayoutDashboard,
   Inbox, Calendar, Tag, Clock, ArrowUpRight, Activity,
   Sparkles, Circle, CheckCircle2, ExternalLink, DollarSign, ShoppingCart,
-  RotateCcw, BadgeDollarSign, TrendingDown, Play, Globe,
+  BadgeDollarSign, Briefcase, TrendingDown, Play, Globe,
   Zap, StickyNote, Package,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
@@ -22,6 +22,8 @@ import { GumroadRevenuePanel } from './GumroadRevenuePanel';
 import { VideoStatsTab } from './VideoStatsTab';
 
 const API_BASE = `https://${projectId}.supabase.co/functions/v1/make-server-e07959ec`;
+/** localStorage: when this browser last opened the dashboard. */
+const DASH_SEEN_KEY = 'fastoosh_admin_dashboard_seen';
 
 function getAuthHeaders() {
   const token = localStorage.getItem('admin_token');
@@ -140,11 +142,37 @@ interface Purchase {
   lemon_squeezy_order_id: string;
 }
 
+interface Visitors {
+  today: number; yesterday: number;
+  d7: number; prev7: number;
+  d30: number; prev30: number;
+}
+
+interface SinceLast {
+  since: string;
+  visitors: number | null;
+  sources: { name: string; count: number }[];
+  downloads: number;
+  signups: number;
+  enquiries: number;
+  support: number;
+  toolRequests: number;
+  sales: number;
+  revenue: number;
+}
+
 interface DashboardData {
   stats: DashboardStats;
   series: SeriesPoint[];
   /** Last 24 hours, one point per hour (only from servers with this field). */
   hourly?: SeriesPoint[];
+  // The fields below come from the updated server; older servers leave them out.
+  visitors?: Visitors | null;
+  topSources?: { name: string; count: number }[];
+  countries?: CountryRow[];
+  topProjects?: { title: string; visits: number }[] | null;
+  downloadEvents?: { name: string; at: string }[];
+  sinceLast?: SinceLast | null;
   topTools: TopTool[];
   downloadsByTool: DownloadsByTool[];
   leadSources: LeadSource[];
@@ -261,6 +289,97 @@ function StatCard({ label, value, icon, color, sub, pulse, onClick }: StatCardPr
         {sub && <p className="text-white/30 text-xs mt-1">{sub}</p>}
       </div>
     </motion.div>
+  );
+}
+
+// ── Visitors card ──────────────────────────────────────────────────────────────
+
+/** "+12%" / "-5%" against the period before; "new" when there was nothing before. */
+function Change({ now, before }: { now: number; before: number }) {
+  if (before === 0 && now === 0) return null;
+  if (before === 0) return <span className="text-emerald-400/80">new</span>;
+  const pct = Math.round(((now - before) / before) * 100);
+  if (pct === 0) return <span className="text-white/30">same as before</span>;
+  return (
+    <span className={pct > 0 ? 'text-emerald-400/80' : 'text-red-400/80'}>
+      {pct > 0 ? '+' : ''}{pct}% vs before
+    </span>
+  );
+}
+
+function VisitorsCard({ visitors, sources, onClick }: {
+  visitors?: Visitors | null;
+  sources?: { name: string; count: number }[];
+  onClick?: () => void;
+}) {
+  const color = '#22d3ee';
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      onClick={onClick}
+      className={`relative overflow-hidden rounded-2xl border bg-gradient-to-br from-cyan-500/10 to-blue-500/5 p-5 ${onClick ? 'cursor-pointer' : ''}`}
+      style={{ borderColor: `${color}4d` }}
+    >
+      <div className="absolute -top-8 -right-8 w-32 h-32 rounded-full blur-3xl opacity-15 bg-cyan-400 pointer-events-none" />
+      <div className="flex items-center justify-between mb-3">
+        <div className="w-10 h-10 rounded-xl bg-cyan-500/15 border border-cyan-500/30 flex items-center justify-center">
+          <Eye className="w-5 h-5 text-cyan-400" />
+        </div>
+        <span className="text-white/25 text-xs">Visits to the site</span>
+      </div>
+      {!visitors ? (
+        <p className="text-white/40 text-sm py-4">Update the server to see visitors here.</p>
+      ) : (
+        <>
+          <p className="text-3xl font-bold text-white tabular-nums">{visitors.d30.toLocaleString('en-US')}</p>
+          <p className="text-cyan-300/60 text-xs font-medium uppercase tracking-wider mt-1">
+            Visitors · last 30 days <span className="normal-case tracking-normal ml-1"><Change now={visitors.d30} before={visitors.prev30} /></span>
+          </p>
+          <div className="flex gap-6 mt-3 pt-3 border-t border-white/8">
+            <div>
+              <p className="text-white/70 font-semibold tabular-nums">{visitors.today}</p>
+              <p className="text-white/25 text-xs">Today · yesterday {visitors.yesterday}</p>
+            </div>
+            <div>
+              <p className="text-white/70 font-semibold tabular-nums">{visitors.d7}</p>
+              <p className="text-white/25 text-xs">Last 7 days · <Change now={visitors.d7} before={visitors.prev7} /></p>
+            </div>
+          </div>
+          {(sources ?? []).length > 0 && (
+            <p className="text-white/35 text-xs mt-3 truncate">
+              From: {(sources ?? []).map(s => `${s.name} ${s.count}`).join(' · ')}
+            </p>
+          )}
+        </>
+      )}
+    </motion.div>
+  );
+}
+
+// ── "Since your last visit" line ───────────────────────────────────────────────
+
+function SinceLastVisit({ info }: { info: SinceLast }) {
+  const n = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
+  const parts: string[] = [];
+  if (info.visitors) {
+    const from = info.sources.length ? ` (${info.sources.map(s => `${s.name} ${s.count}`).join(', ')})` : '';
+    parts.push(n(info.visitors, 'visitor', 'visitors') + from);
+  }
+  if (info.enquiries)    parts.push(n(info.enquiries, 'project enquiry', 'project enquiries'));
+  if (info.sales)        parts.push(`${n(info.sales, 'sale', 'sales')} (${fmtUSD(info.revenue)})`);
+  if (info.downloads)    parts.push(n(info.downloads, 'download', 'downloads'));
+  if (info.signups)      parts.push(n(info.signups, 'sign-up', 'sign-ups'));
+  if (info.support)      parts.push(n(info.support, 'support message', 'support messages'));
+  if (info.toolRequests) parts.push(n(info.toolRequests, 'tool request', 'tool requests'));
+  return (
+    <div className="rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-sm flex items-start gap-2">
+      <Clock className="w-4 h-4 text-purple-400 flex-shrink-0 mt-0.5" />
+      <p>
+        <span className="text-white/40">Since your last visit ({relativeTime(info.since)}): </span>
+        <span className="text-white/80">{parts.length ? parts.join(' · ') : 'nothing new.'}</span>
+      </p>
+    </div>
   );
 }
 
@@ -710,7 +829,6 @@ export function DashboardTab({ onNavigate }: { onNavigate?: (tab: string) => voi
   const [msgFilter,   setMsgFilter]   = useState<'all' | 'contact' | 'support' | 'unread' | 'tool-request'>('all');
   const [expandedMsg, setExpandedMsg] = useState<string | null>(null);
   const [marking,     setMarking]     = useState<string | null>(null);
-  const [prevUnread,  setPrevUnread]  = useState(0);
   const [hasNewMsg,   setHasNewMsg]   = useState(false);
   const [chartRange,  setChartRange]  = useState<1 | 7 | 14 | 30>(30);
 
@@ -718,63 +836,97 @@ export function DashboardTab({ onNavigate }: { onNavigate?: (tab: string) => voi
 
   // ── Loaders ────────────────────────────────────────────────────────────────
 
+  const lastFullLoad = useRef(0);
+  // Newest message/tool request seen so far; anything newer shows "New message!"
+  const newestSeen = useRef<number | null>(null);
+  // When the dashboard was last opened (read once per page open, so a refresh
+  // keeps the same "since your last visit" line).
+  const sinceRef = useRef<string | null>(null);
+  if (sinceRef.current === null) {
+    try { sinceRef.current = localStorage.getItem(DASH_SEEN_KEY) || ''; } catch { sinceRef.current = ''; }
+  }
+
+  const safeJson = async (res: Response, label: string) => {
+    try { return await res.json(); }
+    catch (e) {
+      console.error(`[DashboardTab] JSON parse failed for ${label}:`, e);
+      return null;
+    }
+  };
+
+  const applyInbox = useCallback((msgJson: any, trJson: any) => {
+    const msgs: Message[]     = msgJson?.success ? (msgJson.data || []) : [];
+    const trs:  ToolRequest[] = trJson?.success  ? (trJson.data  || []) : [];
+    if (msgJson?.success) setMessages(msgs);
+    else if (msgJson && !msgJson.success) console.error('[DashboardTab] /admin/messages returned error:', msgJson.error);
+    if (trJson?.success) setToolRequests(trs);
+    if (!msgJson?.success && !trJson?.success) return;
+    const newest = Math.max(0,
+      ...msgs.map(m => Date.parse(m.createdAt) || 0),
+      ...trs.map(r => Date.parse(r.submittedAt) || 0));
+    if (newestSeen.current !== null && newest > newestSeen.current) setHasNewMsg(true);
+    newestSeen.current = Math.max(newestSeen.current ?? 0, newest);
+  }, []);
+
+  /** Everything: stats, charts, visitors. On open, on refresh, and when the
+   *  page comes back after 5+ minutes in the background. */
   const loadDashboard = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
     try {
-      const [dashRes, msgRes, refRes, trRes] = await Promise.all([
-        fetch(`${API_BASE}/admin/dashboard`,     { headers: getAuthHeaders() }),
-        fetch(`${API_BASE}/admin/messages`,      { headers: getAuthHeaders() }),
-        fetch(`${API_BASE}/admin/referrers`,     { headers: getAuthHeaders() }),
-        fetch(`${API_BASE}/admin/tool-requests`, { headers: getAuthHeaders() }),
+      const qs = new URLSearchParams({ tz: String(new Date().getTimezoneOffset()) });
+      if (sinceRef.current) qs.set('since', sinceRef.current);
+      const [dashRes, msgRes, trRes] = await Promise.all([
+        fetch(`${API_BASE}/admin/dashboard?${qs}`, { headers: getAuthHeaders() }),
+        fetch(`${API_BASE}/admin/messages`,       { headers: getAuthHeaders() }),
+        fetch(`${API_BASE}/admin/tool-requests`,  { headers: getAuthHeaders() }),
       ]);
-
       // Parse each response independently so one bad/non-JSON reply never
       // silences the others (e.g. a gateway HTML error on one endpoint).
-      const safeJson = async (res: Response, label: string) => {
-        try { return await res.json(); }
-        catch (e) {
-          console.error(`[DashboardTab] JSON parse failed for ${label}:`, e);
-          return null;
-        }
-      };
-
-      const [dashJson, msgJson, refJson, trJson] = await Promise.all([
+      const [dashJson, msgJson, trJson] = await Promise.all([
         safeJson(dashRes, 'dashboard'),
         safeJson(msgRes,  'messages'),
-        safeJson(refRes,  'referrers'),
         safeJson(trRes,   'tool-requests'),
       ]);
-
       if (dashJson?.success) {
         setData(dashJson.data);
-        const unread = dashJson.data.stats.unreadMessages ?? 0;
-        setPrevUnread(prev => {
-          if (unread > prev && prev > 0) setHasNewMsg(true);
-          return unread;
-        });
+        setCountriesData(dashJson.data.countries ?? []);
+        lastFullLoad.current = Date.now();
+        try { localStorage.setItem(DASH_SEEN_KEY, new Date().toISOString()); } catch { /* private mode */ }
       }
-      if (msgJson?.success) {
-        setMessages(msgJson.data || []);
-      } else if (msgJson && !msgJson.success) {
-        console.error('[DashboardTab] /admin/messages returned error:', msgJson.error);
-      }
-      if (trJson?.success)  setToolRequests(trJson.data || []);
-      if (refJson?.success && Array.isArray(refJson.data?.byCountry)) {
-        setCountriesData(refJson.data.byCountry.filter((r: CountryRow) => r.code !== 'Unknown').slice(0, 5));
-      }
+      applyInbox(msgJson, trJson);
     } catch (err) {
       console.error('[DashboardTab] load error:', err);
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [applyInbox]);
+
+  /** Every 30 s: only messages and tool requests (small), for the "New message!" alert. */
+  const pollInbox = useCallback(async () => {
+    try {
+      const [msgRes, trRes] = await Promise.all([
+        fetch(`${API_BASE}/admin/messages`,      { headers: getAuthHeaders() }),
+        fetch(`${API_BASE}/admin/tool-requests`, { headers: getAuthHeaders() }),
+      ]);
+      applyInbox(await safeJson(msgRes, 'messages'), await safeJson(trRes, 'tool-requests'));
+    } catch { /* next poll will try again */ }
+  }, [applyInbox]);
 
   useEffect(() => {
     loadDashboard();
-    pollRef.current = setInterval(() => loadDashboard(true), 30000);
-    return () => clearInterval(pollRef.current);
-  }, [loadDashboard]);
+    pollRef.current = setInterval(() => {
+      if (document.visibilityState === 'visible') pollInbox();
+    }, 30000);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible' && Date.now() - lastFullLoad.current > 5 * 60000) loadDashboard(true);
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearInterval(pollRef.current);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [loadDashboard, pollInbox]);
 
   // ── Mark read ──────────────────────────────────────────────────────────────
 
@@ -924,7 +1076,8 @@ export function DashboardTab({ onNavigate }: { onNavigate?: (tab: string) => voi
   const formatXDate = (dateStr: string) => {
     const d = new Date(dateStr);
     if (chartRange === 1) return `${String(d.getHours()).padStart(2, '0')}:00`;
-    return `${d.getMonth() + 1}/${d.getDate()}`;
+    const [, mm, dd] = dateStr.split('-');
+    return `${Number(mm)}/${Number(dd)}`;
   };
   // Tooltip heading: the hour range for 24h, the date otherwise
   const formatTipLabel = (label: string) => {
@@ -934,6 +1087,26 @@ export function DashboardTab({ onNavigate }: { onNavigate?: (tab: string) => voi
     return `${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}, ${h(d)}–${h(new Date(d.getTime() + 3600000))}`;
   };
   const rangeLabel = chartRange === 1 ? '24h' : `${chartRange}d`;
+
+  // Downloads by tool for the chosen range (older servers: all time)
+  const rangeStart = (() => {
+    if (chartRange === 1) return Date.now() - 24 * 3600000;
+    const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - (chartRange - 1));
+    return d.getTime();
+  })();
+  const toolBars = (() => {
+    if (!data?.downloadEvents) return data?.downloadsByTool ?? [];
+    const m: Record<string, number> = {};
+    for (const e of data.downloadEvents) if (Date.parse(e.at) >= rangeStart) m[e.name] = (m[e.name] || 0) + 1;
+    return Object.entries(m).sort(([, a], [, b]) => b - a).slice(0, 6)
+      .map(([name, count]) => ({ name: name.length > 14 ? name.substring(0, 14) + '…' : name, count }));
+  })();
+  const toolBarsLabel = data?.downloadEvents ? rangeLabel : 'All time';
+  // Free downloads vs sign-ups in the chosen range
+  const leadSplit = [
+    { name: 'Free Downloads', value: chartSeries.reduce((s, d) => s + d.downloads, 0) },
+    { name: 'Sign-ups',       value: chartSeries.reduce((s, d) => s + d.signups, 0) },
+  ];
   // The 24h view needs the updated server (it sends `hourly`)
   const emptyText = (fallback: string) =>
     chartRange === 1 && !data?.hourly ? 'Update the server to see the last 24 hours' : fallback;
@@ -958,6 +1131,19 @@ export function DashboardTab({ onNavigate }: { onNavigate?: (tab: string) => voi
   }
 
   const stats = data?.stats;
+
+  // Card numbers
+  const DAY_MS = 86400000;
+  const nowMs  = Date.now();
+  const enquiriesIn = (a: number, b: number) => messages.filter(m => {
+    const t = Date.parse(m.createdAt);
+    return m.type === 'contact' && t >= a && t < b;
+  }).length;
+  const enquiries30     = enquiriesIn(nowMs - 30 * DAY_MS, nowMs + 1);
+  const enquiriesPrev30 = enquiriesIn(nowMs - 60 * DAY_MS, nowMs - 30 * DAY_MS);
+  const downloads30 = (data?.series ?? []).reduce((s, d) => s + d.downloads, 0);
+  const signups30   = (data?.series ?? []).reduce((s, d) => s + d.signups, 0);
+  const totalInbox  = messages.length + toolRequests.length;
 
   // ══════════════════════════════════════════════════════════════════════════
   return (
@@ -1002,25 +1188,31 @@ export function DashboardTab({ onNavigate }: { onNavigate?: (tab: string) => voi
         </div>
       </div>
 
+      {/* ── Since your last visit ───────────────────────────────────────── */}
+      {data?.sinceLast && <SinceLastVisit info={data.sinceLast} />}
+
       {/* ── KPI Cards ───────────────────────────────────────────────────── */}
 
-      {/* Revenue highlight strip */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      {/* Revenue + visitors */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
         <motion.div
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
-          className="sm:col-span-2 relative overflow-hidden rounded-2xl border border-amber-500/30 bg-gradient-to-br from-amber-500/10 to-orange-500/5 p-5"
+          onClick={() => setView('revenue')}
+          className="relative overflow-hidden rounded-2xl border border-amber-500/30 bg-gradient-to-br from-amber-500/10 to-orange-500/5 p-5 cursor-pointer"
         >
           <div className="absolute -top-8 -right-8 w-32 h-32 rounded-full blur-3xl opacity-15 bg-amber-400 pointer-events-none" />
           <div className="flex items-center justify-between mb-3">
             <div className="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center">
               <DollarSign className="w-5 h-5 text-amber-400" />
             </div>
-            <span className="text-white/25 text-xs">All time</span>
+            <span className="text-white/25 text-xs">Tool sales · all time</span>
           </div>
           <p className="text-3xl font-bold text-white tabular-nums">{fmtUSD(stats?.totalRevenue ?? 0)}</p>
-          <p className="text-amber-300/60 text-xs font-medium uppercase tracking-wider mt-1">Total Revenue</p>
-          <div className="flex gap-4 mt-3 pt-3 border-t border-white/8">
+          <p className="text-amber-300/60 text-xs font-medium uppercase tracking-wider mt-1">
+            Total Revenue · {stats?.totalSales ?? 0} sale{(stats?.totalSales ?? 0) !== 1 ? 's' : ''}
+          </p>
+          <div className="flex gap-6 mt-3 pt-3 border-t border-white/8">
             <div>
               <p className="text-white/70 font-semibold tabular-nums">{fmtUSD(stats?.revenue30d ?? 0)}</p>
               <p className="text-white/25 text-xs">Last 30 days</p>
@@ -1028,10 +1220,6 @@ export function DashboardTab({ onNavigate }: { onNavigate?: (tab: string) => voi
             <div>
               <p className="text-white/70 font-semibold tabular-nums">{fmtUSD(stats?.revenue7d ?? 0)}</p>
               <p className="text-white/25 text-xs">Last 7 days</p>
-            </div>
-            <div>
-              <p className="text-white/70 font-semibold tabular-nums">{stats?.totalSales ?? 0}</p>
-              <p className="text-white/25 text-xs">Sales</p>
             </div>
             {(stats?.totalRefunded ?? 0) > 0 && (
               <div>
@@ -1042,38 +1230,28 @@ export function DashboardTab({ onNavigate }: { onNavigate?: (tab: string) => voi
           </div>
         </motion.div>
 
-        <StatCard
-          label="Total Sales"
-          value={stats?.totalSales ?? 0}
-          icon={<ShoppingCart className="w-5 h-5" />}
-          color={NEON_GOLD}
-          sub={`${fmtUSD(stats?.revenue30d ?? 0)} last 30d`}
-          onClick={() => setView('analytics')}
-        />
-        <StatCard
-          label="Refunds"
-          value={fmtUSD(stats?.totalRefunded ?? 0)}
-          icon={<RotateCcw className="w-5 h-5" />}
-          color={stats && stats.refundCount > 0 ? '#f87171' : '#6b7280'}
-          sub={`${stats?.refundCount ?? 0} order${(stats?.refundCount ?? 0) !== 1 ? 's' : ''}`}
+        <VisitorsCard
+          visitors={data?.visitors}
+          sources={data?.topSources}
+          onClick={() => onNavigate?.('traffic')}
         />
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <StatCard
-          label="Total Leads"
-          value={stats?.totalLeads ?? 0}
-          icon={<Users className="w-5 h-5" />}
+          label="Project enquiries"
+          value={enquiries30}
+          icon={<Briefcase className="w-5 h-5" />}
           color={NEON_PURPLE}
-          sub={`+${stats?.newLeads30d ?? 0} in 30 days`}
-          onClick={() => setView('analytics')}
+          sub={`Last 30 days · ${enquiriesPrev30} the 30 days before`}
+          onClick={() => { setView('messages'); setMsgFilter('contact'); }}
         />
         <StatCard
           label="Free Downloads"
-          value={stats?.freeDownloads ?? 0}
+          value={downloads30}
           icon={<Download className="w-5 h-5" />}
           color={NEON_BLUE}
-          sub="Captured emails"
+          sub={`Last 30 days · ${stats?.freeDownloads ?? 0} all time`}
           onClick={() => setView('analytics')}
         />
         <StatCard
@@ -1081,47 +1259,15 @@ export function DashboardTab({ onNavigate }: { onNavigate?: (tab: string) => voi
           value={stats?.signups ?? 0}
           icon={<Sparkles className="w-5 h-5" />}
           color={NEON_GREEN}
-          sub="Signed up accounts"
+          sub={`+${signups30} in 30 days`}
           onClick={() => onNavigate?.('leads')}
         />
         <StatCard
-          label="Messages"
-          value={stats?.totalMessages ?? 0}
-          icon={unreadCount > 0 ? <BellDot className="w-5 h-5" /> : <MessageSquare className="w-5 h-5" />}
-          color={unreadCount > 0 ? '#f472b6' : NEON_PINK}
-          sub={unreadCount > 0 ? `${unreadCount} unread` : 'All read'}
-          pulse={unreadCount > 0}
-          onClick={() => setView('messages')}
-        />
-        <StatCard
-          label="Tools"
-          value={stats?.totalTools ?? 0}
-          icon={<Wrench className="w-5 h-5" />}
-          color="#fbbf24"
-          sub="Published tools"
-          onClick={() => onNavigate?.('tools')}
-        />
-        <StatCard
-          label="Projects"
-          value={stats?.totalProjects ?? 0}
-          icon={<FolderOpen className="w-5 h-5" />}
-          color="#fb7185"
-          sub="In portfolio"
-          onClick={() => onNavigate?.('projects')}
-        />
-        <StatCard
-          label="30-Day Growth"
-          value={`+${stats?.newLeads30d ?? 0}`}
-          icon={<TrendingUp className="w-5 h-5" />}
-          color={NEON_GREEN}
-          sub="New leads"
-        />
-        <StatCard
-          label="Unread"
+          label="Unread messages"
           value={unreadCount}
-          icon={<Inbox className="w-5 h-5" />}
-          color={unreadCount > 0 ? '#f59e0b' : NEON_PURPLE}
-          sub="Inbox messages"
+          icon={unreadCount > 0 ? <BellDot className="w-5 h-5" /> : <Inbox className="w-5 h-5" />}
+          color={unreadCount > 0 ? '#f472b6' : NEON_PINK}
+          sub={`${totalInbox} in total`}
           pulse={unreadCount > 0}
           onClick={() => setView('messages')}
         />
@@ -1187,11 +1333,48 @@ export function DashboardTab({ onNavigate }: { onNavigate?: (tab: string) => voi
           {/* Right column */}
           <div className="space-y-5">
 
+            {/* Most viewed projects */}
+            <GlassCard className="p-5">
+              <div className="flex items-center gap-2 mb-4">
+                <FolderOpen className="w-4 h-4 text-purple-400" />
+                <h3 className="text-white font-semibold">Most Viewed Projects</h3>
+                <span className="text-white/25 text-xs ml-auto">Last 30 days</span>
+              </div>
+              {data?.topProjects === undefined ? (
+                <p className="text-white/30 text-sm text-center py-4">Update the server to see this</p>
+              ) : data.topProjects === null ? (
+                <p className="text-white/30 text-sm text-center py-4">Could not load project visits</p>
+              ) : data.topProjects.length === 0 ? (
+                <p className="text-white/30 text-sm text-center py-4">No project pages opened in the last 30 days</p>
+              ) : (
+                <div className="space-y-3">
+                  {data.topProjects.map((p, i) => {
+                    const max = data.topProjects?.[0]?.visits || 1;
+                    return (
+                      <div key={p.title}>
+                        <div className="flex items-center justify-between mb-1">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="text-white/20 text-xs font-mono w-4 flex-shrink-0">#{i + 1}</span>
+                            <span className="text-white/80 text-xs truncate">{p.title}</span>
+                          </div>
+                          <span className="text-white/50 text-xs ml-2 flex-shrink-0 tabular-nums" title="Visits that opened this project">{p.visits}</span>
+                        </div>
+                        <div className="h-1 rounded-full bg-white/5">
+                          <div className="h-1 rounded-full" style={{ width: `${Math.round((p.visits / max) * 100)}%`, background: 'linear-gradient(90deg, #a855f7, #60a5fa)' }} />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </GlassCard>
+
             {/* Top tools */}
             <GlassCard className="p-5">
               <div className="flex items-center gap-2 mb-4">
                 <TrendingUp className="w-4 h-4 text-blue-400" />
                 <h3 className="text-white font-semibold">Top Tools</h3>
+                <span className="text-white/25 text-xs ml-auto">Downloads · all time</span>
               </div>
               {(data?.topTools ?? []).length === 0 ? (
                 <p className="text-white/30 text-sm text-center py-6">No download data yet</p>
@@ -1230,7 +1413,7 @@ export function DashboardTab({ onNavigate }: { onNavigate?: (tab: string) => voi
               <div className="flex items-center gap-2 mb-4">
                 <Globe className="w-4 h-4 text-cyan-400" />
                 <h3 className="text-white font-semibold">Top Countries</h3>
-                <span className="text-white/25 text-xs ml-auto">All time</span>
+                <span className="text-white/25 text-xs ml-auto">Last 30 days</span>
               </div>
               {countriesData.length === 0 ? (
                 <p className="text-white/30 text-sm text-center py-4">No country data yet</p>
@@ -1394,15 +1577,16 @@ export function DashboardTab({ onNavigate }: { onNavigate?: (tab: string) => voi
               <div className="flex items-center gap-2 mb-5">
                 <Download className="w-4 h-4 text-blue-400" />
                 <h3 className="text-white font-semibold">Downloads by Tool</h3>
+                <span className="text-white/25 text-xs ml-auto">{toolBarsLabel}</span>
               </div>
 
-              {(data?.downloadsByTool ?? []).length === 0 ? (
+              {toolBars.length === 0 ? (
                 <div className="h-52 flex items-center justify-center">
-                  <p className="text-white/30 text-sm">No download data</p>
+                  <p className="text-white/30 text-sm">No downloads in this period</p>
                 </div>
               ) : (
                 <ResponsiveContainer width="100%" height={220}>
-                  <BarChart id="chart-downloads-by-tool" data={data?.downloadsByTool ?? []} margin={{ top: 5, right: 10, left: -20, bottom: 30 }}>
+                  <BarChart id="chart-downloads-by-tool" data={toolBars} margin={{ top: 5, right: 10, left: -20, bottom: 30 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#ffffff08" vertical={false} />
                     <XAxis
                       dataKey="name"
@@ -1420,7 +1604,7 @@ export function DashboardTab({ onNavigate }: { onNavigate?: (tab: string) => voi
                     />
                     <Tooltip content={<ChartTooltip />} cursor={{ fill: '#ffffff05' }} />
                     <Bar dataKey="count" name="Downloads" radius={[5, 5, 0, 0]}>
-                      {(data?.downloadsByTool ?? []).map((_, i) => (
+                      {toolBars.map((_, i) => (
                         <Cell key={`dlt-${i}`} fill={CHART_COLORS[i % CHART_COLORS.length]} />
                       ))}
                     </Bar>
@@ -1434,18 +1618,19 @@ export function DashboardTab({ onNavigate }: { onNavigate?: (tab: string) => voi
               <div className="flex items-center gap-2 mb-5">
                 <Users className="w-4 h-4 text-green-400" />
                 <h3 className="text-white font-semibold">Lead Sources</h3>
+                <span className="text-white/25 text-xs ml-auto">{rangeLabel}</span>
               </div>
 
-              {(data?.leadSources ?? []).every(s => s.value === 0) ? (
+              {leadSplit.every(s => s.value === 0) ? (
                 <div className="h-52 flex items-center justify-center">
-                  <p className="text-white/30 text-sm">No lead data yet</p>
+                  <p className="text-white/30 text-sm">{emptyText('No leads in this period')}</p>
                 </div>
               ) : (
                 <div className="flex items-center gap-4">
                   <ResponsiveContainer width="60%" height={200}>
                     <PieChart id="chart-lead-sources">
                       <Pie
-                        data={data?.leadSources ?? []}
+                        data={leadSplit}
                         cx="50%"
                         cy="50%"
                         innerRadius={55}
@@ -1453,7 +1638,7 @@ export function DashboardTab({ onNavigate }: { onNavigate?: (tab: string) => voi
                         paddingAngle={3}
                         dataKey="value"
                       >
-                        {(data?.leadSources ?? []).map((_, i) => (
+                        {leadSplit.map((_, i) => (
                           <Cell key={`lead-${i}`} fill={CHART_COLORS[i % CHART_COLORS.length]} />
                         ))}
                       </Pie>
@@ -1462,7 +1647,7 @@ export function DashboardTab({ onNavigate }: { onNavigate?: (tab: string) => voi
                   </ResponsiveContainer>
 
                   <div className="flex-1 space-y-3">
-                    {(data?.leadSources ?? []).map((src, i) => (
+                    {leadSplit.map((src, i) => (
                       <div key={src.name || i} className="flex items-center gap-2">
                         <div className="w-3 h-3 rounded-full flex-shrink-0" style={{ background: CHART_COLORS[i % CHART_COLORS.length] }} />
                         <div className="min-w-0">
@@ -1474,7 +1659,7 @@ export function DashboardTab({ onNavigate }: { onNavigate?: (tab: string) => voi
                     <div className="pt-2 border-t border-white/8">
                       <p className="text-white/30 text-xs">Total</p>
                       <p className="text-white font-bold text-lg">
-                        {(data?.leadSources ?? []).reduce((s, l) => s + l.value, 0)}
+                        {leadSplit.reduce((s, l) => s + l.value, 0)}
                       </p>
                     </div>
                   </div>

@@ -79,9 +79,9 @@ const KV_PAGE = 1000;
 
 type KvQueryShaper = (q: any) => any;
 
-async function kvFetchAll(prefix: string, shape?: KvQueryShaper): Promise<any[]> {
+async function kvFetchAll(prefix: string, shape?: KvQueryShaper, columns = 'key, value'): Promise<any[]> {
   const base = () => {
-    let q = supabase.from(KV_TABLE).select('key, value', { count: 'exact' }).like('key', prefix + '%');
+    let q = supabase.from(KV_TABLE).select(columns, { count: 'exact' }).like('key', prefix + '%');
     if (shape) q = shape(q);
     return q.order('key', { ascending: true });
   };
@@ -101,7 +101,8 @@ async function kvFetchAll(prefix: string, shape?: KvQueryShaper): Promise<any[]>
       }
     }
   }
-  return rows.map(r => r.value);
+  // With a custom column list the caller gets the selected fields themselves.
+  return columns === 'key, value' ? rows.map(r => r.value) : rows;
 }
 
 /** Drop-in replacement for kv.getByPrefix without the 1,000-row cap. */
@@ -119,6 +120,19 @@ function loadSessions(range: { from?: string; to?: string } = {}): Promise<any[]
     if (toIso)   q = q.lte('value->>startedAt', toIso);
     return q;
   });
+}
+
+/** Visits since `fromIso` with only the fields the dashboard counts
+ *  (no event lists), so even many visits stay a small transfer. */
+function loadVisitSummaries(fromIso: string): Promise<any[]> {
+  return kvFetchAll('session:', q => q.gte('value->>startedAt', fromIso),
+    'key, startedAt:value->>startedAt, referrer:value->>referrer, utmSource:value->>utmSource, utmMedium:value->>utmMedium, country:value->>country');
+}
+
+/** Visits since `fromIso` that opened at least one project page, with their events. */
+function loadProjectPageVisits(fromIso: string): Promise<any[]> {
+  return kvFetchAll('session:', q => q.gte('value->>startedAt', fromIso).ilike('value->>events', '%/projects/%'),
+    'key, events:value->events');
 }
 
 /** Every Supabase Auth user (listUsers is paginated; perPage max is 1000). */
@@ -5614,22 +5628,31 @@ app.get('/make-server-e07959ec/gumroad/products', requireAuth, async (c) => {
 // ── Gumroad sales fetch (paginated) ─────────────────────────────────────────
 // /v2/sales returns up to 100 per page and includes a `next_page_url` for the
 // next page when more exist. We follow it until exhausted.
+// Short cache so the dashboard and revenue views don't page through every
+// Gumroad sale on each load (only complete answers are kept).
+let gumroadSalesCache: { at: number; sales: any[] } | null = null;
+const GUMROAD_CACHE_MS = 2 * 60 * 1000;
+
 async function gumroadFetchAllSales(token: string): Promise<any[]> {
+  if (gumroadSalesCache && Date.now() - gumroadSalesCache.at < GUMROAD_CACHE_MS) return gumroadSalesCache.sales;
   const results: any[] = [];
+  let complete = true;
   let url: string | null = 'https://api.gumroad.com/v2/sales?per_page=100';
   let safety = 50; // hard cap: 5,000 sales
   while (url && safety-- > 0) {
     const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
     if (!res.ok) {
       console.log(`[gumroad sales] ${url} error ${res.status}: ${await res.text()}`);
+      complete = false;
       break;
     }
     const json = await res.json();
-    if (!json.success) break;
+    if (!json.success) { complete = false; break; }
     const page = Array.isArray(json.sales) ? json.sales : [];
     results.push(...page);
     url = json.next_page_url ? `https://api.gumroad.com${json.next_page_url}` : null;
   }
+  if (complete) gumroadSalesCache = { at: Date.now(), sales: results };
   return results;
 }
 
@@ -6339,13 +6362,18 @@ app.get('/make-server-e07959ec/admin/dashboard', requireAuth, async (c) => {
       kvLeads,
       messages,
       toolRequestsRaw,
+      recentVisits,
+      projectVisits,
     ] = await Promise.all([
       supabase.from('tools').select('id, name, category, slug'),
-      supabase.from('projects').select('id, title, category, created_at'),
+      supabase.from('projects').select('id, title, slug, category, created_at'),
       gumroadToken ? gumroadFetchAllSales(gumroadToken).catch(() => [] as any[]) : Promise.resolve([] as any[]),
       kvGetAllByPrefix('lead:free:log:'),
       kvGetAllByPrefix('msg:'),
       kvGetAllByPrefix('custom_tool_request:'),
+      // null = could not load (the cards then show "—" instead of a wrong 0)
+      loadVisitSummaries(new Date(Date.now() - 60 * 86400000).toISOString()).catch((e) => { console.log('[admin/dashboard] visits:', String(e)); return null; }),
+      loadProjectPageVisits(new Date(Date.now() - 30 * 86400000).toISOString()).catch((e) => { console.log('[admin/dashboard] project visits:', String(e)); return null; }),
     ]);
 
     const tools     = toolsRes.data     || [];
@@ -6400,6 +6428,14 @@ app.get('/make-server-e07959ec/admin/dashboard', requireAuth, async (c) => {
 
     // ── Revenue calculations ──────────────────────────────────────────────────
     const now = new Date();
+    const DAY   = 86400000;
+    const nowMs = now.getTime();
+    // Days follow the admin's own clock: tz = the browser's getTimezoneOffset()
+    // in minutes (Morocco is -60). Without it, days are UTC as before.
+    const tzRaw = Number(c.req.query('tz'));
+    const tzMs  = Number.isFinite(tzRaw) && Math.abs(tzRaw) <= 840 ? tzRaw * 60000 : 0;
+    const dayKey = (iso: string) => { const t = Date.parse(iso || ''); return Number.isFinite(t) ? new Date(t - tzMs).toISOString().slice(0, 10) : ''; };
+    const todayStart = Math.floor((nowMs - tzMs) / DAY) * DAY + tzMs;   // local midnight, as a UTC time
     const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
     const sevenDaysAgo  = new Date(now.getTime() -  7 * 24 * 60 * 60 * 1000);
 
@@ -6444,14 +6480,12 @@ app.get('/make-server-e07959ec/admin/dashboard', requireAuth, async (c) => {
     const days = 30;
     const series: { date: string; downloads: number; signups: number; messages: number; revenue: number; sales: number }[] = [];
     for (let i = days - 1; i >= 0; i--) {
-      const d = new Date(now);
-      d.setDate(d.getDate() - i);
-      const dateStr = d.toISOString().split('T')[0];
+      const dateStr = new Date(todayStart - i * DAY - tzMs).toISOString().slice(0, 10);
 
-      const downloads    = (kvLeads   as any[]).filter(l => (l.downloadedAt || '').startsWith(dateStr)).length;
-      const signups      = signupUsers.filter((u: any)  => (u.created_at   || '').startsWith(dateStr)).length;
-      const msgs         = (messages  as any[]).filter(m => (m.createdAt   || '').startsWith(dateStr)).length;
-      const dayPurchases = activePurchases.filter((p: any) => (p.purchased_at || '').startsWith(dateStr));
+      const downloads    = (kvLeads   as any[]).filter(l => dayKey(l.downloadedAt) === dateStr).length;
+      const signups      = signupUsers.filter((u: any)  => dayKey(u.created_at) === dateStr).length;
+      const msgs         = (messages  as any[]).filter(m => dayKey(m.createdAt) === dateStr).length;
+      const dayPurchases = activePurchases.filter((p: any) => dayKey(p.purchased_at) === dateStr);
       const revenue      = parseFloat(dayPurchases.reduce((s: number, p: any) => s + (parseFloat(p.amount) || 0), 0).toFixed(2));
       const sales        = dayPurchases.length;
 
@@ -6493,6 +6527,77 @@ app.get('/make-server-e07959ec/admin/dashboard', requireAuth, async (c) => {
         revenue:   parseFloat(hourPurchases.reduce((s: number, p: any) => s + (parseFloat(p.amount) || 0), 0).toFixed(2)),
         sales:     hourPurchases.length,
       });
+    }
+
+    // ── Visitors (one visit = one session) ───────────────────────────────────
+    const visitsAt = (recentVisits ?? [])
+      .map((v: any) => ({ t: Date.parse(v.startedAt || ''), v }))
+      .filter((x: any) => Number.isFinite(x.t));
+    const countVisits = (a: number, b: number) => visitsAt.filter((x: any) => x.t >= a && x.t < b).length;
+    const visitors = recentVisits ? {
+      today:     countVisits(todayStart, nowMs + 1),
+      yesterday: countVisits(todayStart - DAY, todayStart),
+      d7:        countVisits(nowMs - 7 * DAY, nowMs + 1),
+      prev7:     countVisits(nowMs - 14 * DAY, nowMs - 7 * DAY),
+      d30:       countVisits(nowMs - 30 * DAY, nowMs + 1),
+      prev30:    countVisits(nowMs - 60 * DAY, nowMs - 30 * DAY),
+    } : null;
+    const tally = (items: string[], n: number) => {
+      const m: Record<string, number> = {};
+      for (const k of items) m[k] = (m[k] || 0) + 1;
+      return Object.entries(m).sort(([, a], [, b]) => b - a).slice(0, n).map(([name, count]) => ({ name, count }));
+    };
+    const sourceOf = (v: any) => classifySource(v.referrer || '', v.utmSource, v.utmMedium);
+    const last30Visits = visitsAt.filter((x: any) => x.t >= nowMs - 30 * DAY).map((x: any) => x.v);
+    const topSources = tally(last30Visits.map(sourceOf), 5);
+    const countries  = tally(last30Visits.map((v: any) => (v.country || 'Unknown').toUpperCase()).filter((cc: string) => cc !== 'UNKNOWN'), 5)
+      .map(r => ({ code: r.name, sessions: r.count, converted: 0 }));
+
+    // ── Most viewed projects (visits that opened the page, last 30 days) ─────
+    const projectTitle = new Map<string, string>();
+    for (const p of projects as any[]) { if (p.slug) projectTitle.set(p.slug, p.title); projectTitle.set(String(p.id), p.title); }
+    const projectViews: Record<string, number> = {};
+    for (const s of projectVisits ?? []) {
+      const opened = new Set<string>();
+      for (const e of (Array.isArray(s.events) ? s.events : [])) {
+        if (e?.type !== 'page_view') continue;
+        const m = /\/projects\/([^/?#]+)/.exec(e.data?.path || '');
+        if (!m) continue;
+        let key = m[1];
+        try { key = decodeURIComponent(key); } catch { /* keep raw */ }
+        if (projectTitle.has(key)) opened.add(projectTitle.get(key)!);
+      }
+      for (const title of opened) projectViews[title] = (projectViews[title] || 0) + 1;
+    }
+    const topProjects = projectVisits
+      ? Object.entries(projectViews).sort(([, a], [, b]) => b - a).slice(0, 5).map(([title, visits]) => ({ title, visits }))
+      : null;
+
+    // ── Each download of the last 30 days, so charts can follow the chosen range ──
+    const downloadEvents = (kvLeads as any[])
+      .filter(l => Date.parse(l.downloadedAt || '') >= nowMs - 30 * DAY)
+      .map(l => ({ name: l.toolName || l.toolSlug || 'Unknown', at: l.downloadedAt }));
+
+    // ── Since the admin's last visit (capped at 60 days) ─────────────────────
+    const sinceRaw = Date.parse(c.req.query('since') || '');
+    let sinceLast: any = null;
+    if (Number.isFinite(sinceRaw) && sinceRaw < nowMs) {
+      const sinceMs = Math.max(sinceRaw, nowMs - 60 * DAY);
+      const after = (iso: string) => Date.parse(iso || '') > sinceMs;
+      const newVisits = visitsAt.filter((x: any) => x.t > sinceMs).map((x: any) => x.v);
+      const newSales  = activePurchases.filter((p: any) => after(p.purchased_at));
+      sinceLast = {
+        since:        new Date(sinceRaw).toISOString(),
+        visitors:     recentVisits ? newVisits.length : null,
+        sources:      tally(newVisits.map(sourceOf), 3),
+        downloads:    (kvLeads as any[]).filter(l => after(l.downloadedAt)).length,
+        signups:      signupUsers.filter((u: any) => after(u.created_at)).length,
+        enquiries:    (messages as any[]).filter(m => m.type === 'contact' && after(m.createdAt)).length,
+        support:      (messages as any[]).filter(m => m.type !== 'contact' && after(m.createdAt)).length,
+        toolRequests: toolRequestsParsed.filter((r: any) => after(r.submittedAt || r.createdAt)).length,
+        sales:        newSales.length,
+        revenue:      parseFloat(newSales.reduce((s: number, p: any) => s + (parseFloat(p.amount) || 0), 0).toFixed(2)),
+      };
     }
 
     // ── Downloads by tool ──
@@ -6568,6 +6673,12 @@ app.get('/make-server-e07959ec/admin/dashboard', requireAuth, async (c) => {
         },
         series,
         hourly,
+        visitors,
+        topSources,
+        countries,
+        topProjects,
+        downloadEvents,
+        sinceLast,
         topTools,
         downloadsByTool,
         leadSources,
