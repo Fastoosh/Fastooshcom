@@ -18,6 +18,7 @@ import { projectId, publicAnonKey } from '/utils/supabase/info';
 import { LeadJourney, LeadSourceBadge } from './LeadJourney';
 import type { Attribution } from '../../utils/attribution';
 import { GumroadRevenuePanel } from './GumroadRevenuePanel';
+import { INBOX_FILTER_KEY, type InboxFilter, type Message, type ToolRequest } from './InboxTab';
 
 const API_BASE = `https://${projectId}.supabase.co/functions/v1/make-server-e07959ec`;
 /** localStorage: when this browser last opened the dashboard. */
@@ -89,38 +90,6 @@ interface ActivityItem {
   activityType: 'download' | 'signup' | 'purchase';
   downloadedAt?: string;
   createdAt?: string;
-}
-
-interface Message {
-  kvKey: string;
-  id: string;
-  type: 'contact' | 'support';
-  name: string;
-  email: string;
-  message: string;
-  projectType?: string;
-  timeline?: string;
-  budget?: string;
-  toolName?: string;
-  inquiryType?: string;
-  attribution?: Attribution | null;
-  read: boolean;
-  createdAt: string;
-}
-
-interface ToolRequest {
-  kvKey:       string;
-  id:          string;
-  name:        string;
-  email:       string;
-  softwares:   string[];
-  workflow:    string;
-  automate:    string;
-  timeline:    string;
-  budget:      string;
-  notes:       string;
-  submittedAt: string;
-  read:        boolean;
 }
 
 interface RevenueItem {
@@ -447,375 +416,6 @@ function ActivityRow({ item }: { item: ActivityItem }) {
   );
 }
 
-// ── Message card ───────────────────────────────────────────────────────────────
-
-interface MessageCardProps {
-  msg:         Message;
-  expanded:    boolean;
-  onExpand:    () => void;
-  onMarkRead:  (kvKey: string) => void;
-  onDelete:    (kvKey: string) => void;
-  marking:     boolean;
-}
-
-function MessageCard({ msg, expanded, onExpand, onMarkRead, onDelete, marking }: MessageCardProps) {
-  const isContact = msg.type === 'contact';
-  return (
-    <motion.div
-      layout
-      className={`rounded-2xl border transition-all ${
-        msg.read
-          ? 'border-white/8 bg-white/2'
-          : 'border-purple-500/25 bg-purple-500/5'
-      }`}
-    >
-      {/* Header row */}
-      <button
-        onClick={onExpand}
-        className="w-full flex items-start gap-3 p-4 text-left hover:bg-white/3 transition-colors rounded-2xl"
-      >
-        {/* Unread dot */}
-        <div className="mt-1.5 flex-shrink-0">
-          {msg.read
-            ? <CheckCircle2 className="w-4 h-4 text-white/20" />
-            : <Circle className="w-4 h-4 text-purple-400 fill-purple-400" />}
-        </div>
-
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-white font-semibold text-sm">{msg.name}</span>
-            <span className="text-white/35 text-xs">{msg.email}</span>
-            <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${
-              isContact
-                ? 'bg-blue-500/15 text-blue-400'
-                : 'bg-orange-500/15 text-orange-400'
-            }`}>
-              {isContact ? 'Contact' : 'Support'}
-            </span>
-            {isContact && msg.attribution && <LeadSourceBadge a={msg.attribution} />}
-            {isContact && msg.projectType && (
-              <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-white/5 text-white/40">
-                {msg.projectType}
-              </span>
-            )}
-            {!isContact && msg.toolName && (
-              <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-white/5 text-white/40">
-                {msg.toolName}
-              </span>
-            )}
-          </div>
-          <p className="text-white/50 text-xs mt-0.5 truncate">{msg.message}</p>
-        </div>
-
-        <div className="flex-shrink-0 flex items-center gap-2">
-          <span className="text-white/25 text-xs">{relativeTime(msg.createdAt)}</span>
-          {expanded
-            ? <ChevronUp className="w-3.5 h-3.5 text-white/30" />
-            : <ChevronDown className="w-3.5 h-3.5 text-white/30" />}
-        </div>
-      </button>
-
-      {/* Expanded body */}
-      <AnimatePresence>
-        {expanded && (
-          <motion.div
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: 'auto', opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.2 }}
-            className="overflow-hidden"
-          >
-            <div className="px-4 pb-4 space-y-3 border-t border-white/8 pt-3">
-              {/* Extra meta */}
-              <div className="flex flex-wrap gap-x-6 gap-y-1 text-xs">
-                {msg.timeline && (
-                  <span className="text-white/40">
-                    <Clock className="w-3 h-3 inline mr-1" />Timeline: <strong className="text-white/60">{msg.timeline}</strong>
-                  </span>
-                )}
-                {msg.budget && (
-                  <span className="text-white/40">
-                    <Tag className="w-3 h-3 inline mr-1" />Budget: <strong className="text-white/60">{msg.budget}</strong>
-                  </span>
-                )}
-                {msg.inquiryType && (
-                  <span className="text-white/40">
-                    <Wrench className="w-3 h-3 inline mr-1" />Type: <strong className="text-white/60">{msg.inquiryType}</strong>
-                  </span>
-                )}
-                <span className="text-white/40">
-                  <Calendar className="w-3 h-3 inline mr-1" />{shortDate(msg.createdAt)}
-                </span>
-              </div>
-
-              {isContact && (
-                <div className="p-3 rounded-xl bg-white/[0.02] border border-white/8">
-                  <LeadJourney a={msg.attribution} />
-                </div>
-              )}
-
-              {/* Full message */}
-              <div className="p-3 rounded-xl bg-white/4 border border-white/8">
-                <p className="text-white/75 text-sm leading-relaxed whitespace-pre-wrap">{msg.message}</p>
-              </div>
-
-              {/* Actions — Reply · Mark read · Delete always visible */}
-              <div className="flex items-center gap-2 flex-wrap">
-                <a
-                  href={`mailto:${msg.email}?subject=Re: Your message to Fastoosh`}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-purple-500/15 border border-purple-500/25 text-purple-300 hover:bg-purple-500/25 transition-all text-xs font-medium"
-                >
-                  <Mail className="w-3 h-3" />Reply
-                  <ExternalLink className="w-2.5 h-2.5 opacity-60" />
-                </a>
-
-                <button
-                  onClick={() => { if (!msg.read) onMarkRead(msg.kvKey); }}
-                  disabled={marking || msg.read}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border transition-all text-xs font-medium ${
-                    msg.read
-                      ? 'bg-white/4 border-white/10 text-white/25 cursor-default'
-                      : 'bg-green-500/15 border-green-500/25 text-green-400 hover:bg-green-500/25 disabled:opacity-50'
-                  }`}
-                >
-                  <CheckCheck className="w-3 h-3" />
-                  {msg.read ? 'Read' : 'Mark read'}
-                </button>
-
-                <button
-                  onClick={() => onDelete(msg.kvKey)}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 hover:bg-red-500/20 transition-all text-xs font-medium"
-                >
-                  <Trash2 className="w-3 h-3" />Delete
-                </button>
-              </div>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </motion.div>
-  );
-}
-
-// ── Tool Request card (inline in messages view) ─────────────────────────────────
-
-function ToolRequestCard({
-  req,
-  expanded,
-  onExpand,
-  onDelete,
-  onMarkRead,
-}: {
-  req:        ToolRequest;
-  expanded:   boolean;
-  onExpand:   () => void;
-  onDelete:   (id: string) => void;
-  onMarkRead: (kvKey: string) => void;
-}) {
-  const [deleting, setDeleting] = useState(false);
-
-  const handleDelete = async () => {
-    if (!confirm(`Delete request from ${req.name}?`)) return;
-    setDeleting(true);
-    try {
-      await fetch(`${API_BASE}/admin/tool-requests/${req.id}`, {
-        method: 'DELETE',
-        headers: getAuthHeaders(),
-      });
-      onDelete(req.id);
-    } catch (err) {
-      console.error('[DashboardTab] tool-request delete error', err);
-      setDeleting(false);
-    }
-  };
-
-  const handleExpand = () => {
-    onExpand();
-  };
-
-  return (
-    <motion.div
-      layout
-      className={`rounded-2xl border transition-all ${
-        !req.read
-          ? 'border-purple-500/40 bg-purple-500/[0.07]'
-          : 'border-purple-500/20 bg-purple-500/[0.04]'
-      }`}
-    >
-      {/* Header row — expand area + independent mark-read button */}
-      <div className="flex items-start gap-3 p-4">
-        {/* Wrench icon + unread dot */}
-        <div className="mt-1 flex-shrink-0 w-5 h-5 flex items-center justify-center relative">
-          <Wrench className="w-4 h-4 text-purple-400" />
-          {!req.read && (
-            <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-purple-400 ring-1 ring-black" />
-          )}
-        </div>
-
-        {/* Main clickable expand area */}
-        <button
-          onClick={handleExpand}
-          className="flex-1 min-w-0 text-left hover:opacity-80 transition-opacity"
-        >
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className={`text-sm ${!req.read ? 'text-white font-bold' : 'text-white font-semibold'}`}>{req.name}</span>
-            <span className="text-white/35 text-xs">{req.email}</span>
-            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-purple-500/15 text-purple-400">
-              Tool Request
-            </span>
-            {req.budget && (
-              <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400">
-                {req.budget}
-              </span>
-            )}
-            {req.timeline && (
-              <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-blue-500/10 text-blue-400">
-                {req.timeline}
-              </span>
-            )}
-          </div>
-          <p className="text-white/50 text-xs mt-0.5 truncate">{req.workflow}</p>
-        </button>
-
-        {/* Right-side controls */}
-        <div className="flex-shrink-0 flex items-center gap-2">
-          {/* Mark read button — only shown while unread */}
-          {!req.read && req.kvKey && (
-            <button
-              onClick={(e) => { e.stopPropagation(); onMarkRead(req.kvKey); }}
-              title="Mark as read"
-              className="flex items-center gap-1 px-2 py-1 rounded-lg bg-green-500/15 border border-green-500/25 text-green-400 hover:bg-green-500/25 transition-all text-[11px] font-medium"
-            >
-              <CheckCheck className="w-3 h-3" />
-              <span className="hidden sm:inline">Mark read</span>
-            </button>
-          )}
-          <button
-            onClick={handleExpand}
-            className="flex items-center gap-1 text-white/25 hover:text-white/50 transition-colors"
-          >
-            <span className="text-xs">{relativeTime(req.submittedAt)}</span>
-            {expanded
-              ? <ChevronUp   className="w-3.5 h-3.5" />
-              : <ChevronDown className="w-3.5 h-3.5" />}
-          </button>
-        </div>
-      </div>
-
-      {/* Expanded body */}
-      <AnimatePresence>
-        {expanded && (
-          <motion.div
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: 'auto', opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.2 }}
-            className="overflow-hidden"
-          >
-            <div className="px-4 pb-4 space-y-3 border-t border-white/8 pt-3">
-
-              {/* Meta */}
-              <div className="flex flex-wrap gap-x-6 gap-y-1 text-xs">
-                {req.budget && (
-                  <span className="text-white/40">
-                    <DollarSign className="w-3 h-3 inline mr-1" />Budget: <strong className="text-white/60">{req.budget}</strong>
-                  </span>
-                )}
-                {req.timeline && (
-                  <span className="text-white/40">
-                    <Clock className="w-3 h-3 inline mr-1" />Timeline: <strong className="text-white/60">{req.timeline}</strong>
-                  </span>
-                )}
-                <span className="text-white/40">
-                  <Calendar className="w-3 h-3 inline mr-1" />{shortDate(req.submittedAt)}
-                </span>
-              </div>
-
-              {/* Softwares */}
-              {req.softwares?.length > 0 && (
-                <div>
-                  <p className="text-[10px] uppercase tracking-widest text-white/25 font-medium mb-1.5 flex items-center gap-1">
-                    <Package className="w-3 h-3" /> Software
-                  </p>
-                  <div className="flex flex-wrap gap-1.5">
-                    {req.softwares.map(sw => (
-                      <span key={sw} className="px-2 py-0.5 rounded-md text-[10px] bg-white/5 border border-white/10 text-white/55">{sw}</span>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Workflow */}
-              <div>
-                <p className="text-[10px] uppercase tracking-widest text-white/25 font-medium mb-1.5 flex items-center gap-1">
-                  <MessageSquare className="w-3 h-3" /> Current workflow
-                </p>
-                <div className="p-3 rounded-xl bg-white/4 border-l-2 border-purple-500/40 border border-white/6">
-                  <p className="text-white/75 text-sm leading-relaxed whitespace-pre-wrap">{req.workflow}</p>
-                </div>
-              </div>
-
-              {/* What it should do */}
-              <div>
-                <p className="text-[10px] uppercase tracking-widest text-white/25 font-medium mb-1.5 flex items-center gap-1">
-                  <Zap className="w-3 h-3" /> What the tool should do
-                </p>
-                <div className="p-3 rounded-xl bg-white/4 border-l-2 border-indigo-500/40 border border-white/6">
-                  <p className="text-white/75 text-sm leading-relaxed whitespace-pre-wrap">{req.automate}</p>
-                </div>
-              </div>
-
-              {/* Notes */}
-              {req.notes && (
-                <div>
-                  <p className="text-[10px] uppercase tracking-widest text-white/25 font-medium mb-1.5 flex items-center gap-1">
-                    <StickyNote className="w-3 h-3" /> Additional notes
-                  </p>
-                  <div className="p-3 rounded-xl bg-white/4 border border-white/6">
-                    <p className="text-white/60 text-sm leading-relaxed whitespace-pre-wrap">{req.notes}</p>
-                  </div>
-                </div>
-              )}
-
-              {/* Actions — Reply · Mark read · Delete always visible */}
-              <div className="flex items-center gap-2 flex-wrap">
-                <a
-                  href={`mailto:${req.email}?subject=Re: Your custom tool request — Fastoosh`}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-purple-500/15 border border-purple-500/25 text-purple-300 hover:bg-purple-500/25 transition-all text-xs font-medium"
-                >
-                  <Mail className="w-3 h-3" />Reply
-                  <ExternalLink className="w-2.5 h-2.5 opacity-60" />
-                </a>
-                <button
-                  onClick={() => { if (!req.read && req.kvKey) onMarkRead(req.kvKey); }}
-                  disabled={req.read}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border transition-all text-xs font-medium ${
-                    req.read
-                      ? 'bg-white/4 border-white/10 text-white/25 cursor-default'
-                      : 'bg-green-500/15 border-green-500/25 text-green-400 hover:bg-green-500/25'
-                  }`}
-                >
-                  <CheckCheck className="w-3 h-3" />
-                  {req.read ? 'Read' : 'Mark read'}
-                </button>
-                <button
-                  onClick={handleDelete}
-                  disabled={deleting}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 hover:bg-red-500/20 transition-all text-xs font-medium disabled:opacity-40"
-                >
-                  <Trash2 className="w-3 h-3" />Delete
-                </button>
-              </div>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </motion.div>
-  );
-}
-
-// ── Main Component ─────────────────────────────────────────────────────────────
-
 export function DashboardTab({ onNavigate }: { onNavigate?: (tab: string) => void }) {
   const [data,          setData]          = useState<DashboardData | null>(null);
   const [messages,      setMessages]      = useState<Message[]>([]);
@@ -823,10 +423,7 @@ export function DashboardTab({ onNavigate }: { onNavigate?: (tab: string) => voi
   const [countriesData, setCountriesData] = useState<CountryRow[]>([]);
   const [loading,       setLoading]       = useState(true);
   const [refreshing,    setRefreshing]    = useState(false);
-  const [view,        setView]        = useState<'overview' | 'analytics' | 'revenue' | 'messages'>('overview');
-  const [msgFilter,   setMsgFilter]   = useState<'all' | 'contact' | 'support' | 'unread' | 'tool-request'>('all');
-  const [expandedMsg, setExpandedMsg] = useState<string | null>(null);
-  const [marking,     setMarking]     = useState<string | null>(null);
+  const [view,        setView]        = useState<'overview' | 'analytics' | 'revenue'>('overview');
   const [hasNewMsg,   setHasNewMsg]   = useState(false);
   const [chartRange,  setChartRange]  = useState<1 | 7 | 14 | 30>(30);
 
@@ -926,136 +523,12 @@ export function DashboardTab({ onNavigate }: { onNavigate?: (tab: string) => voi
     };
   }, [loadDashboard, pollInbox]);
 
-  // ── Mark read ──────────────────────────────────────────────────────────────
-
-  const handleMarkRead = useCallback(async (kvKey: string) => {
-    setMarking(kvKey);
-    try {
-      const res = await fetch(`${API_BASE}/admin/messages/mark-read`, {
-        method: 'PUT',
-        headers: { ...getAuthHeaders(), 'Content-Type': 'application/json' },
-        body: JSON.stringify({ kvKey }),
-      });
-      
-      if (!res.ok) {
-        const errData = await res.json().catch(() => ({ error: 'Unknown error' }));
-        console.error('[DashboardTab] mark-read failed:', errData);
-        throw new Error(errData.error || 'Failed to mark message as read');
-      }
-      
-      setMessages(prev => prev.map(m => m.kvKey === kvKey ? { ...m, read: true } : m));
-      // Also patch the overview preview so it doesn't revert when switching tabs
-      setData(prev => prev ? {
-        ...prev,
-        recentMessages: prev.recentMessages.map(m => m.kvKey === kvKey ? { ...m, read: true } : m),
-        stats: { ...prev.stats, unreadMessages: Math.max(0, (prev.stats.unreadMessages ?? 1) - 1) },
-      } : prev);
-      setHasNewMsg(false);
-    } catch (err) {
-      console.error('[DashboardTab] mark-read error:', err);
-      alert('Failed to mark message as read. Please try again.');
-    }
-    setMarking(null);
-  }, []);
-
-  const handleMarkToolRequestRead = useCallback(async (kvKey: string) => {
-    try {
-      const res = await fetch(`${API_BASE}/admin/tool-requests/mark-read`, {
-        method: 'PUT',
-        headers: { ...getAuthHeaders(), 'Content-Type': 'application/json' },
-        body: JSON.stringify({ kvKey }),
-      });
-      
-      if (!res.ok) {
-        const errData = await res.json().catch(() => ({ error: 'Unknown error' }));
-        console.error('[DashboardTab] tool-request mark-read failed:', errData);
-        throw new Error(errData.error || 'Failed to mark request as read');
-      }
-      
-      setToolRequests(prev => prev.map(r => r.kvKey === kvKey ? { ...r, read: true } : r));
-      // Also patch stats unread count
-      setData(prev => prev ? {
-        ...prev,
-        stats: { ...prev.stats, unreadMessages: Math.max(0, (prev.stats.unreadMessages ?? 1) - 1) },
-      } : prev);
-      setHasNewMsg(false);
-    } catch (err) {
-      console.error('[DashboardTab] tool-request mark-read error:', err);
-      alert('Failed to mark request as read. Please try again.');
-    }
-  }, []);
-
-  const handleMarkAllRead = useCallback(async () => {
-    try {
-      const [msgRes, trRes] = await Promise.all([
-        fetch(`${API_BASE}/admin/messages/mark-read`, {
-          method: 'PUT',
-          headers: { ...getAuthHeaders(), 'Content-Type': 'application/json' },
-          body: JSON.stringify({ markAll: true }),
-        }),
-        fetch(`${API_BASE}/admin/tool-requests/mark-read`, {
-          method: 'PUT',
-          headers: { ...getAuthHeaders(), 'Content-Type': 'application/json' },
-          body: JSON.stringify({ markAll: true }),
-        }),
-      ]);
-      
-      // Check if both requests succeeded
-      if (!msgRes.ok) {
-        const errData = await msgRes.json().catch(() => ({ error: 'Unknown error' }));
-        console.error('[DashboardTab] mark-all-read messages failed:', errData);
-        throw new Error('Failed to mark messages as read');
-      }
-      
-      if (!trRes.ok) {
-        const errData = await trRes.json().catch(() => ({ error: 'Unknown error' }));
-        console.error('[DashboardTab] mark-all-read tool requests failed:', errData);
-        throw new Error('Failed to mark tool requests as read');
-      }
-      
-      // Only update state if both requests succeeded
-      setMessages(prev => prev.map(m => ({ ...m, read: true })));
-      setToolRequests(prev => prev.map(r => ({ ...r, read: true })));
-      // Also patch data.recentMessages and stats so the overview preview stays in sync
-      setData(prev => prev ? {
-        ...prev,
-        recentMessages: prev.recentMessages.map(m => ({ ...m, read: true })),
-        stats: { ...prev.stats, unreadMessages: 0 },
-      } : prev);
-      setHasNewMsg(false);
-    } catch (err) {
-      console.error('[DashboardTab] mark-all-read error:', err);
-      alert('Failed to mark all messages as read. Please try again.');
-    }
-  }, []);
-
-  const handleDeleteToolRequest = useCallback((id: string) => {
-    setToolRequests(prev => prev.filter(r => r.id !== id));
-    if (expandedMsg === id) setExpandedMsg(null);
-  }, [expandedMsg]);
-
-  const handleDelete = useCallback(async (kvKey: string) => {
-    try {
-      await fetch(`${API_BASE}/admin/messages/delete`, {
-        method: 'DELETE',
-        headers: { ...getAuthHeaders(), 'Content-Type': 'application/json' },
-        body: JSON.stringify({ kvKey }),
-      });
-      setMessages(prev => prev.filter(m => m.kvKey !== kvKey));
-      if (expandedMsg === kvKey) setExpandedMsg(null);
-    } catch (err) {
-      console.error('[DashboardTab] delete error:', err);
-    }
-  }, [expandedMsg]);
-
-  // ── Filtered messages ──────────────────────────────────────────────────────
-
-  const filteredMessages = messages.filter(m => {
-    if (msgFilter === 'contact') return m.type === 'contact';
-    if (msgFilter === 'support') return m.type === 'support';
-    if (msgFilter === 'unread')  return !m.read;
-    return true;
-  });
+  /** Open the Inbox (a menu item of its own), optionally on one filter. */
+  const openInbox = (filter?: InboxFilter) => {
+    if (filter) { try { sessionStorage.setItem(INBOX_FILTER_KEY, filter); } catch { /* private mode */ } }
+    setHasNewMsg(false);
+    onNavigate?.('messages');
+  };
 
   // ── Chart data sliced by range ─────────────────────────────────────────────
 
@@ -1167,7 +640,7 @@ export function DashboardTab({ onNavigate }: { onNavigate?: (tab: string) => voi
                 initial={{ opacity: 0, scale: 0.8 }}
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.8 }}
-                onClick={() => { setView('messages'); setHasNewMsg(false); }}
+                onClick={() => openInbox('unread')}
                 className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-purple-500/20 border border-purple-500/40 text-purple-300 text-xs font-semibold animate-pulse"
               >
                 <BellDot className="w-3.5 h-3.5" />New message!
@@ -1242,7 +715,7 @@ export function DashboardTab({ onNavigate }: { onNavigate?: (tab: string) => voi
           icon={<Briefcase className="w-5 h-5" />}
           color={NEON_PURPLE}
           sub={`Last 30 days · ${enquiriesPrev30} the 30 days before`}
-          onClick={() => { setView('messages'); setMsgFilter('contact'); }}
+          onClick={() => openInbox('contact')}
         />
         <StatCard
           label="Free Downloads"
@@ -1267,7 +740,7 @@ export function DashboardTab({ onNavigate }: { onNavigate?: (tab: string) => voi
           color={unreadCount > 0 ? '#f472b6' : NEON_PINK}
           sub={`${totalInbox} in total`}
           pulse={unreadCount > 0}
-          onClick={() => setView('messages')}
+          onClick={() => openInbox(unreadCount > 0 ? 'unread' : undefined)}
         />
       </div>
 
@@ -1277,7 +750,6 @@ export function DashboardTab({ onNavigate }: { onNavigate?: (tab: string) => voi
           { id: 'overview',  label: 'Overview',  icon: <LayoutDashboard className="w-3.5 h-3.5" /> },
           { id: 'analytics', label: 'Analytics', icon: <BarChart2 className="w-3.5 h-3.5" /> },
           { id: 'revenue',   label: 'Revenue', icon: <DollarSign className="w-3.5 h-3.5" /> },
-          { id: 'messages',  label: 'Messages',   icon: <Inbox className="w-3.5 h-3.5" />, badge: unreadCount },
         ] as const).map(tab => (
           <button
             key={tab.id}
@@ -1290,11 +762,6 @@ export function DashboardTab({ onNavigate }: { onNavigate?: (tab: string) => voi
           >
             {tab.icon}
             {tab.label}
-            {'badge' in tab && tab.badge > 0 && (
-              <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] rounded-full bg-red-500 text-white text-[9px] font-bold flex items-center justify-center px-1">
-                {tab.badge > 99 ? '99+' : tab.badge}
-              </span>
-            )}
           </button>
         ))}
       </div>
@@ -1454,7 +921,7 @@ export function DashboardTab({ onNavigate }: { onNavigate?: (tab: string) => voi
                   <h3 className="text-white font-semibold">Recent Messages</h3>
                 </div>
                 <button
-                  onClick={() => setView('messages')}
+                  onClick={() => openInbox()}
                   className="text-purple-400 hover:text-purple-300 text-xs flex items-center gap-1 transition-colors"
                 >
                   View all <ArrowUpRight className="w-3 h-3" />
@@ -1468,7 +935,7 @@ export function DashboardTab({ onNavigate }: { onNavigate?: (tab: string) => voi
                   {(data?.recentMessages ?? []).slice(0, 4).map((msg, i) => (
                     <div
                       key={msg.kvKey || msg.id || i}
-                      onClick={() => { setView('messages'); setExpandedMsg(msg.kvKey); }}
+                      onClick={() => openInbox()}
                       className={`p-3 rounded-xl border cursor-pointer hover:bg-white/5 transition-colors ${
                         msg.read ? 'border-white/8 bg-white/2' : 'border-purple-500/25 bg-purple-500/5'
                       }`}
@@ -1915,205 +1382,7 @@ export function DashboardTab({ onNavigate }: { onNavigate?: (tab: string) => voi
       {/* ══ REVENUE VIEW (Gumroad) ═══════════════════════════════════════ */}
       {view === 'revenue' && <GumroadRevenuePanel />}
 
-      {/* ══ MESSAGES VIEW ════════════════════════════════════════════════ */}
-      {view === 'messages' && (
-        <GlassCard className="p-5">
-          {/* Inbox header */}
-          <div className="flex items-center justify-between flex-wrap gap-3 mb-5">
-            <div className="flex items-center gap-2">
-              <Inbox className="w-4 h-4 text-purple-400" />
-              <h3 className="text-white font-semibold">Message Inbox</h3>
-              {unreadCount > 0 && (
-                <span className="px-2 py-0.5 rounded-full bg-red-500/20 border border-red-500/30 text-red-400 text-xs font-bold">
-                  {unreadCount} unread
-                </span>
-              )}
-            </div>
 
-            <div className="flex items-center gap-2 flex-wrap">
-              {/* Filters */}
-              <div className="flex gap-1 p-0.5 rounded-lg bg-white/5 border border-white/8 flex-wrap">
-                {([
-                  { key: 'all',          label: 'All' },
-                  { key: 'contact',      label: 'Contact' },
-                  { key: 'support',      label: 'Support' },
-                  { key: 'tool-request', label: 'Tool Requests' },
-                  { key: 'unread',       label: 'Unread' },
-                ] as const).map(f => (
-                  <button
-                    key={f.key}
-                    onClick={() => { setMsgFilter(f.key); setExpandedMsg(null); }}
-                    className={`px-3 py-1 rounded-md text-xs font-medium transition-all ${
-                      msgFilter === f.key ? 'bg-purple-500/25 text-white' : 'text-white/30 hover:text-white/60'
-                    }`}
-                  >
-                    {f.label}
-                    {f.key === 'unread' && unreadCount > 0 && (
-                      <span className="ml-1 text-red-400">({unreadCount})</span>
-                    )}
-                    {f.key === 'tool-request' && toolRequests.filter(r => !r.read).length > 0 && (
-                      <span className="ml-1 text-purple-400">({toolRequests.filter(r => !r.read).length})</span>
-                    )}
-                  </button>
-                ))}
-              </div>
-
-              {unreadCount > 0 && (
-                <button
-                  onClick={handleMarkAllRead}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-green-500/10 border border-green-500/20 text-green-400 hover:bg-green-500/20 transition-all text-xs font-medium"
-                >
-                  <CheckCheck className="w-3.5 h-3.5" />Mark all read
-                </button>
-              )}
-            </div>
-          </div>
-
-          {/* Message list */}
-          {(() => {
-            // Unread filter: merge unread messages + unread tool requests in one list
-            if (msgFilter === 'unread') {
-              const unreadMsgs = messages.filter(m => !m.read);
-              const unreadTRs  = toolRequests.filter(r => !r.read);
-              const isEmpty    = unreadMsgs.length === 0 && unreadTRs.length === 0;
-              if (isEmpty) return (
-                <div className="py-16 text-center">
-                  <Inbox className="w-12 h-12 text-white/10 mx-auto mb-3" />
-                  <p className="text-white/40 font-semibold">All caught up!</p>
-                  <p className="text-white/20 text-sm mt-1">No unread messages in your inbox.</p>
-                </div>
-              );
-              return (
-                <div className="space-y-2">
-                  {unreadMsgs.map(msg => (
-                    <MessageCard
-                      key={msg.kvKey || msg.id}
-                      msg={msg}
-                      expanded={expandedMsg === msg.kvKey}
-                      onExpand={() => setExpandedMsg(expandedMsg === msg.kvKey ? null : msg.kvKey)}
-                      onMarkRead={handleMarkRead}
-                      onDelete={handleDelete}
-                      marking={marking === msg.kvKey}
-                    />
-                  ))}
-                  {unreadTRs.map(req => (
-                    <ToolRequestCard
-                      key={req.id}
-                      req={req}
-                      expanded={expandedMsg === req.id}
-                      onExpand={() => setExpandedMsg(expandedMsg === req.id ? null : req.id)}
-                      onDelete={handleDeleteToolRequest}
-                      onMarkRead={handleMarkToolRequestRead}
-                    />
-                  ))}
-                </div>
-              );
-            }
-
-            // Tool-request filter
-            if (msgFilter === 'tool-request') {
-              if (toolRequests.length === 0) return (
-                <div className="py-16 text-center">
-                  <Wrench className="w-12 h-12 text-white/10 mx-auto mb-3" />
-                  <p className="text-white/40 font-semibold">No tool requests yet</p>
-                  <p className="text-white/20 text-sm mt-1">
-                    Requests from the "Request Your Custom Tool" form will appear here.
-                  </p>
-                </div>
-              );
-              return (
-                <div className="space-y-2">
-                  {toolRequests.map(req => (
-                    <ToolRequestCard
-                      key={req.id}
-                      req={req}
-                      expanded={expandedMsg === req.id}
-                      onExpand={() => setExpandedMsg(expandedMsg === req.id ? null : req.id)}
-                      onDelete={handleDeleteToolRequest}
-                      onMarkRead={handleMarkToolRequestRead}
-                    />
-                  ))}
-                </div>
-              );
-            }
-
-            // All — merge contact/support messages + tool requests, sorted newest first
-            if (msgFilter === 'all') {
-              type AnyItem =
-                | { _kind: 'msg'; data: Message; date: number }
-                | { _kind: 'tr';  data: ToolRequest; date: number };
-
-              const combined: AnyItem[] = [
-                ...messages.map(m => ({ _kind: 'msg' as const, data: m, date: new Date(m.createdAt).getTime() })),
-                ...toolRequests.map(r => ({ _kind: 'tr' as const, data: r, date: new Date(r.submittedAt).getTime() })),
-              ].sort((a, b) => b.date - a.date);
-
-              if (combined.length === 0) return (
-                <div className="py-16 text-center">
-                  <Inbox className="w-12 h-12 text-white/10 mx-auto mb-3" />
-                  <p className="text-white/40 font-semibold">No messages yet</p>
-                  <p className="text-white/20 text-sm mt-1">
-                    Contact, support, and tool request messages will appear here.
-                  </p>
-                </div>
-              );
-
-              return (
-                <div className="space-y-2">
-                  {combined.map(item =>
-                    item._kind === 'msg' ? (
-                      <MessageCard
-                        key={item.data.kvKey || item.data.id}
-                        msg={item.data}
-                        expanded={expandedMsg === item.data.kvKey}
-                        onExpand={() => setExpandedMsg(expandedMsg === item.data.kvKey ? null : item.data.kvKey)}
-                        onMarkRead={handleMarkRead}
-                        onDelete={handleDelete}
-                        marking={marking === item.data.kvKey}
-                      />
-                    ) : (
-                      <ToolRequestCard
-                        key={item.data.id}
-                        req={item.data}
-                        expanded={expandedMsg === item.data.id}
-                        onExpand={() => setExpandedMsg(expandedMsg === item.data.id ? null : item.data.id)}
-                        onDelete={handleDeleteToolRequest}
-                        onMarkRead={handleMarkToolRequestRead}
-                      />
-                    )
-                  )}
-                </div>
-              );
-            }
-
-            // Contact / Support filters (no tool requests)
-            if (filteredMessages.length === 0) return (
-              <div className="py-16 text-center">
-                <Inbox className="w-12 h-12 text-white/10 mx-auto mb-3" />
-                <p className="text-white/40 font-semibold">No messages yet</p>
-                <p className="text-white/20 text-sm mt-1">
-                  Messages from your contact and support forms will appear here.
-                </p>
-              </div>
-            );
-            return (
-              <div className="space-y-2">
-                {filteredMessages.map(msg => (
-                  <MessageCard
-                    key={msg.kvKey || msg.id}
-                    msg={msg}
-                    expanded={expandedMsg === msg.kvKey}
-                    onExpand={() => setExpandedMsg(expandedMsg === msg.kvKey ? null : msg.kvKey)}
-                    onMarkRead={handleMarkRead}
-                    onDelete={handleDelete}
-                    marking={marking === msg.kvKey}
-                  />
-                ))}
-              </div>
-            );
-          })()}
-        </GlassCard>
-      )}
     </div>
   );
 }

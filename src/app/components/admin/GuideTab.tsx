@@ -7,6 +7,7 @@ import {
   Palette, Download, Star, Globe2, BarChart2, Languages,
   ShieldAlert, Film, BookOpen, Lightbulb, TriangleAlert,
   CheckCircle2, Info, Zap, Lock, Eye, Play,
+  Mail,
 } from 'lucide-react';
 
 // ── Types ──────────────────────────────────────────────────────────────────────
@@ -48,9 +49,9 @@ const SECTIONS: Section[] = [
       { text: 'Analytics shows charts for downloads, sign-ups, messages and revenue. Pick 24h (one point per hour), 7, 14 or 30 days; the tool and lead charts follow the same range.' },
       { text: 'Revenue shows Gumroad sales per product, refunds and recent orders.' },
       { text: 'Visitor details (pages, visit by visit, heatmap, video watch time) are in Visitors in the menu.' },
-      { text: 'Messages tab is a full inbox — click any message to expand it; mark as read or delete in bulk.' },
+      { text: 'Messages, enquiries and tool requests are in Inbox in the menu; the red number next to it is how many are unread.' },
     ],
-    notes: ['New messages are checked every 30 seconds while the dashboard is open, and a "New message!" badge appears in the header. The rest reloads when you press refresh, or when you come back to the page after 5 minutes.'],
+    notes: ['New messages are checked every 30 seconds while the dashboard is open, and a "New message!" badge appears in the header (it opens the Inbox). The rest reloads when you press refresh, or when you come back to the page after 5 minutes.'],
   },
   {
     id: 'home',
@@ -152,6 +153,21 @@ const SECTIONS: Section[] = [
       { text: 'Click a gradient preset to instantly apply it to the scrolling background.' },
       { text: 'Save — changes are reflected on every public page without a reload.' },
     ],
+  },
+  {
+    id: 'inbox',
+    icon: <Mail className="w-4 h-4" />,
+    label: 'Inbox',
+    color: 'text-purple-400',
+    borderColor: 'border-purple-500/25',
+    bgColor: 'bg-purple-500/5',
+    intro: 'Every message in one place, newest first: project enquiries from the contact form, support messages about the tools, and custom tool requests.',
+    steps: [
+      { text: 'Use the filters (Unread, Project enquiries, Support, Tool requests) and the search box to find a message.' },
+      { text: 'Click a message to open it. Project enquiries show where the person came from and the pages they visited before writing.' },
+      { text: 'Reply opens your email app with the address filled in. Mark read or delete from the same row; Mark all read clears the unread count.' },
+    ],
+    notes: ['The red number next to Inbox in the menu is the number of unread messages and requests. It updates every minute.'],
   },
   {
     id: 'leads',

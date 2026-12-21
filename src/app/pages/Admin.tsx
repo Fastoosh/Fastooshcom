@@ -28,7 +28,7 @@ import { GuideTab } from '../components/admin/GuideTab';
 import { LegalTab } from '../components/admin/LegalTab';
 import { BroadcastTab } from '../components/admin/BroadcastTab';
 import { ADMIN_BROWSER_KEY } from '../components/TrackingProvider';
-import { ToolRequestsTab } from '../components/admin/ToolRequestsTab';
+import { InboxTab, fetchInboxUnread } from '../components/admin/InboxTab';
 import { ScrollingGradientBackground } from '../components/shared/ScrollingGradientBackground';
 import { API_BASE, createSlug, type Project, type Tool, type TeamMember, type Settings, ADMIN_NAV, ADMIN_TAB_VALUES, fetchAdminProjects, fetchWithRetry } from '../components/admin/adminShared';
 import { SettingsTab } from '../components/admin/SettingsTab';
@@ -65,6 +65,8 @@ export function Admin() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [authChecking, setAuthChecking] = useState(true);
+  // Unread messages + tool requests, shown next to Inbox in the menu.
+  const [inboxUnread, setInboxUnread] = useState(0);
   const [networkError, setNetworkError] = useState(false);
   // Current tab lives in the URL (?tab=leads) so refresh keeps it and the
   // browser back button moves between tabs.
@@ -728,6 +730,18 @@ export function Admin() {
     setCatSaving(false);
   };
 
+  useEffect(() => {
+    if (authChecking) return;
+    let live = true;
+    const check = () => {
+      if (document.visibilityState !== 'visible') return;
+      fetchInboxUnread().then(n => { if (live && n !== null) setInboxUnread(n); });
+    };
+    check();
+    const id = setInterval(check, 60000);
+    return () => { live = false; clearInterval(id); };
+  }, [authChecking]);
+
   if (authChecking) {
     return (
       <>
@@ -898,6 +912,11 @@ export function Admin() {
                     }`}
                   >
                     {item.label}
+                    {item.value === 'messages' && inboxUnread > 0 && (
+                      <span className="ml-2 inline-flex min-w-[18px] h-[18px] px-1 rounded-full bg-red-500 text-white text-[10px] font-bold items-center justify-center align-middle">
+                        {inboxUnread > 99 ? '99+' : inboxUnread}
+                      </span>
+                    )}
                   </button>
                 ))}
               </div>
@@ -1057,7 +1076,7 @@ export function Admin() {
 
           {/* TOOL REQUESTS / MESSAGES TAB */}
           <TabsContent value="messages">
-            <ToolRequestsTab />
+            <InboxTab onUnreadChange={setInboxUnread} />
           </TabsContent>
 
           {/* HOME TAB */}

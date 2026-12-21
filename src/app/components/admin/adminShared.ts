@@ -150,11 +150,11 @@ export const ADMIN_NAV: { label: string; items: { value: string; label: string; 
     { value: 'usecases',  label: '🧩 Use cases' },
   ]},
   { label: 'Audience', items: [
+    { value: 'messages',  label: '📥 Inbox' },
+    { value: 'traffic',   label: '👥 Visitors' },
     { value: 'leads',     label: '🎯 Leads' },
     { value: 'licenses',  label: '🔑 Licenses' },
     { value: 'broadcast', label: '📣 Broadcast' },
-    { value: 'messages',  label: '🔧 Tool Requests' },
-    { value: 'traffic',   label: '👥 Visitors' },
   ]},
   { label: 'Site', items: [
     { value: 'media',        label: '🖼️ Media' },
