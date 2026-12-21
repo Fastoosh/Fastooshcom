@@ -14,6 +14,8 @@ import {
 import { projectId, publicAnonKey } from '/utils/supabase/info';
 import { LeadJourney, LeadSourceBadge } from './LeadJourney';
 import type { Attribution } from '../../utils/attribution';
+import { PersonLink } from './PersonPanel';
+import { downloadCSV } from './adminShared';
 
 const API_BASE = `https://${projectId}.supabase.co/functions/v1/make-server-e07959ec`;
 
@@ -79,17 +81,7 @@ function exportCSV(leads: Lead[]) {
     l.createdAt ? new Date(l.createdAt).toISOString() : '',
     l.verifiedAt ? new Date(l.verifiedAt).toISOString() : '',
   ]);
-  const csv = [header, ...rows]
-    .map(row => row.map(cell => `"${String(cell).replace(/"/g, '""')}"`).join(','))
-    .join('\n');
-
-  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-  const url  = URL.createObjectURL(blob);
-  const a    = document.createElement('a');
-  a.href     = url;
-  a.download = `fastoosh-leads-${new Date().toISOString().slice(0, 10)}.csv`;
-  a.click();
-  URL.revokeObjectURL(url);
+  downloadCSV('leads', header, rows);
 }
 
 function fmtDuration(sec: number): string {
@@ -744,7 +736,7 @@ export function LeadsTab() {
                             : <Download className="w-3 h-3 text-emerald-400" />}
                         </div>
                         <div className="min-w-0">
-                          <div className="text-white font-medium truncate max-w-48">{lead.email}</div>
+                          <div className="text-white font-medium truncate max-w-48"><PersonLink email={lead.email} /></div>
                           {lead.displayName && (
                             <div className="text-white/35 text-xs truncate">{lead.displayName}</div>
                           )}

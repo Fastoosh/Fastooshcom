@@ -282,7 +282,7 @@ app.use(
 // Endpoints that change nothing worth auditing (AI drafts, previews, tests).
 const AUDIT_SKIP = [
   /\/admin\/generate-/, /\/admin\/improve-field$/, /\/admin\/translate/, /\/admin\/format-legal-html$/,
-  /\/admin\/vimeo-/, /\/admin\/proxy-image$/, /\/logout$/,
+  /\/admin\/vimeo-/, /\/admin\/proxy-image$/, /\/logout$/, /^\/cron\//,
 ];
 
 // Human-readable action names, first match wins.
@@ -333,6 +333,7 @@ const AUDIT_LABELS: Array<[RegExp, string, string?]> = [
   [/^POST \/init$/,                             'Seeded sample data'],
   [/^POST \/setup\/brand$/,                     'Saved brand settings'],
   [/^POST \/admin\/republish$/,                 'Republished site'],
+  [/^POST \/admin\/weekly-summary\/send$/,     'Sent a test weekly summary'],
 ];
 
 app.use('/make-server-e07959ec/*', async (c, next) => {
@@ -5559,6 +5560,123 @@ app.get('/make-server-e07959ec/admin/leads/behavior', requireAuth, async (c) => 
   }
 });
 
+// GET /admin/person?email= — everything known about one email, for the
+// person panel: sign-up, downloads, purchases, licenses + machines,
+// messages, tool requests, reviews and visits. Each part is loaded on its
+// own; a part that fails comes back as null instead of failing the rest.
+app.get('/make-server-e07959ec/admin/person', requireAuth, async (c) => {
+  try {
+    const email = (c.req.query('email') || '').toLowerCase().trim();
+    if (!email || email.length > 320) return c.json({ success: false, error: 'email param required' }, 400);
+    const pat = likeEscape(email);
+    const safe = <T,>(p: Promise<T>, label: string): Promise<T | null> =>
+      p.catch((e) => { console.log(`[admin/person] ${label}:`, String(e)); return null; });
+    const iso = (v: any) => (typeof v === 'string' && v) ? v : null;
+
+    const [downloads, messages, toolRequests, sessions, users, sales, customer, tools] = await Promise.all([
+      safe(kvFetchAll('lead:free:log:', q => q.ilike('value->>email', pat)), 'downloads'),
+      safe(kvFetchAll('msg:', q => q.ilike('value->>email', pat)), 'messages'),
+      safe(kvFetchAll('custom_tool_request:', q => q.ilike('value->>email', pat)), 'tool requests'),
+      safe(kvFetchAll('session:', q => q.ilike('value->>userEmail', pat)), 'visits'),
+      safe(listAllAuthUsers(), 'users'),
+      safe((async () => { const t = Deno.env.get('GUMROAD_ACCESS_TOKEN'); return t ? gumroadFetchAllSales(t) : []; })(), 'sales'),
+      safe((async () => {
+        const { data } = await supabase.from('license_customers').select('id, name, country').eq('email', email).maybeSingle();
+        return data;
+      })(), 'license customer'),
+      safe((async () => (await supabase.from('tools').select('id, name, slug')).data ?? [])(), 'tools'),
+    ]);
+
+    const user = (users ?? []).find((u: any) => (u.email || '').toLowerCase() === email) || null;
+
+    // Licenses + their machines
+    let licenses: any[] | null = [];
+    if (customer?.id) {
+      licenses = await safe((async () => {
+        const { data: lic } = await supabase.from('licenses').select('*').eq('customer_id', customer.id).order('created_at', { ascending: false });
+        const ids = (lic ?? []).map((l: any) => l.id);
+        const acts: Record<string, any[]> = {};
+        if (ids.length) {
+          const { data: a } = await supabase.from('activations').select('license_id, machine_name, os, app_version, last_seen_at, activated_at').in('license_id', ids);
+          for (const x of a ?? []) (acts[x.license_id] ??= []).push(x);
+        }
+        return (lic ?? []).map((l: any) => ({
+          licenseKey: l.license_key, productName: licenseProductName(l.product_id), planTier: l.plan_tier,
+          type: l.type, status: l.status, machineLimit: l.machine_limit, expiresAt: l.expires_at,
+          createdAt: l.created_at, provider: l.provider,
+          machines: (acts[l.id] ?? []).map((m: any) => ({ name: m.machine_name, os: m.os, appVersion: m.app_version, lastSeenAt: m.last_seen_at, activatedAt: m.activated_at })),
+        }));
+      })(), 'licenses');
+    }
+
+    // Reviews are stored by account id: review:{toolId}:{userId}
+    let reviews: any[] | null = [];
+    if (user?.id) {
+      const toolName = new Map((tools ?? []).map((t: any) => [String(t.id), t.name]));
+      reviews = await safe(kvFetchAll('review:', q => q.like('key', `review:%:${user.id}`)), 'reviews');
+      reviews = (reviews ?? []).filter((r: any) => r && !r.isFake).map((r: any) => ({
+        toolName: toolName.get(String(r.toolId)) || 'Tool', rating: r.rating, comment: r.comment || '',
+        createdAt: r.createdAt, reply: r.reply?.text || null,
+      }));
+    }
+
+    const visitList = (sessions ?? []).filter((s: any) => (s.userEmail || '').toLowerCase() === email)
+      .sort((a: any, b: any) => Date.parse(b.startedAt || '') - Date.parse(a.startedAt || ''));
+
+    const purchases = sales === null ? null : (sales as any[])
+      .filter((s: any) => (s.email || '').toLowerCase() === email)
+      .map((s: any) => ({
+        productName: s.product_name || '', variant: typeof s.variants === 'string' ? s.variants.replace(/^\(|\)$/g, '') : (s.variants && typeof s.variants === 'object' ? Object.values(s.variants).join(' / ') : ''),
+        amount: Number(s.price ?? 0) / 100, refunded: !!(s.refunded || s.chargebacked), createdAt: s.created_at,
+        url: `https://app.gumroad.com/sales/${s.id}`,
+      }))
+      .sort((a: any, b: any) => Date.parse(b.createdAt || '') - Date.parse(a.createdAt || ''));
+
+    const dl = downloads === null ? null : (downloads as any[])
+      .map((l: any) => ({ toolName: l.toolName || l.toolSlug || 'Tool', toolSlug: l.toolSlug || '', createdAt: iso(l.downloadedAt), verified: l.emailVerified === true, attribution: l.attribution || null }))
+      .sort((a: any, b: any) => Date.parse(b.createdAt || '') - Date.parse(a.createdAt || ''));
+    const msgs = messages === null ? null : (messages as any[])
+      .map((m: any) => ({ kvKey: m.kvKey, type: m.type, name: m.name || '', createdAt: iso(m.createdAt), read: m.read ?? false,
+        message: String(m.message || '').slice(0, 600), projectType: m.projectType || '', budget: m.budget || '', toolName: m.toolName || '', inquiryType: m.inquiryType || '', attribution: m.attribution || null }))
+      .sort((a: any, b: any) => Date.parse(b.createdAt || '') - Date.parse(a.createdAt || ''));
+    const reqs = toolRequests === null ? null : (toolRequests as any[])
+      .map((r: any) => (typeof r === 'string' ? JSON.parse(r) : r))
+      .map((r: any) => ({ kvKey: r.kvKey, name: r.name || '', createdAt: iso(r.submittedAt), read: r.read ?? false, automate: String(r.automate || '').slice(0, 600), budget: r.budget || '', timeline: r.timeline || '' }))
+      .sort((a: any, b: any) => Date.parse(b.createdAt || '') - Date.parse(a.createdAt || ''));
+
+    // Where they first came from: the oldest source note on a download or message.
+    const notes = [...(dl ?? []), ...(msgs ?? [])].filter((x: any) => x.attribution)
+      .sort((a: any, b: any) => Date.parse(a.attribution.firstSeen || a.createdAt || '') - Date.parse(b.attribution.firstSeen || b.createdAt || ''));
+    const firstVisit = visitList[visitList.length - 1];
+    const firstSource = notes[0]?.attribution
+      ? { ...notes[0].attribution }
+      : firstVisit ? { referrer: firstVisit.referrer || '', utmSource: firstVisit.utmSource || undefined, utmMedium: firstVisit.utmMedium || undefined, utmCampaign: firstVisit.utmCampaign || undefined, landingPage: (firstVisit.events || []).find((e: any) => e.type === 'page_view')?.data?.path, firstSeen: firstVisit.startedAt }
+      : null;
+
+    const name = user?.user_metadata?.full_name || customer?.name || (msgs ?? []).find((m: any) => m.name)?.name || (reqs ?? []).find((r: any) => r.name)?.name || '';
+
+    return c.json({ success: true, data: {
+      email, name,
+      account: user ? { createdAt: user.created_at, lastSignInAt: user.last_sign_in_at || null, confirmed: !!user.email_confirmed_at } : null,
+      country: customer?.country || visitList.find((s: any) => s.country && s.country !== 'Unknown')?.country || null,
+      firstSource,
+      downloads: dl, purchases, licenses, messages: msgs, toolRequests: reqs, reviews,
+      visits: sessions === null ? null : {
+        count: visitList.length,
+        totalDuration: visitList.reduce((n: number, s: any) => n + (s.totalDuration || 0), 0),
+        recent: visitList.slice(0, 15).map((s: any) => ({
+          startedAt: s.startedAt, source: classifySource(s.referrer || '', s.utmSource, s.utmMedium),
+          device: s.device || 'desktop', country: s.country || null, duration: s.totalDuration || 0,
+          pages: (s.events || []).filter((e: any) => e.type === 'page_view' && e.data?.path).map((e: any) => e.data.path).slice(0, 20),
+        })),
+      },
+    } });
+  } catch (error) {
+    console.log('[admin/person] Error:', error);
+    return c.json({ success: false, error: String(error) }, 500);
+  }
+});
+
 
 // GET /gumroad/products — admin: fetch Gumroad products + their variants for the
 // import picker. Gumroad's /v2/products returns each product with a price (cents)
@@ -6536,6 +6654,170 @@ app.delete('/make-server-e07959ec/admin/messages/delete', requireAuth, async (c)
   } catch (error) {
     console.log('[admin/messages/delete] Error:', error);
     return c.json({ success: false, error: String(error) }, 500);
+  }
+});
+
+// ========== WEEKLY SUMMARY EMAIL ==========
+// Monday-morning email to the contact email: the last 7 days next to the 7
+// before. Turned on in Admin → Settings (site setting weeklySummaryEmail).
+// Sent by a Vercel cron (api/weekly-summary.js), which calls
+// POST /cron/weekly-summary with the shared secret CRON_SECRET; the admin can
+// also send one now with POST /admin/weekly-summary/send.
+
+async function buildWeeklySummary() {
+  const DAY = 86400000, now = Date.now();
+  const from7 = now - 7 * DAY, from14 = now - 14 * DAY;
+  const inRange = (iso: any, a: number, b: number) => { const t = Date.parse(iso || ''); return t >= a && t < b; };
+  const gumroadToken = Deno.env.get('GUMROAD_ACCESS_TOKEN');
+  const [visits, projectVisits, messages, requests, downloads, users, sales, projectsRes, settingsRes] = await Promise.all([
+    loadVisitSummaries(new Date(from14).toISOString()).catch(() => null),
+    loadProjectPageVisits(new Date(from7).toISOString()).catch(() => null),
+    kvGetAllByPrefix('msg:').catch(() => [] as any[]),
+    kvGetAllByPrefix('custom_tool_request:').catch(() => [] as any[]),
+    kvFetchAll('lead:free:log:', q => q.gte('value->>downloadedAt', new Date(from14).toISOString())).catch(() => [] as any[]),
+    listAllAuthUsers().catch(() => [] as any[]),
+    gumroadToken ? gumroadFetchAllSales(gumroadToken).catch(() => null) : Promise.resolve(null),
+    supabase.from('projects').select('id, slug, title'),
+    supabase.from('site_settings').select('key, value').in('key', ['siteUrl', 'contactEmail']),
+  ]);
+  const cfg: Record<string, any> = Object.fromEntries((settingsRes.data || []).map((r: any) => [r.key, r.value]));
+  const site = String(cfg.siteUrl || 'https://www.fastoosh.com').replace(/\/$/, '');
+
+  const both = (list: any[] | null, field: string, filter: (x: any) => boolean = () => true) => list === null ? null : ({
+    now:  list.filter(x => filter(x) && inRange(x[field], from7, now + 1)).length,
+    prev: list.filter(x => filter(x) && inRange(x[field], from14, from7)).length,
+  });
+  const reqs = (requests as any[]).map((r: any) => typeof r === 'string' ? JSON.parse(r) : r);
+  const paid = sales === null ? null : (sales as any[]).filter((s: any) => !s.refunded && !s.chargebacked);
+  const revenue = (a: number, b: number) => paid === null ? null : paid.filter((s: any) => inRange(s.created_at, a, b)).reduce((n: number, s: any) => n + Number(s.price ?? 0) / 100, 0);
+
+  const rows = {
+    visits:       both(visits, 'startedAt'),
+    enquiries:    both(messages as any[], 'createdAt', m => m.type === 'contact'),
+    support:      both(messages as any[], 'createdAt', m => m.type !== 'contact'),
+    toolRequests: both(reqs, 'submittedAt'),
+    downloads:    both(downloads as any[], 'downloadedAt'),
+    signups:      both(users as any[], 'created_at'),
+    sales:        both(paid, 'created_at'),
+    revenue:      paid === null ? null : { now: revenue(from7, now + 1)!, prev: revenue(from14, from7)! },
+  };
+
+  const tally = (items: string[], n: number) => {
+    const m: Record<string, number> = {};
+    for (const k of items) m[k] = (m[k] || 0) + 1;
+    return Object.entries(m).sort(([, a], [, b]) => b - a).slice(0, n);
+  };
+  const week = (visits ?? []).filter((v: any) => inRange(v.startedAt, from7, now + 1));
+  const topSources = tally(week.map((v: any) => classifySource(v.referrer || '', v.utmSource, v.utmMedium)), 5);
+  const titles = new Map<string, string>();
+  for (const p of (projectsRes.data || []) as any[]) { titles.set(String(p.id), p.title); if (p.slug) titles.set(p.slug, p.title); }
+  const opened: string[] = [];
+  for (const s of projectVisits ?? []) {
+    const seen = new Set<string>();
+    for (const e of (Array.isArray(s.events) ? s.events : [])) {
+      const m = e?.type === 'page_view' ? /\/projects\/([^/?#]+)/.exec(e.data?.path || '') : null;
+      if (!m) continue;
+      let k = m[1]; try { k = decodeURIComponent(k); } catch { /* keep */ }
+      const t = titles.get(k); if (t) seen.add(t);
+    }
+    opened.push(...seen);
+  }
+  const topProjects = tally(opened, 5);
+  const unread = (messages as any[]).filter((m: any) => !(m.read ?? false)).length + reqs.filter((r: any) => !(r.read ?? false)).length;
+  const newEnquiries = (messages as any[]).filter((m: any) => m.type === 'contact' && inRange(m.createdAt, from7, now + 1))
+    .sort((a: any, b: any) => Date.parse(b.createdAt) - Date.parse(a.createdAt)).slice(0, 5);
+
+  // ── Email ──
+  const fmtN = (key: string, v: number) => key === 'revenue' ? `$${v.toFixed(2).replace(/\.00$/, '')}` : String(v);
+  const change = (key: string, r: { now: number; prev: number }) => {
+    if (r.now === r.prev) return '<span style="color:#999">same</span>';
+    const up = r.now > r.prev;
+    const diff = key === 'revenue' ? fmtN(key, Math.abs(r.now - r.prev)) : String(Math.abs(r.now - r.prev));
+    return `<span style="color:${up ? '#15803d' : '#b91c1c'}">${up ? '▲' : '▼'} ${diff}</span>`;
+  };
+  const labels: [keyof typeof rows, string][] = [
+    ['visits', 'Visits'], ['enquiries', 'Project enquiries'], ['support', 'Support messages'], ['toolRequests', 'Tool requests'],
+    ['downloads', 'Free downloads'], ['signups', 'New accounts'], ['sales', 'Sales'], ['revenue', 'Revenue'],
+  ];
+  const tableRows = labels.map(([k, label]) => {
+    const r = rows[k];
+    return `<tr><td style="padding:8px 0;border-bottom:1px solid #eee;color:#444;">${label}</td>`
+      + `<td style="padding:8px 0;border-bottom:1px solid #eee;text-align:right;font-weight:700;color:#111;">${r ? fmtN(k, r.now) : '—'}</td>`
+      + `<td style="padding:8px 0 8px 12px;border-bottom:1px solid #eee;text-align:right;font-size:12px;">${r ? change(k, r) : ''}</td></tr>`;
+  }).join('');
+  const list = (title: string, items: [string, number][], unit: string) => items.length
+    ? `<h3 style="margin:24px 0 8px;font-size:15px;color:#111;">${title}</h3><ol style="margin:0;padding-left:18px;color:#444;font-size:14px;line-height:1.7;">${items.map(([n, c]) => `<li>${escHtml(n)} <span style="color:#999">· ${c} ${c === 1 ? unit.replace(/s$/, "") : unit}</span></li>`).join('')}</ol>`
+    : '';
+  const enquiryList = newEnquiries.length
+    ? `<h3 style="margin:24px 0 8px;font-size:15px;color:#111;">New project enquiries</h3>${newEnquiries.map((m: any) =>
+        `<p style="margin:0 0 10px;font-size:14px;color:#444;"><strong style="color:#111;">${escHtml(m.name || m.email)}</strong>${m.projectType ? ` · ${escHtml(m.projectType)}` : ''}${m.budget ? ` · ${escHtml(m.budget)}` : ''}<br><span style="color:#777">${escHtml(String(m.message || '').slice(0, 160))}</span></p>`).join('')}`
+    : '';
+  const dateLabel = (t: number) => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  const period = `${dateLabel(from7)} – ${dateLabel(now)}`;
+  const html = `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Fastoosh week</title></head>
+<body style="margin:0;padding:0;background:#fff;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;color:#111;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:36px 16px;">
+<table role="presentation" width="100%" style="max-width:520px;" cellpadding="0" cellspacing="0"><tr><td>
+<p style="margin:0 0 4px;font-size:13px;color:#888;text-transform:uppercase;letter-spacing:.08em;">Your week · ${period}</p>
+<h1 style="margin:0 0 6px;font-size:22px;">Fastoosh weekly summary</h1>
+<p style="margin:0 0 18px;font-size:14px;color:#666;">Last 7 days, with the change from the 7 days before.${unread ? ` <strong style="color:#b91c1c;">${unread} unread message${unread === 1 ? '' : 's'} in your Inbox.</strong>` : ''}</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:14px;">${tableRows}</table>
+${enquiryList}
+${list('Where visits came from', topSources, 'visits')}
+${list('Most opened projects', topProjects, 'visits')}
+<p style="margin:28px 0 0;"><a href="${site}/admin?tab=dashboard" style="display:inline-block;padding:11px 20px;border-radius:8px;background:#1e1a5a;color:#fff;font-weight:600;text-decoration:none;font-size:14px;">Open the admin</a></p>
+<p style="margin:28px 0 0;font-size:11px;color:#aaa;">Turn this email off in Admin → Settings → Weekly summary email.</p>
+</td></tr></table></td></tr></table></body></html>`;
+  const text = [`Fastoosh weekly summary · ${period}`, '', ...labels.map(([k, l]) => { const r = rows[k]; return `${l}: ${r ? fmtN(k, r.now) : '—'}${r ? ` (before: ${fmtN(k, r.prev)})` : ''}`; }),
+    unread ? `\n${unread} unread in your Inbox.` : '', '', `Open the admin: ${site}/admin?tab=dashboard`].join('\n');
+  return { subject: `Your week: ${rows.visits ? rows.visits.now : '—'} ${rows.visits?.now === 1 ? 'visit' : 'visits'}, ${rows.enquiries?.now ?? 0} ${rows.enquiries?.now === 1 ? 'enquiry' : 'enquiries'}`, html, text, to: String(cfg.contactEmail || '').trim() };
+}
+
+async function sendWeeklySummary(): Promise<{ ok: boolean; error?: string; to?: string }> {
+  const resendKey = Deno.env.get('RESEND_API_KEY');
+  if (!resendKey) return { ok: false, error: 'RESEND_API_KEY is not set on the server.' };
+  const s = await buildWeeklySummary();
+  if (!s.to) return { ok: false, error: 'Add your contact email in Admin → Settings first.' };
+  const { error } = await new Resend(resendKey).emails.send({
+    from: 'Fastoosh <noreply@contact.fastoosh.com>', to: s.to, subject: s.subject, html: s.html, text: s.text,
+  });
+  if (error) return { ok: false, error: String((error as any).message || JSON.stringify(error)) };
+  await kv.set('weekly_summary:last', { at: new Date().toISOString(), to: s.to });
+  return { ok: true, to: s.to };
+}
+
+// POST /admin/weekly-summary/send — send one now (to test it)
+app.post('/make-server-e07959ec/admin/weekly-summary/send', requireAuth, async (c) => {
+  try {
+    const r = await sendWeeklySummary();
+    return r.ok ? c.json({ success: true, data: { to: r.to } }) : c.json({ success: false, error: r.error }, 400);
+  } catch (err) {
+    return c.json({ success: false, error: String(err) }, 500);
+  }
+});
+
+// GET /admin/weekly-summary — on/off, last sent, and whether the schedule can reach the server
+app.get('/make-server-e07959ec/admin/weekly-summary', requireAuth, async (c) => {
+  const last = await kv.get('weekly_summary:last');
+  return c.json({ success: true, data: { lastSentAt: last?.at ?? null, lastSentTo: last?.to ?? null, cronSecretSet: !!Deno.env.get('CRON_SECRET') } });
+});
+
+// POST /cron/weekly-summary — called by the Vercel cron with X-Cron-Secret
+app.post('/make-server-e07959ec/cron/weekly-summary', async (c) => {
+  try {
+    const secret = Deno.env.get('CRON_SECRET') || '';
+    const given = c.req.header('X-Cron-Secret') || '';
+    if (!secret || given.length !== secret.length || given !== secret) return c.json({ success: false, error: 'Unauthorized' }, 401);
+    const { data: row } = await supabase.from('site_settings').select('value').eq('key', 'weeklySummaryEmail').maybeSingle();
+    if (row?.value !== true) return c.json({ success: true, skipped: 'turned off' });
+    // Never twice in the same week (a retried cron call, for example).
+    const last = await kv.get('weekly_summary:last');
+    if (last?.at && Date.now() - Date.parse(last.at) < 6 * 86400000) return c.json({ success: true, skipped: 'already sent this week' });
+    const r = await sendWeeklySummary();
+    return r.ok ? c.json({ success: true, data: { to: r.to } }) : c.json({ success: false, error: r.error }, 500);
+  } catch (err) {
+    console.log('[cron/weekly-summary] Error:', err);
+    return c.json({ success: false, error: String(err) }, 500);
   }
 });
 

@@ -5,6 +5,8 @@
 //     landed on and any utm_ tags.
 //   • this visit: the pages they viewed, in order (last 15).
 
+import { visitsDeclined } from './consent';
+
 export interface Attribution {
   referrer?: string;      // external site that sent them, '' = direct
   landingPage?: string;   // first page on fastoosh.com
@@ -30,6 +32,7 @@ const externalReferrer = () => {
 
 /** Call on every page view. */
 export function recordVisit(path: string) {
+  if (visitsDeclined()) return;
   try {
     const sp = new URLSearchParams(location.search);
     const utm = {
@@ -54,6 +57,7 @@ export function recordVisit(path: string) {
 
 /** Attach to lead form submissions. */
 export function getAttribution(): Attribution {
+  if (visitsDeclined()) return { submittedFrom: location.pathname };
   try {
     const first = JSON.parse(localStorage.getItem(FIRST_KEY) || '{}') || {};
     const pages = JSON.parse(sessionStorage.getItem(PAGES_KEY) || '[]');

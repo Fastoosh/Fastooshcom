@@ -1,6 +1,7 @@
 import { useRef, useEffect, useState, useCallback, ReactNode } from 'react';
 import { TrackingContext, setTrackBridge } from '../contexts/TrackingContext';
 import { projectId, publicAnonKey } from '/utils/supabase/info';
+import { visitsDeclined, CONSENT_EVENTS } from '../utils/consent';
 
 const API_BASE        = `https://${projectId}.supabase.co/functions/v1/make-server-e07959ec`;
 const SESSION_KEY     = 'fastoosh_sid';
@@ -50,6 +51,7 @@ export const ADMIN_BROWSER_KEY = 'fastoosh_is_admin';
 function shouldSkipTracking(): boolean {
   try {
     if (typeof navigator !== 'undefined' && (navigator.webdriver || BOT_UA.test(navigator.userAgent))) return true;
+    if (visitsDeclined()) return true;
     return !!(localStorage.getItem(ADMIN_BROWSER_KEY) || localStorage.getItem('admin_token'));
   } catch { return false; }
 }
@@ -153,6 +155,7 @@ export function TrackingProvider({ children }: { children: ReactNode }) {
   });
 
   const flush = useCallback(async () => {
+    if (visitsDeclined()) { queueRef.current = []; return; }
     if (!sidRef.current || queueRef.current.length === 0) return;
     if (Date.now() < nextFlushRef.current) return;
 
@@ -240,6 +243,7 @@ export function TrackingProvider({ children }: { children: ReactNode }) {
   // needs no preflight and is built to outlive the page; /track/event is public
   // and reads the JSON body whatever its content type.
   const flushOnExit = useCallback(() => {
+    if (visitsDeclined()) { queueRef.current = []; return; }
     if (!sidRef.current || queueRef.current.length === 0) return;
     const events = [...queueRef.current];
     let sent = false;
@@ -255,6 +259,13 @@ export function TrackingProvider({ children }: { children: ReactNode }) {
     forceFlush();   // no beacon (or refused): fall back to fetch + keepalive
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [forceFlush]);
+
+  // Declining drops anything still waiting to be sent and forgets this visit.
+  useEffect(() => {
+    const onConsent = () => { if (visitsDeclined()) { queueRef.current = []; sidRef.current = null; } };
+    window.addEventListener(CONSENT_EVENTS.change, onConsent);
+    return () => window.removeEventListener(CONSENT_EVENTS.change, onConsent);
+  }, []);
 
   // ── Page lifecycle listeners ──────────────────────────────────────────────────
   // beforeunload   — desktop browsers (Chrome/Firefox/Edge)

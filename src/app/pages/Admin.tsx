@@ -29,6 +29,7 @@ import { LegalTab } from '../components/admin/LegalTab';
 import { BroadcastTab } from '../components/admin/BroadcastTab';
 import { ADMIN_BROWSER_KEY } from '../components/TrackingProvider';
 import { InboxTab, fetchInboxUnread } from '../components/admin/InboxTab';
+import { PersonPanel } from '../components/admin/PersonPanel';
 import { ScrollingGradientBackground } from '../components/shared/ScrollingGradientBackground';
 import { API_BASE, createSlug, type Project, type Tool, type TeamMember, type Settings, ADMIN_NAV, ADMIN_TAB_VALUES, fetchAdminProjects, fetchWithRetry } from '../components/admin/adminShared';
 import { SettingsTab } from '../components/admin/SettingsTab';
@@ -1117,6 +1118,8 @@ export function Admin() {
           </TabsContent>
 
         </Tabs>
+        {/* One page per person: opens when any email is clicked */}
+        <PersonPanel onOpenInbox={() => setActiveTab('messages')} />
           </div>{/* end p-8 */}
         </div>{/* end main content */}
       </div>{/* end flex wrapper */}

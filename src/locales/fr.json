@@ -617,5 +617,15 @@
       "good": "Bien",
       "excellent": "Excellent"
     }
+  },
+  "consent": {
+    "title": "Statistiques de visite",
+    "text": "Nous enregistrons les pages visitées pour voir ce qui est utile. Rien n'est utilisé pour la publicité.",
+    "privacy": "Politique de confidentialité",
+    "accept": "D'accord",
+    "decline": "Ne pas enregistrer mes visites",
+    "settings": "Choix de confidentialité",
+    "nowAccepted": "Vos visites sont enregistrées.",
+    "nowDeclined": "Vos visites ne sont pas enregistrées."
   }
 }

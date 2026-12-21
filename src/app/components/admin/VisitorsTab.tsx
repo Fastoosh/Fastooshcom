@@ -11,6 +11,8 @@ import { projectId, publicAnonKey } from '/utils/supabase/info';
 import { BehaviorTab, type VisitRange } from './BehaviorTab';
 import { VideoStatsTab } from './VideoStatsTab';
 import { UTMBuilder } from './ReferrersTab';
+import { downloadCSV } from './adminShared';
+import { Download } from 'lucide-react';
 
 const API_BASE = `https://${projectId}.supabase.co/functions/v1/make-server-e07959ec`;
 
@@ -206,6 +208,22 @@ export function VisitorsTab() {
 
   useEffect(() => { load(); }, [load]);
 
+  // The table of the open section, for the chosen dates, as a CSV file.
+  const exportSection = () => {
+    if (!data) return;
+    const name = `visitors-${section}-${range}`;
+    if (section === 'pages') {
+      downloadCSV(name, ['Page', 'Path', 'Visits', 'Times opened', 'Avg time (s)', 'Main source'],
+        data.pages.map(p => [pageName(p.path), p.path, p.visits, p.views, p.avgTime, p.topSource]));
+    } else if (section === 'projects') {
+      downloadCSV(name, ['Project', 'Visits that opened it', 'Visits that played a video'],
+        data.projects.map(p => [p.title, p.opens, p.plays]));
+    } else {
+      downloadCSV(name, ['Source', 'Visits', 'Avg time (s)', 'Bounce rate %', 'Contacted you', 'Tool actions'],
+        data.sources.map(s => [s.name, s.visits, s.avgTime, s.bounceRate, s.contacts, s.toolActions]));
+    }
+  };
+
   const from = rangeStartIso(range);
   const beforeFix = !from || from.slice(0, 10) < TRACKING_RELIABLE_SINCE;
   const fixDate = new Date(`${TRACKING_RELIABLE_SINCE}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -253,6 +271,12 @@ export function VisitorsTab() {
               </button>
             ))}
           </div>
+          {data && (section === 'overview' || section === 'pages' || section === 'projects') && (
+            <button onClick={exportSection} title="Download this table as a CSV file"
+              className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white/5 border border-white/10 text-white/60 hover:bg-white/10 hover:text-white text-xs font-medium">
+              <Download className="w-3.5 h-3.5" />CSV
+            </button>
+          )}
           <button onClick={load} disabled={loading} title="Refresh"
             className="p-2 rounded-lg text-white/30 hover:text-white/70 hover:bg-white/5 disabled:opacity-40">
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />

@@ -140,6 +140,7 @@ export interface Settings {
   geminiModel?: string;
   geminiPaidTier?: boolean;
   downloadFollowUpEmail?: boolean;
+  weeklySummaryEmail?: boolean;
 }
 
 // Admin sidebar navigation (shared by the desktop sidebar, the mobile drawer
@@ -191,4 +192,27 @@ export async function fetchWithRetry(url: string, options: RequestInit, retries 
     }
     throw err;
   }
+}
+
+// ── CSV export ──────────────────────────────────────────────────────────────
+type CsvCell = string | number | boolean | null | undefined;
+
+/** Downloads a CSV file. Starts with a UTF-8 mark so Excel shows accents and
+ *  Arabic correctly; cells that start with = + - @ get a leading ' so a
+ *  spreadsheet never runs them as a formula. File: fastoosh-<name>-<date>.csv */
+export function downloadCSV(name: string, header: string[], rows: CsvCell[][]) {
+  const cell = (v: CsvCell) => {
+    let s = v === null || v === undefined ? '' : String(v);
+    if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+    return `"${s.replace(/"/g, '""')}"`;
+  };
+  const csv = '﻿' + [header, ...rows].map(r => r.map(cell).join(',')).join('\r\n');
+  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `fastoosh-${name}-${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

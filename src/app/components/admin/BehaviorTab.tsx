@@ -14,6 +14,7 @@ import {
 import { motion, AnimatePresence } from 'motion/react';
 import { projectId, publicAnonKey } from '/utils/supabase/info';
 import { AdminSelect } from './AdminSelect';
+import { PersonLink } from './PersonPanel';
 
 const API_BASE = `https://${projectId}.supabase.co/functions/v1/make-server-e07959ec`;
 
@@ -421,7 +422,7 @@ function SessionTimeline({ sessionId }: { sessionId: string }) {
     <div className="pt-3 pb-2 px-4">
       {/* Meta row */}
       <div className="flex flex-wrap gap-x-5 gap-y-1 mb-4 text-xs text-white/30">
-        {session.userEmail && <span className="flex items-center gap-1"><Mail className="w-3 h-3" />{session.userEmail}</span>}
+        {session.userEmail && <span className="flex items-center gap-1"><Mail className="w-3 h-3" /><PersonLink email={session.userEmail} /></span>}
         <span>{session.browser} · {session.os}</span>
         {session.referrer && <span className="flex items-center gap-1 truncate max-w-[200px]">From: {session.referrer}</span>}
         {session.utmSource && <span>UTM: {[session.utmSource, session.utmMedium, session.utmCampaign].filter(Boolean).join(' / ')}</span>}
@@ -956,7 +957,7 @@ export function BehaviorTab({ range, journeysOnly = false }: { range?: VisitRang
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-2 flex-wrap">
                             {s.userEmail ? (
-                              <span className="text-white/70 text-xs font-medium truncate max-w-[180px]">{s.userEmail}</span>
+                              <span className="text-white/70 text-xs font-medium truncate max-w-[180px]"><PersonLink email={s.userEmail} /></span>
                             ) : (
                               <span className="text-white/25 text-xs font-mono">#{shortId(s.sessionId)}</span>
                             )}

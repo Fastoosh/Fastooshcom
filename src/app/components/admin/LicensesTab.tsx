@@ -9,6 +9,9 @@ import {
   Infinity as InfinityIcon, Clock, Monitor, Copy, Check,
 } from 'lucide-react';
 import { projectId, publicAnonKey } from '/utils/supabase/info';
+import { PersonLink } from './PersonPanel';
+import { downloadCSV } from './adminShared';
+import { Download } from 'lucide-react';
 
 const API_BASE = `https://${projectId}.supabase.co/functions/v1/make-server-e07959ec`;
 
@@ -152,6 +155,13 @@ export function LicensesTab() {
             <Button onClick={() => setShowCreate(true)} className="cursor-pointer bg-violet-600 hover:bg-violet-500 text-white">
               <Plus className="w-4 h-4 mr-1.5" /> Create License
             </Button>
+            <Button onClick={() => downloadCSV('licenses',
+                ['Email', 'Name', 'Product', 'Plan', 'Type', 'Status', 'Machines used', 'Machine limit', 'License key', 'Provider', 'Created', 'Expires'],
+                filtered.map(l => [l.email, l.customer_name, l.product_name, l.plan_tier, l.type, l.status, l.machines_used, l.machine_limit, l.license_key, l.provider, l.created_at, l.expires_at]))}
+              disabled={!filtered.length} variant="outline" title="Download the licenses shown as a CSV file"
+              className="cursor-pointer bg-white/5 border-white/15 text-white/70 hover:bg-white/10">
+              <Download className="w-4 h-4 mr-1.5" /> CSV
+            </Button>
             <Button onClick={load} variant="outline" className="cursor-pointer bg-white/5 border-white/15 text-white/70 hover:bg-white/10">
               <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
             </Button>
@@ -250,7 +260,7 @@ export function LicensesTab() {
                       <p className="text-[10px] text-white/25 mt-0.5 capitalize">{l.provider}</p>
                     </td>
                     <td className="px-4 py-3">
-                      <p className="text-white/80">{l.email}</p>
+                      <p className="text-white/80"><PersonLink email={l.email} /></p>
                       {l.customer_name && <p className="text-[11px] text-white/35">{l.customer_name}</p>}
                     </td>
                     <td className="px-4 py-3 text-white/70">

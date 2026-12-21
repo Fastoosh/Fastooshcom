@@ -6,6 +6,7 @@ import { faLinkedin, faInstagram, faXTwitter, faDribbble, faBehance, faTiktok } 
 import { useTranslation } from 'react-i18next';
 import { projectId, publicAnonKey } from '/utils/supabase/info';
 import { useLogo } from '../../context/LogoContext';
+import { openConsentSettings } from '../../utils/consent';
 
 const API_BASE = `https://${projectId}.supabase.co/functions/v1/make-server-e07959ec`;
 
@@ -175,6 +176,11 @@ export function Footer() {
                 <Link to="/privacy" className="text-white/60 hover:text-white transition-colors">
                   {t('footer.privacy')}
                 </Link>
+              </li>
+              <li>
+                <button type="button" onClick={openConsentSettings} className="text-white/60 hover:text-white transition-colors text-start">
+                  {t('consent.settings')}
+                </button>
               </li>
               <li>
                 <Link to="/refunds" className="text-white/60 hover:text-white transition-colors">

@@ -301,6 +301,23 @@ export function SettingsForm({
           </label>
         </div>
 
+        {/* Weekly summary email */}
+        <div className="mt-6 pt-6 border-t border-white/10">
+          <h4 className="text-lg font-semibold text-white mb-1">Weekly summary email</h4>
+          <p className="text-sm text-gray-400 mb-3">
+            Every Monday morning, an email to your contact email with the last 7 days next to the 7 before: visits,
+            enquiries, messages, downloads, new accounts, sales and revenue, plus where visits came from and the most
+            opened projects.
+          </p>
+          <label className="inline-flex items-center gap-3 cursor-pointer">
+            <input type="checkbox" className="w-4 h-4 accent-purple-600"
+              checked={formData.weeklySummaryEmail === true}
+              onChange={(e) => setFormData({ ...formData, weeklySummaryEmail: e.target.checked })} />
+            <span className="text-sm text-white/80">{formData.weeklySummaryEmail === true ? 'On' : 'Off'}</span>
+          </label>
+          <WeeklySummaryStatus />
+        </div>
+
         {/* Password Reset Reply-To Section */}
         <div className="mt-6 pt-6 border-t border-white/10">
           <h4 className="text-lg font-semibold text-white mb-1">Password Reset Reply-To</h4>
@@ -558,6 +575,59 @@ export function SettingsForm({
           </Button>
         </div>
       </div>
+    </div>
+  );
+}
+
+/** Last sent, schedule check and a "send one now" button for the weekly summary. */
+function WeeklySummaryStatus() {
+  const [info, setInfo] = useState<{ lastSentAt: string | null; lastSentTo: string | null; cronSecretSet: boolean } | null>(null);
+  const [missing, setMissing] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const headers = () => ({ Authorization: `Bearer ${publicAnonKey}`, 'X-Admin-Token': localStorage.getItem('admin_token') || '' });
+
+  useEffect(() => {
+    fetch(`${API_BASE}/admin/weekly-summary`, { headers: headers() })
+      .then(r => { if (r.status === 404) { setMissing(true); return null; } return r.json(); })
+      .then(j => { if (j?.success) setInfo(j.data); })
+      .catch(() => {});
+  }, []);
+
+  const sendNow = async () => {
+    setBusy(true); setNote(null);
+    try {
+      const r = await fetch(`${API_BASE}/admin/weekly-summary/send`, { method: 'POST', headers: headers() });
+      if (r.status === 404) { setMissing(true); return; }
+      const j = await r.json();
+      if (j.success) {
+        setNote({ ok: true, text: `Sent to ${j.data.to}.` });
+        setInfo(i => i ? { ...i, lastSentAt: new Date().toISOString(), lastSentTo: j.data.to } : i);
+      } else setNote({ ok: false, text: j.error || 'Could not send' });
+    } catch (e: any) {
+      setNote({ ok: false, text: e?.message || 'Network error' });
+    } finally { setBusy(false); }
+  };
+
+  if (missing) return <p className="mt-3 text-xs text-amber-300/80">Update the server (paste index.tsx) to use this.</p>;
+  return (
+    <div className="mt-3 space-y-2">
+      <div className="flex flex-wrap items-center gap-3">
+        <Button type="button" onClick={sendNow} disabled={busy}
+          className="cursor-pointer bg-white/5 border border-white/15 text-white/80 hover:bg-white/10 h-9 text-sm">
+          {busy ? 'Sending…' : 'Send me one now'}
+        </Button>
+        {info?.lastSentAt && (
+          <span className="text-xs text-white/40">Last sent {new Date(info.lastSentAt).toLocaleString()}{info.lastSentTo ? ` to ${info.lastSentTo}` : ''}</span>
+        )}
+      </div>
+      {note && <p className={`text-xs ${note.ok ? 'text-emerald-300' : 'text-red-300'}`}>{note.text}</p>}
+      {info && !info.cronSecretSet && (
+        <p className="text-xs text-amber-300/80">
+          The Monday sending isn't set up yet: add a secret named CRON_SECRET with the same value in Vercel
+          (Settings → Environment Variables) and in Supabase (Edge Functions → Secrets). "Send me one now" works without it.
+        </p>
+      )}
     </div>
   );
 }

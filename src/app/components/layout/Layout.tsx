@@ -4,6 +4,7 @@ import { Outlet, useLocation } from "react-router";
 import { useEffect, useRef } from "react";
 import { Header } from "./Header";
 import { Footer } from "./Footer";
+import { ConsentBanner } from "../shared/ConsentBanner";
 import { ScrollToTop } from "../shared/ScrollToTop";
 import { ScrollRestoration } from "../shared/ScrollRestoration";
 import { ScrollingGradientBackground } from "../shared/ScrollingGradientBackground";
@@ -223,6 +224,7 @@ export function Layout() {
         </main>
         <Footer />
         <ScrollToTop />
+        <ConsentBanner />
       </div>
     </>
   );

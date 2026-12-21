@@ -8,7 +8,10 @@ import {
 import { GlassCard } from '../shared/GlassCard';
 import { projectId, publicAnonKey } from '/utils/supabase/info';
 import { LeadJourney, LeadSourceBadge } from './LeadJourney';
-import type { Attribution } from '../../utils/attribution';
+import { sourceLabel, type Attribution } from '../../utils/attribution';
+import { PersonLink } from './PersonPanel';
+import { downloadCSV } from './adminShared';
+import { Download } from 'lucide-react';
 
 const API_BASE = `https://${projectId}.supabase.co/functions/v1/make-server-e07959ec`;
 
@@ -111,7 +114,7 @@ function MessageCard({ msg, expanded, onExpand, onMarkRead, onDelete, marking }:
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
             <span className="text-white font-semibold text-sm">{msg.name}</span>
-            <span className="text-white/35 text-xs">{msg.email}</span>
+            <span className="text-white/35 text-xs"><PersonLink email={msg.email} /></span>
             <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${
               isContact
                 ? 'bg-blue-500/15 text-blue-400'
@@ -286,7 +289,7 @@ function ToolRequestCard({
         >
           <div className="flex items-center gap-2 flex-wrap">
             <span className={`text-sm ${!req.read ? 'text-white font-bold' : 'text-white font-semibold'}`}>{req.name}</span>
-            <span className="text-white/35 text-xs">{req.email}</span>
+            <span className="text-white/35 text-xs"><PersonLink email={req.email} /></span>
             <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-purple-500/15 text-purple-400">
               Tool Request
             </span>
@@ -550,6 +553,16 @@ export function InboxTab({ onUnreadChange }: { onUnreadChange?: (n: number) => v
       .sort((a, b) => b.date - a.date);
   }, [messages, toolRequests, filter, query]);
 
+  // The messages shown (current filter and search) as a CSV file.
+  const exportItems = () => downloadCSV('inbox',
+    ['Date', 'Type', 'Name', 'Email', 'Read', 'Project type / tool', 'Budget', 'Timeline', 'Message', 'Came from'],
+    items.map(it => it.kind === 'msg'
+      ? [it.data.createdAt, it.data.type === 'contact' ? 'Project enquiry' : 'Support', it.data.name, it.data.email, it.read ? 'yes' : 'no',
+         it.data.type === 'contact' ? it.data.projectType : [it.data.toolName, it.data.inquiryType].filter(Boolean).join(' · '),
+         it.data.budget, it.data.timeline, it.data.message, sourceLabel(it.data.attribution)]
+      : [it.data.submittedAt, 'Tool request', it.data.name, it.data.email, it.read ? 'yes' : 'no', (it.data.softwares || []).join(', '),
+         it.data.budget, it.data.timeline, [it.data.workflow, it.data.automate, it.data.notes].filter(Boolean).join('\n\n'), '']));
+
   // ── Actions ──────────────────────────────────────────────────────────────────
   const markRead = useCallback(async (kvKey: string) => {
     setMarking(kvKey);
@@ -648,6 +661,10 @@ export function InboxTab({ onUnreadChange }: { onUnreadChange?: (n: number) => v
           </div>
         </div>
         <div className="flex items-center gap-2">
+          <button onClick={exportItems} disabled={!items.length} title="Download the messages shown as a CSV file"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/5 border border-white/10 text-white/60 hover:bg-white/10 hover:text-white transition-all text-xs font-medium disabled:opacity-40">
+            <Download className="w-3.5 h-3.5" />CSV
+          </button>
           {unread > 0 && (
             <button onClick={markAllRead}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-green-500/10 border border-green-500/20 text-green-400 hover:bg-green-500/20 transition-all text-xs font-medium">
