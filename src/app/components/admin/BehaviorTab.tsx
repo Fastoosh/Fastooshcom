@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useRef } from 'react';
+import { useState, useCallback, useEffect, useRef, useMemo } from 'react';
 import { GlassCard } from '../shared/GlassCard';
 import {
   AreaChart, Area, BarChart, Bar, PieChart, Pie, Cell,
@@ -172,7 +172,16 @@ function renderHeatmap(canvas: HTMLCanvasElement, clicks: Array<{ x: number; y: 
 }
 
 // ── Heatmap panel ──────────────────────────────────────────────────────────────
-function HeatmapPanel() {
+/** Start of a visit range as the server expects it (undefined = all time). */
+function rangeFrom(r: VisitRange): string | undefined {
+  if (r === '24h') return new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+  if (r === 'all') return undefined;
+  const days = r === '7d' ? 7 : r === '30d' ? 30 : 90;
+  return new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+}
+
+function HeatmapPanel({ from }: { from?: string }) {
+  const fromParam = from ? `&from=${encodeURIComponent(from)}` : '';
   const [availablePaths, setAvailablePaths] = useState<string[]>([]);
   const [selectedPath,   setSelectedPath]   = useState('');
   const [clicks,         setClicks]         = useState<Array<{ x: number; y: number }>>([]);
@@ -184,17 +193,17 @@ function HeatmapPanel() {
 
   // Load available paths on mount
   useEffect(() => {
-    fetch(`${API_BASE}/admin/behavior/heatmap?path=`, { headers: getAuthHeaders() })
+    fetch(`${API_BASE}/admin/behavior/heatmap?path=${fromParam}`, { headers: getAuthHeaders() })
       .then(r => r.json())
       .then(d => { if (d.success) setAvailablePaths(d.data.availablePaths || []); })
       .catch(console.error);
-  }, []);
+  }, [fromParam]);
 
   // Load click + scroll data when path changes
   useEffect(() => {
     if (!selectedPath) return;
     setLoading(true);
-    fetch(`${API_BASE}/admin/behavior/heatmap?path=${encodeURIComponent(selectedPath)}`, { headers: getAuthHeaders() })
+    fetch(`${API_BASE}/admin/behavior/heatmap?path=${encodeURIComponent(selectedPath)}${fromParam}`, { headers: getAuthHeaders() })
       .then(r => r.json())
       .then(d => {
         if (d.success) {
@@ -206,7 +215,7 @@ function HeatmapPanel() {
       })
       .catch(console.error)
       .finally(() => setLoading(false));
-  }, [selectedPath]);
+  }, [selectedPath, fromParam]);
 
   // Re-render heatmap when clicks change
   useEffect(() => {
@@ -533,6 +542,8 @@ export function BehaviorTab({ range, journeysOnly = false }: { range?: VisitRang
   // Filters
   const [ownRange,    setDateRange]   = useState<VisitRange>('30d');
   const dateRange = range ?? ownRange;
+  // Fixed per chosen range, so the click map doesn't reload on every render.
+  const heatmapFrom = useMemo(() => rangeFrom(dateRange), [dateRange]);
   useEffect(() => { setPage(1); }, [range]);
   const [deviceFilter, setDeviceFilter] = useState('all');
   const [stageFilter,  setStageFilter]  = useState('all');
@@ -544,14 +555,8 @@ export function BehaviorTab({ range, journeysOnly = false }: { range?: VisitRang
 
   const buildQuery = useCallback(() => {
     const params = new URLSearchParams({ page: String(page), limit: '20' });
-    if (dateRange === '24h') {
-      // Last 24 hours: the exact start time, not just the date
-      params.set('from', new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString());
-    } else if (dateRange !== 'all') {
-      const days = dateRange === '7d' ? 7 : dateRange === '30d' ? 30 : 90;
-      const from = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
-      params.set('from', from);
-    }
+    const from = rangeFrom(dateRange);
+    if (from) params.set('from', from);
     if (deviceFilter !== 'all') params.set('device', deviceFilter);
     if (stageFilter  !== 'all') params.set('stage',  stageFilter);
     if (convFilter   !== 'all') params.set('converted', convFilter === 'converted' ? 'true' : 'false');
@@ -901,9 +906,9 @@ export function BehaviorTab({ range, journeysOnly = false }: { range?: VisitRang
                 <Crosshair className="w-4 h-4 text-pink-400" />
                 <h3 className="text-white font-semibold">Click Heatmap & Scroll Depth</h3>
               </div>
-              <p className="text-white/25 text-xs">Select a page to visualise where users click and how far they scroll</p>
+              <p className="text-white/25 text-xs">Select a page to see where visitors click and how far they scroll, for the chosen dates</p>
             </div>
-            <HeatmapPanel />
+            <HeatmapPanel from={heatmapFrom} />
           </GlassCard>
 
           {/* ── Sessions Table ───────────────────────────────────────────── */}

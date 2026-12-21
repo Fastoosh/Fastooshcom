@@ -135,6 +135,15 @@ function loadProjectPageVisits(fromIso: string): Promise<any[]> {
     'key, events:value->events');
 }
 
+/** Escapes % _ and \ so a value is matched literally inside an ilike pattern. */
+const likeEscape = (v: string) => v.replace(/[\\%_]/g, ch => '\\' + ch);
+
+/** Number of stored visits, without loading them. */
+async function countSessions(): Promise<number> {
+  const { count } = await supabase.from(KV_TABLE).select('key', { count: 'exact', head: true }).like('key', 'session:%');
+  return count ?? 0;
+}
+
 /** Every Supabase Auth user (listUsers is paginated; perPage max is 1000). */
 async function listAllAuthUsers(): Promise<any[]> {
   const all: any[] = [];
@@ -312,7 +321,9 @@ const AUDIT_LABELS: Array<[RegExp, string, string?]> = [
   [/^POST \/admin\/broadcast$/,                 'Sent broadcast email'],
   [/^POST \/admin\/reset$/,                     'Reset data'],
   [/^DELETE \/admin\/video-stats$/,             'Reset video stats'],
-  [/^(PUT|DELETE) \/admin\/(messages|tool-requests)\/.+$/, 'Updated messages'],
+  [/^PUT \/admin\/messages\/mark-read$/,       'Marked messages as read'],
+  [/^DELETE \/admin\/messages\/delete$/,        'Deleted a message'],
+  [/^PUT \/admin\/tool-requests\/mark-read$/,  'Marked tool requests as read'],
   [/^DELETE \/admin\/tool-requests\/.+$/,       'Deleted tool request'],
   [/^(POST|PATCH|DELETE) \/utm-saved.*$/,       'Changed UTM links'],
   [/^DELETE \/admin\/media$/,                   'Deleted a media file'],
@@ -5481,8 +5492,9 @@ app.get('/make-server-e07959ec/admin/leads/behavior', requireAuth, async (c) => 
     const email = (c.req.query('email') || '').toLowerCase().trim();
     if (!email) return c.json({ success: false, error: 'email param required' }, 400);
 
-    const allSessions: any[] = await kvGetAllByPrefix('session:');
-    const matched = allSessions.filter((s: any) =>
+    // Only this person's visits are loaded (matched inside the database).
+    const candidates: any[] = await kvFetchAll('session:', q => q.ilike('value->>userEmail', likeEscape(email)));
+    const matched = candidates.filter((s: any) =>
       (s.userEmail || '').toLowerCase() === email
     );
 
@@ -6362,8 +6374,15 @@ app.get('/make-server-e07959ec/admin/behavior/session/:sid', requireAuth, async 
 // GET /admin/behavior/heatmap?path=<path> — aggregate click coords + scroll depth for a page
 app.get('/make-server-e07959ec/admin/behavior/heatmap', requireAuth, async (c) => {
   try {
-    const { path: pagePath } = c.req.query();
-    const allSessions: any[] = await kvGetAllByPrefix('session:');
+    const { path: pagePath, from } = c.req.query();
+    // Only visits in the chosen dates (and, for one page, only visits whose
+    // events mention it), and only their events.
+    const fromMs = from ? Date.parse(from) : NaN;
+    const allSessions: any[] = await kvFetchAll('session:', q => {
+      if (Number.isFinite(fromMs)) q = q.gte('value->>startedAt', new Date(fromMs).toISOString());
+      if (pagePath) q = q.ilike('value->>events', `%${likeEscape(pagePath)}%`);
+      return q;
+    }, 'key, events:value->events');
 
     const clicks: Array<{ x: number; y: number }> = [];
     const pathSet = new Set<string>();
@@ -8140,8 +8159,8 @@ app.get('/make-server-e07959ec/setup/check-env', (c) => {
     'SUPABASE_SERVICE_ROLE_KEY',
     'RESEND_API_KEY',
     'GEMINI_API_KEY',
-    'LEMON_SQUEEZY_API_KEY',
-    'LEMON_SQUEEZY_WEBHOOK_SECRET',
+    'GUMROAD_ACCESS_TOKEN',
+    'BUNNY_STREAM_API_KEY',
     'VIMEO_ACCESS_TOKEN',
   ];
   const vars: Record<string, boolean> = {};
@@ -8705,7 +8724,12 @@ app.post('/make-server-e07959ec/utm-saved', requireAuth, async (c) => {
 // NOTE: registered BEFORE the PATCH/DELETE /:id routes to avoid path collision
 app.get('/make-server-e07959ec/utm-saved/stats', requireAuth, async (c) => {
   try {
-    const allSessions: any[] = await kvGetAllByPrefix('session:');
+    // Only visits that came through a campaign link, and only the fields counted here.
+    const [allSessions, totalSessions] = await Promise.all([
+      kvFetchAll('session:', q => q.not('value->>utmSource', 'is', null).neq('value->>utmSource', ''),
+        'key, utmSource:value->>utmSource, utmMedium:value->>utmMedium, utmCampaign:value->>utmCampaign, converted:value->>converted'),
+      countSessions(),
+    ]);
     const exact:          Record<string, { sessions: number; converted: number }> = {};
     const bySourceMedium: Record<string, { sessions: number; converted: number }> = {};
     const bySource:       Record<string, { sessions: number; converted: number }> = {};
@@ -8723,7 +8747,7 @@ app.get('/make-server-e07959ec/utm-saved/stats', requireAuth, async (c) => {
       const src  = (s.utmSource   || '').toLowerCase();
       const med  = (s.utmMedium   || '').toLowerCase();
       const cmp  = (s.utmCampaign || '').toLowerCase();
-      const conv = !!s.converted;
+      const conv = s.converted === true || s.converted === 'true';
       if (!src) continue;
       utmSessionCount++;
       if (utmSamples.length < 10) utmSamples.push({ src, med, cmp });
@@ -8732,14 +8756,14 @@ app.get('/make-server-e07959ec/utm-saved/stats', requireAuth, async (c) => {
       inc(bySource,        src,                    conv);
     }
 
-    console.log(`[utm-saved/stats] total=${allSessions.length} withUTM=${utmSessionCount} keys=${Object.keys(exact).join(', ') || 'none'}`);
+    console.log(`[utm-saved/stats] total=${totalSessions} withUTM=${utmSessionCount} keys=${Object.keys(exact).join(', ') || 'none'}`);
 
     return c.json({
       success: true,
       data: { exact, bySourceMedium, bySource },
       // Diagnostic fields visible in admin
       _diag: {
-        totalSessions: allSessions.length,
+        totalSessions,
         utmSessions:   utmSessionCount,
         utmKeys:       Object.keys(exact),
         samples:       utmSamples,
@@ -8789,11 +8813,15 @@ app.delete('/make-server-e07959ec/utm-saved/:id', requireAuth, async (c) => {
 // Lets admins verify that page-view tracking is actually writing data to KV.
 app.get('/make-server-e07959ec/admin/debug/sessions', requireAuth, async (c) => {
   try {
-    const all: any[] = await kvGetAllByPrefix('session:');
-    const recent = all
+    // The 20 newest visits, sorted and cut inside the database.
+    const [{ data: rows, error }, total] = await Promise.all([
+      supabase.from(KV_TABLE).select('value').like('key', 'session:%')
+        .order('value->>startedAt', { ascending: false, nullsFirst: false }).limit(20),
+      countSessions(),
+    ]);
+    if (error) throw new Error(error.message);
+    const recent = (rows ?? []).map((r: any) => r.value)
       .filter((s: any) => s && s.startedAt)
-      .sort((a: any, b: any) => new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime())
-      .slice(0, 20)
       .map((s: any) => ({
         sessionId:   s.sessionId,
         startedAt:   s.startedAt,
@@ -8807,7 +8835,7 @@ app.get('/make-server-e07959ec/admin/debug/sessions', requireAuth, async (c) => 
         pages:       [...new Set((s.events || []).filter((e: any) => e.type === 'page_view').map((e: any) => e.data?.path))],
         converted:   !!s.converted,
       }));
-    return c.json({ success: true, data: { total: all.length, recent } });
+    return c.json({ success: true, data: { total, recent } });
   } catch (err) {
     console.log('[admin/debug/sessions] error:', err);
     return c.json({ success: false, error: String(err) }, 500);
@@ -10486,15 +10514,6 @@ app.notFound((c) => {
     success: false, 
     error: 'Not found' 
   }, 404);
-});
-
-// Global error handler for Hono
-app.onError((err, c) => {
-  console.error('[HONO ERROR HANDLER]', err);
-  return c.json({ 
-    success: false, 
-    error: err.message || 'Internal server error' 
-  }, 500);
 });
 
 // Global unhandled rejection handler
