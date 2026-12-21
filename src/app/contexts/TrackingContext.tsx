@@ -11,6 +11,8 @@ export interface TrackingCtx {
   setUser: (userId: string, email: string) => void;
   /** Force-flush the event queue now */
   flush: () => void;
+  /** Send the queue now in a way that survives the page closing (tab hidden or closed) */
+  flushOnExit: () => void;
 }
 
 export const TrackingContext = createContext<TrackingCtx>({
@@ -18,4 +20,5 @@ export const TrackingContext = createContext<TrackingCtx>({
   track:   () => {},
   setUser: () => {},
   flush:   () => {},
+  flushOnExit: () => {},
 });

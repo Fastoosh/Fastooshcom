@@ -4,6 +4,11 @@ import { projectId, publicAnonKey } from '/utils/supabase/info';
 
 const API_BASE        = `https://${projectId}.supabase.co/functions/v1/make-server-e07959ec`;
 const SESSION_KEY     = 'fastoosh_sid';
+// When this browser last did something on the site. A visit ends after 30
+// minutes without activity; the next action starts a new one. (Before, the
+// id was kept forever, so every return visit was added to the first one.)
+const SESSION_SEEN_KEY = 'fastoosh_sid_seen';
+const SESSION_IDLE_MS  = 30 * 60 * 1000;
 const UTM_STORAGE_KEY = 'fastoosh_utm';
 
 // Periodic flush: 3 s catches mobile bounces before the 15 s back-off window
@@ -50,6 +55,27 @@ export function TrackingProvider({ children }: { children: ReactNode }) {
   const failCountRef = useRef(0);
   const nextFlushRef = useRef<number>(0);
   const utmRef       = useRef<{ utmSource?: string; utmMedium?: string; utmCampaign?: string }>({});
+  // Where this visit came from; a visit started later in the same tab is a return.
+  const referrerRef  = useRef(typeof document !== 'undefined' ? document.referrer || '' : '');
+
+  /** Keeps the visit id current. Returns true when a new visit started. */
+  const touchSession = useCallback((): boolean => {
+    const now = Date.now();
+    let sid = '', seen = 0;
+    try {
+      sid  = localStorage.getItem(SESSION_KEY) || '';
+      seen = Number(localStorage.getItem(SESSION_SEEN_KEY) || 0);
+    } catch { /* storage blocked */ }
+    let started = false;
+    if (!sid || !seen || now - seen > SESSION_IDLE_MS) {
+      sid = genId();
+      started = true;
+      try { localStorage.setItem(SESSION_KEY, sid); } catch { /* storage blocked */ }
+    }
+    try { localStorage.setItem(SESSION_SEEN_KEY, String(now)); } catch { /* storage blocked */ }
+    if (sid !== sidRef.current) { sidRef.current = sid; setSessionId(sid); }
+    return started;
+  }, []);
 
   // ── flushRef ──────────────────────────────────────────────────────────────────
   // A stable ref that always points to the latest `flush` function.
@@ -64,10 +90,7 @@ export function TrackingProvider({ children }: { children: ReactNode }) {
   // Fix: schedule an early flush in the next event-loop tick via flushRef.
   // By then sidRef is set and all child page_view events are in the queue.
   useEffect(() => {
-    let sid = localStorage.getItem(SESSION_KEY);
-    if (!sid) { sid = genId(); localStorage.setItem(SESSION_KEY, sid); }
-    sidRef.current = sid;
-    setSessionId(sid);
+    touchSession();
 
     // Capture UTM params before SPA routing can strip them
     const sp  = new URLSearchParams(window.location.search);
@@ -99,6 +122,24 @@ export function TrackingProvider({ children }: { children: ReactNode }) {
   // NOTE: sendBeacon cannot send headers — Supabase gateway requires
   //       Authorization: Bearer <anonKey> or it returns 401 before reaching Hono.
   //       Using fetch + keepalive everywhere avoids that silent failure.
+  const payload = (events: any[]) => JSON.stringify({
+    sessionId: sidRef.current,
+    events,
+    meta: {
+      userId:      userRef.current.userId,
+      userEmail:   userRef.current.email,
+      device:      getDevice(),
+      browser:     getBrowser(),
+      os:          getOS(),
+      referrer:    referrerRef.current,
+      screenWidth: window.innerWidth,
+      language:    navigator.language,
+      utmSource:   utmRef.current.utmSource,
+      utmMedium:   utmRef.current.utmMedium,
+      utmCampaign: utmRef.current.utmCampaign,
+    },
+  });
+
   const flush = useCallback(async () => {
     if (!sidRef.current || queueRef.current.length === 0) return;
     if (Date.now() < nextFlushRef.current) return;
@@ -111,23 +152,7 @@ export function TrackingProvider({ children }: { children: ReactNode }) {
         method:    'POST',
         keepalive: true,
         headers:   { 'Content-Type': 'application/json', Authorization: `Bearer ${publicAnonKey}` },
-        body: JSON.stringify({
-          sessionId: sidRef.current,
-          events,
-          meta: {
-            userId:      userRef.current.userId,
-            userEmail:   userRef.current.email,
-            device:      getDevice(),
-            browser:     getBrowser(),
-            os:          getOS(),
-            referrer:    document.referrer || '',
-            screenWidth: window.innerWidth,
-            language:    navigator.language,
-            utmSource:   utmRef.current.utmSource,
-            utmMedium:   utmRef.current.utmMedium,
-            utmCampaign: utmRef.current.utmCampaign,
-          },
-        }),
+        body: payload(events),
       });
 
       if (!res.ok) {
@@ -155,11 +180,23 @@ export function TrackingProvider({ children }: { children: ReactNode }) {
 
   // ── Track ─────────────────────────────────────────────────────────────────────
   const track = useCallback((type: string, data: Record<string, any> = {}) => {
+    // A page_exit closes the current visit, so it never starts a new one.
+    if (sidRef.current && type !== 'page_exit' && touchSession()) {
+      // Back after 30+ minutes: a new visit, which starts on the current page.
+      referrerRef.current = '';
+      if (type !== 'page_view') {
+        queueRef.current.push({
+          type: 'page_view',
+          timestamp: new Date().toISOString(),
+          data: { path: window.location.pathname, title: document.title || window.location.pathname },
+        });
+      }
+    }
     queueRef.current.push({ type, timestamp: new Date().toISOString(), data });
     if (['buy_click', 'purchase_complete', 'video_play', 'free_download'].includes(type)) {
       flush();
     }
-  }, [flush]);
+  }, [flush, touchSession]);
 
   const setUser = useCallback((userId: string, email: string) => {
     userRef.current = { userId, email };
@@ -180,6 +217,29 @@ export function TrackingProvider({ children }: { children: ReactNode }) {
     flush();
   }, [flush]);
 
+  // ── Exit flush: sendBeacon ────────────────────────────────────────────────────
+  // When the tab is hidden or closing, a fetch with the Authorization header
+  // needs a CORS preflight, which browsers may drop as the page goes away, so
+  // the last page's time was often lost. sendBeacon with a text/plain body
+  // needs no preflight and is built to outlive the page; /track/event is public
+  // and reads the JSON body whatever its content type.
+  const flushOnExit = useCallback(() => {
+    if (!sidRef.current || queueRef.current.length === 0) return;
+    const events = [...queueRef.current];
+    let sent = false;
+    try {
+      if (typeof navigator.sendBeacon === 'function') {
+        sent = navigator.sendBeacon(
+          `${API_BASE}/track/event`,
+          new Blob([payload(events)], { type: 'text/plain;charset=UTF-8' }),
+        );
+      }
+    } catch { sent = false; }
+    if (sent) { queueRef.current = queueRef.current.slice(events.length); return; }
+    forceFlush();   // no beacon (or refused): fall back to fetch + keepalive
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [forceFlush]);
+
   // ── Page lifecycle listeners ──────────────────────────────────────────────────
   // beforeunload   — desktop browsers (Chrome/Firefox/Edge)
   // pagehide       — iOS Safari & Android Chrome (fires on back/close, not unload)
@@ -188,8 +248,8 @@ export function TrackingProvider({ children }: { children: ReactNode }) {
   // We use fetch+keepalive (NOT sendBeacon) because Supabase gateway requires
   // the Authorization header, which sendBeacon cannot send.
   useEffect(() => {
-    const onExit = () => forceFlush();
-    const onVis  = () => { if (document.visibilityState === 'hidden') forceFlush(); };
+    const onExit = () => flushOnExit();
+    const onVis  = () => { if (document.visibilityState === 'hidden') flushOnExit(); };
 
     window.addEventListener('beforeunload',       onExit);
     window.addEventListener('pagehide',           onExit);
@@ -200,10 +260,10 @@ export function TrackingProvider({ children }: { children: ReactNode }) {
       window.removeEventListener('pagehide',           onExit);
       document.removeEventListener('visibilitychange', onVis);
     };
-  }, [forceFlush]);
+  }, [flushOnExit]);
 
   return (
-    <TrackingContext.Provider value={{ sessionId, track, setUser, flush }}>
+    <TrackingContext.Provider value={{ sessionId, track, setUser, flush, flushOnExit }}>
       {children}
     </TrackingContext.Provider>
   );

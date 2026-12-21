@@ -73,17 +73,22 @@ function useDynamicFavicon() {
  */
 function RouteTracker() {
   const location  = useLocation();
-  const { track } = useTracker();
+  const { track, flushOnExit } = useTracker();
   const prevPath   = useRef('');
   const entryTime  = useRef(Date.now());
+  const timing     = useRef(true);   // false while the tab is hidden
   const milestones = useRef(new Set<number>());
+
+  // Seconds since the page was opened (or the tab came back), at most 30 min
+  // so a tab left open doesn't count as hours of reading.
+  const secondsOnPage = () => Math.min(30 * 60, Math.round((Date.now() - entryTime.current) / 1000));
 
   // ── Page view / exit ────────────────────────────────────────────────────────
   useEffect(() => {
-    if (prevPath.current) {
+    if (prevPath.current && timing.current) {
       track('page_exit', {
         path:     prevPath.current,
-        duration: Math.round((Date.now() - entryTime.current) / 1000),
+        duration: secondsOnPage(),
       });
     }
     track('page_view', {
@@ -92,9 +97,34 @@ function RouteTracker() {
     });
     prevPath.current  = location.pathname;
     entryTime.current = Date.now();
+    timing.current    = true;
     milestones.current = new Set();   // reset scroll milestones per page
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.pathname]);
+
+  // ── Time on the last page ───────────────────────────────────────────────────
+  // Moving to another page sends the time above, but leaving the site (closing
+  // the tab, switching app) sent nothing, so one-page visits stayed at 0 s.
+  // Send it when the tab is hidden or closed; start counting again on return.
+  useEffect(() => {
+    const pause = () => {
+      if (!timing.current || !prevPath.current) return;
+      timing.current = false;
+      track('page_exit', { path: prevPath.current, duration: secondsOnPage() });
+      flushOnExit();
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') pause();
+      else { entryTime.current = Date.now(); timing.current = true; }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pagehide', pause);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pagehide', pause);
+    };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [track, flushOnExit]);
 
   // ── Scroll depth ────────────────────────────────────────────────────────────
   useEffect(() => {
