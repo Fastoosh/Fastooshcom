@@ -237,7 +237,7 @@ function tagColor(tag: string) {
 }
 function normUtm(s: string) { return s.trim().toLowerCase().replace(/\s+/g, '_'); }
 
-function UTMBuilder() {
+export function UTMBuilder() {
   const [page,          setPage]          = useState('/');
   const [customMode,    setCustomMode]    = useState(false);
   const [customUrl,     setCustomUrl]     = useState('');

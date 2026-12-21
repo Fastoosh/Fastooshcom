@@ -154,7 +154,7 @@ export const ADMIN_NAV: { label: string; items: { value: string; label: string; 
     { value: 'licenses',  label: '🔑 Licenses' },
     { value: 'broadcast', label: '📣 Broadcast' },
     { value: 'messages',  label: '🔧 Tool Requests' },
-    { value: 'traffic',   label: '🌐 Traffic & links' },
+    { value: 'traffic',   label: '👥 Visitors' },
   ]},
   { label: 'Site', items: [
     { value: 'media',        label: '🖼️ Media' },

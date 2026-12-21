@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { detectVideoProvider, getBunnyEmbedUrl } from '../../utils/videoProvider';
 import { trackableKind, useVideoWatchTracking } from '../../hooks/useVideoWatchTracking';
 import { projectId, publicAnonKey } from '/utils/supabase/info';
+import { trackEvent } from '../../contexts/TrackingContext';
 
 const API_BASE = `https://${projectId}.supabase.co/functions/v1/make-server-e07959ec`;
 
@@ -72,6 +73,9 @@ export function Showreel({ url, thumbnail, autoplay = true, withSound = false }:
   const [thumbFailed, setThumbFailed] = useState(false);
   const playerRef = useRef<HTMLIFrameElement | HTMLVideoElement>(null);
   const viewSent = useRef(false);
+  // Opened by a click (the pop-up): that click is the visitor pressing play.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { if (withSound) trackEvent('showreel_play'); }, []);
 
   // While an autoplaying video loads, hold the play button back for a moment.
   // It appears when the browser blocked autoplay (low power mode, for example).
@@ -86,6 +90,7 @@ export function Showreel({ url, thumbnail, autoplay = true, withSound = false }:
   const start: StartMode = clicked ? 'sound' : autoStarts ? 'muted' : 'none';
   const src = playerUrl(url, start);
 
+  // (showreel_play is recorded only when the visitor presses play, not on autoplay.)
   // A view on first real play, watch time only while on screen, and one
   // "stayed" once it was watched ≥5s on screen.
   useVideoWatchTracking({
@@ -129,7 +134,7 @@ export function Showreel({ url, thumbnail, autoplay = true, withSound = false }:
       {cover && (
         <button
           type="button"
-          onClick={() => setClicked(true)}
+          onClick={() => { trackEvent('showreel_play'); setClicked(true); }}
           aria-label={t('home.playShowreel')}
           className="group absolute inset-0 w-full h-full cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-purple-400"
         >

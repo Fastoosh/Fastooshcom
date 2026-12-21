@@ -102,6 +102,24 @@ function RouteTracker() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.pathname]);
 
+  // ── Contact clicks: email, WhatsApp, phone links anywhere on the site ─────
+  useEffect(() => {
+    const onClick = (e: MouseEvent) => {
+      const a = (e.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null;
+      if (!a) return;
+      const href = a.getAttribute('href') || '';
+      const channel = /^mailto:/i.test(href) ? 'email'
+        : /wa\.me|whatsapp/i.test(href) ? 'whatsapp'
+        : /^tel:/i.test(href) ? 'phone' : null;
+      if (!channel) return;
+      track('contact_click', { channel, path: window.location.pathname });
+      flushOnExit();   // the mail or chat app may take over the page right away
+    };
+    document.addEventListener('click', onClick, true);
+    return () => document.removeEventListener('click', onClick, true);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [track, flushOnExit]);
+
   // ── Time on the last page ───────────────────────────────────────────────────
   // Moving to another page sends the time above, but leaving the site (closing
   // the tab, switching app) sent nothing, so one-page visits stayed at 0 s.

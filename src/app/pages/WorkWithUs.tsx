@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
+import { trackEvent } from '../contexts/TrackingContext';
 import { motion, AnimatePresence } from "motion/react";
 import { InlineWidget } from "react-calendly";
 import { GlassCard } from "../components/shared/GlassCard";
@@ -94,6 +95,7 @@ export function WorkWithUs() {
       });
       const result = await res.json();
       if (result.success) {
+        trackEvent('contact_submit', { path: window.location.pathname, projectType: formData.projectType || null });
         setSubmitStatus({ type: "success", message: result.message || tw('successMsg') });
         setFormData({ name: "", email: "", projectType: "", timeline: "", budget: "", message: "" });
       } else {

@@ -94,8 +94,8 @@ export function Privacy() {
         <li>Export your data in a portable format</li>
       </ul>
       
-      <h2>6. Cookies and Tracking</h2>
-      <p>We use cookies and similar tracking technologies to enhance your experience, analyze trends, and administer our website. You can control cookie settings through your browser preferences.</p>
+      <h2>6. Visit statistics</h2>
+      <p>The website records visits itself, without advertising or third-party analytics tools: the pages opened and the time spent on them, the site or link you came from, your device type, browser and language, your country (looked up from your IP address through the country.is service; the IP address is not stored), and actions such as playing a video or clicking our email link. A random visit ID is kept in your browser's local storage so the pages of one visit are grouped together; a visit ends after 30 minutes without activity. No cookies are used for this. You can remove the ID by clearing this site's data in your browser.</p>
       
       <h2>7. Third-Party Services</h2>
       <p>Our website may contain links to third-party services. We are not responsible for the privacy practices of these external sites.</p>

@@ -5817,6 +5817,10 @@ app.post('/make-server-e07959ec/track/event', async (c) => {
     if (!sessionId || !Array.isArray(events)) {
       return c.json({ success: false, error: 'sessionId and events[] required' }, 400);
     }
+    // Robots and automated browsers are not visitors (the site also skips them).
+    if (TRACK_BOT_UA.test(c.req.header('user-agent') || '')) {
+      return c.json({ success: true, skipped: 'bot' });
+    }
 
     // ── Country detection via IP geolocation ─────────────────────────────────
     // CF-IPCountry is only injected inside Cloudflare *Workers* — NOT in
@@ -6084,6 +6088,176 @@ function classifySource(referrer: string, utmSource?: string | null, utmMedium?:
   if (medium === 'email' || medium === 'newsletter')             return 'Email / Newsletter';
   try { return new URL(referrer).hostname.replace(/^www\./, ''); } catch { return 'Other'; }
 }
+
+const TRACK_BOT_UA = /bot|crawl|spider|slurp|mediapartners|facebookexternalhit|embedly|preview|headless|lighthouse|pagespeed|gtmetrix|pingdom|uptime|monitor|phantom|puppeteer|playwright|selenium|python-requests|curl|wget/i;
+
+// GET /admin/visitors?from=&to=&tz=&hourly=1 — everything the Visitors screen
+// shows for one period, in one answer. A "visit" is one session (it ends after
+// 30 minutes without activity). Time and bounce are averaged only over visits
+// whose time was recorded (older visits had none).
+app.get('/make-server-e07959ec/admin/visitors', requireAuth, async (c) => {
+  try {
+    const { from, to } = c.req.query();
+    const tzRaw  = Number(c.req.query('tz'));
+    const tzMs   = Number.isFinite(tzRaw) && Math.abs(tzRaw) <= 840 ? tzRaw * 60000 : 0;
+    const hourly = c.req.query('hourly') === '1';
+    const DAY = 86400000, HOUR = 3600000;
+
+    const [sessions, messages, projectsRes] = await Promise.all([
+      loadSessions({ from, to }),
+      kvGetAllByPrefix('msg:'),
+      supabase.from('projects').select('id, slug, title'),
+    ]);
+    const projectTitle = new Map<string, string>();
+    for (const p of (projectsRes.data || []) as any[]) {
+      projectTitle.set(String(p.id), p.title);
+      if (p.slug) projectTitle.set(p.slug, p.title);
+    }
+    const fromMs = from ? Date.parse(from) : (sessions.length ? Math.min(...sessions.map((x: any) => Date.parse(x.startedAt || '') || Date.now())) : Date.now());
+    const toMs   = Date.now();
+
+    type Agg = { visits: number; measured: number; time: number; bounces: number; contacts: number; toolActions: number };
+    const blank = (): Agg => ({ visits: 0, measured: 0, time: 0, bounces: 0, contacts: 0, toolActions: 0 });
+    const bySource: Record<string, Agg> = {};
+    const byCountry: Record<string, number> = {};
+    const byDevice: Record<string, number> = {};
+    const pages: Record<string, { views: number; visits: number; time: number; sources: Record<string, number> }> = {};
+    const projects: Record<string, { opens: number; plays: number }> = {};
+    const total = blank();
+    let pageViewsTotal = 0, showreelPlays = 0;
+    const funnelStudio = { project: 0, video: 0, contact: 0 };
+    const funnelTools  = { tool: 0, buy: 0, got: 0 };
+    const series: Record<string, { visits: number; contacts: number }> = {};
+    const bucketOf = (t: number) => hourly
+      ? new Date(Math.floor(t / HOUR) * HOUR).toISOString()
+      : new Date(t - tzMs).toISOString().slice(0, 10);
+
+    for (const s of sessions as any[]) {
+      const evs: any[] = Array.isArray(s.events) ? s.events : [];
+      const src = classifySource(s.referrer || '', s.utmSource, s.utmMedium);
+      const views = evs.filter(e => e.type === 'page_view' && e.data?.path);
+      const exits = evs.filter(e => e.type === 'page_exit');
+      const time  = exits.reduce((n, e) => n + (Number(e.data?.duration) || 0), 0);
+      const measured = exits.length > 0;
+      const bounce   = measured && views.length <= 1 && time < 30;
+      const contacted = evs.some(e => e.type === 'contact_submit' || e.type === 'contact_click');
+      const toolAct   = evs.some(e => e.type === 'buy_click' || e.type === 'free_download' || e.type === 'purchase_complete');
+
+      for (const a of [total, (bySource[src] ??= blank())]) {
+        a.visits++;
+        if (measured) { a.measured++; a.time += time; if (bounce) a.bounces++; }
+        if (contacted) a.contacts++;
+        if (toolAct) a.toolActions++;
+      }
+      const cc = (s.country || 'Unknown').toUpperCase();
+      byCountry[cc] = (byCountry[cc] || 0) + 1;
+      const dev = s.device || 'desktop';
+      byDevice[dev] = (byDevice[dev] || 0) + 1;
+
+      // Pages: views, visits, time (page_exit durations add up per page)
+      pageViewsTotal += views.length;
+      const seenPages = new Set<string>();
+      for (const e of views) {
+        const path = e.data.path;
+        const pg = (pages[path] ??= { views: 0, visits: 0, time: 0, sources: {} });
+        pg.views++;
+        if (!seenPages.has(path)) { seenPages.add(path); pg.visits++; pg.sources[src] = (pg.sources[src] || 0) + 1; }
+      }
+      for (const e of exits) {
+        const path = e.data?.path;
+        if (path && pages[path]) pages[path].time += Number(e.data?.duration) || 0;
+      }
+
+      // Projects: opened (page or window) and videos played, once per visit
+      const opened = new Set<string>(), played = new Set<string>();
+      for (const e of evs) {
+        let key: string | undefined;
+        if (e.type === 'page_view') { const m = /\/projects\/([^/?#]+)/.exec(e.data?.path || ''); if (m) { try { key = decodeURIComponent(m[1]); } catch { key = m[1]; } } }
+        else if (e.type === 'project_open' || e.type === 'project_video_play') key = e.data?.projectId != null ? String(e.data.projectId) : undefined;
+        const title = key ? projectTitle.get(key) : undefined;
+        if (!title) continue;
+        if (e.type === 'project_video_play') played.add(title); else opened.add(title);
+      }
+      for (const t of played) opened.add(t);   // playing a video means it was opened
+      for (const t of opened) (projects[t] ??= { opens: 0, plays: 0 }).opens++;
+      for (const t of played) projects[t].plays++;
+      if (evs.some(e => e.type === 'showreel_play')) showreelPlays++;
+
+      // Funnels (each step counts visits that reached it)
+      if (opened.size) funnelStudio.project++;
+      if (played.size) funnelStudio.video++;
+      if (contacted)   funnelStudio.contact++;
+      if (evs.some(e => e.type === 'tool_view'))  funnelTools.tool++;
+      if (evs.some(e => e.type === 'buy_click'))  funnelTools.buy++;
+      if (evs.some(e => e.type === 'free_download' || e.type === 'purchase_complete')) funnelTools.got++;
+
+      const t = Date.parse(s.startedAt || '');
+      if (Number.isFinite(t)) {
+        const b = (series[bucketOf(t)] ??= { visits: 0, contacts: 0 });
+        b.visits++;
+        if (contacted) b.contacts++;
+      }
+    }
+
+    // Fill empty days/hours so the chart has no gaps
+    const filled: { date: string; visits: number; contacts: number }[] = [];
+    if (hourly) {
+      for (let t = Math.floor(fromMs / HOUR) * HOUR; t <= toMs; t += HOUR) {
+        const k = new Date(t).toISOString(); filled.push({ date: k, ...(series[k] || { visits: 0, contacts: 0 }) });
+      }
+    } else if (Number.isFinite(fromMs)) {
+      const startDay = Math.floor((fromMs - tzMs) / DAY) * DAY;
+      for (let d = startDay; d <= toMs - tzMs && filled.length < 400; d += DAY) {
+        const k = new Date(d).toISOString().slice(0, 10); filled.push({ date: k, ...(series[k] || { visits: 0, contacts: 0 }) });
+      }
+    }
+
+    const avg = (a: Agg) => a.measured ? Math.round(a.time / a.measured) : null;
+    const rate = (a: Agg) => a.measured ? Math.round(a.bounces / a.measured * 100) : null;
+    const inRange = (iso: string) => { const t = Date.parse(iso || ''); return t >= fromMs && t <= toMs; };
+    const enquiries = (messages as any[]).filter(m => m.type === 'contact' && inRange(m.createdAt)).length;
+
+    return c.json({ success: true, data: {
+      totals: {
+        visits: total.visits, measured: total.measured,
+        avgTime: avg(total), bounceRate: rate(total),
+        pagesPerVisit: total.visits ? +(pageViewsTotal / total.visits).toFixed(1) : 0,
+        contacts: total.contacts, enquiries, toolActions: total.toolActions, showreelPlays,
+      },
+      series: filled,
+      sources: Object.entries(bySource).map(([name, a]) => ({ name, visits: a.visits, avgTime: avg(a), bounceRate: rate(a), contacts: a.contacts, toolActions: a.toolActions }))
+        .sort((a, b) => b.visits - a.visits).slice(0, 15),
+      countries: Object.entries(byCountry).filter(([cc]) => cc !== 'UNKNOWN').map(([code, visits]) => ({ code, visits }))
+        .sort((a, b) => b.visits - a.visits).slice(0, 12),
+      unknownCountry: byCountry['UNKNOWN'] || 0,
+      devices: Object.entries(byDevice).map(([device, visits]) => ({ device, visits })).sort((a, b) => b.visits - a.visits),
+      pages: Object.entries(pages).map(([path, p]) => ({
+        path, views: p.views, visits: p.visits,
+        avgTime: p.views ? Math.round(p.time / p.views) : 0,
+        topSource: Object.entries(p.sources).sort(([, a], [, b]) => b - a)[0]?.[0] ?? null,
+      })).sort((a, b) => b.visits - a.visits).slice(0, 30),
+      projects: Object.entries(projects).map(([title, p]) => ({ title, opens: p.opens, plays: p.plays }))
+        .sort((a, b) => b.opens - a.opens).slice(0, 20),
+      funnels: {
+        studio: [
+          { key: 'visit',   label: 'Visited the site',      count: total.visits },
+          { key: 'project', label: 'Opened a project',      count: funnelStudio.project },
+          { key: 'video',   label: 'Played a project video', count: funnelStudio.video },
+          { key: 'contact', label: 'Contacted you',          count: funnelStudio.contact },
+        ],
+        tools: [
+          { key: 'visit', label: 'Visited the site',      count: total.visits },
+          { key: 'tool',  label: 'Viewed a tool',         count: funnelTools.tool },
+          { key: 'buy',   label: 'Clicked buy',           count: funnelTools.buy },
+          { key: 'got',   label: 'Downloaded or bought',  count: funnelTools.got },
+        ],
+      },
+    } });
+  } catch (error) {
+    console.log('[admin/visitors] Error:', error);
+    return c.json({ success: false, error: String(error) }, 500);
+  }
+});
 
 // GET /admin/referrers — backlink / traffic-source analytics
 app.get('/make-server-e07959ec/admin/referrers', requireAuth, async (c) => {

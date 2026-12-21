@@ -1,5 +1,5 @@
 import { useRef, useEffect, useState, useCallback, ReactNode } from 'react';
-import { TrackingContext } from '../contexts/TrackingContext';
+import { TrackingContext, setTrackBridge } from '../contexts/TrackingContext';
 import { projectId, publicAnonKey } from '/utils/supabase/info';
 
 const API_BASE        = `https://${projectId}.supabase.co/functions/v1/make-server-e07959ec`;
@@ -42,6 +42,18 @@ function getOS(): string {
   if (ua.includes('Linux'))                         return 'Linux';
   return 'Other';
 }
+/** Browsers whose visits should not count: robots and automated browsers
+ *  (search engines, link previews, speed tests, test scripts) and the site
+ *  owner's own browser (any browser that has signed in to the admin). */
+const BOT_UA = /bot|crawl|spider|slurp|mediapartners|facebookexternalhit|embedly|preview|headless|lighthouse|pagespeed|gtmetrix|pingdom|uptime|monitor|phantom|puppeteer|playwright|selenium|python-requests|curl|wget/i;
+export const ADMIN_BROWSER_KEY = 'fastoosh_is_admin';
+function shouldSkipTracking(): boolean {
+  try {
+    if (typeof navigator !== 'undefined' && (navigator.webdriver || BOT_UA.test(navigator.userAgent))) return true;
+    return !!(localStorage.getItem(ADMIN_BROWSER_KEY) || localStorage.getItem('admin_token'));
+  } catch { return false; }
+}
+
 function genId(): string {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 9);
 }
@@ -176,10 +188,12 @@ export function TrackingProvider({ children }: { children: ReactNode }) {
   }, []);
 
   // Keep flushRef pointing at the latest flush (needed by the init effect above)
+  // (and let plain functions record events through trackEvent)
   useEffect(() => { flushRef.current = flush; }, [flush]);
 
   // ── Track ─────────────────────────────────────────────────────────────────────
   const track = useCallback((type: string, data: Record<string, any> = {}) => {
+    if (shouldSkipTracking()) return;
     // A page_exit closes the current visit, so it never starts a new one.
     if (sidRef.current && type !== 'page_exit' && touchSession()) {
       // Back after 30+ minutes: a new visit, which starts on the current page.
@@ -197,6 +211,8 @@ export function TrackingProvider({ children }: { children: ReactNode }) {
       flush();
     }
   }, [flush, touchSession]);
+
+  useEffect(() => { setTrackBridge(track); return () => setTrackBridge(null); }, [track]);
 
   const setUser = useCallback((userId: string, email: string) => {
     userRef.current = { userId, email };

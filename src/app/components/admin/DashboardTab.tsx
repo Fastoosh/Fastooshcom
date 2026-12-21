@@ -15,11 +15,9 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { projectId, publicAnonKey } from '/utils/supabase/info';
-import { BehaviorTab } from './BehaviorTab';
 import { LeadJourney, LeadSourceBadge } from './LeadJourney';
 import type { Attribution } from '../../utils/attribution';
 import { GumroadRevenuePanel } from './GumroadRevenuePanel';
-import { VideoStatsTab } from './VideoStatsTab';
 
 const API_BASE = `https://${projectId}.supabase.co/functions/v1/make-server-e07959ec`;
 /** localStorage: when this browser last opened the dashboard. */
@@ -334,7 +332,7 @@ function VisitorsCard({ visitors, sources, onClick }: {
         <>
           <p className="text-3xl font-bold text-white tabular-nums">{visitors.d30.toLocaleString('en-US')}</p>
           <p className="text-cyan-300/60 text-xs font-medium uppercase tracking-wider mt-1">
-            Visitors · last 30 days <span className="normal-case tracking-normal ml-1"><Change now={visitors.d30} before={visitors.prev30} /></span>
+            Visits · last 30 days <span className="normal-case tracking-normal ml-1"><Change now={visitors.d30} before={visitors.prev30} /></span>
           </p>
           <div className="flex gap-6 mt-3 pt-3 border-t border-white/8">
             <div>
@@ -364,7 +362,7 @@ function SinceLastVisit({ info }: { info: SinceLast }) {
   const parts: string[] = [];
   if (info.visitors) {
     const from = info.sources.length ? ` (${info.sources.map(s => `${s.name} ${s.count}`).join(', ')})` : '';
-    parts.push(n(info.visitors, 'visitor', 'visitors') + from);
+    parts.push(n(info.visitors, 'visit', 'visits') + from);
   }
   if (info.enquiries)    parts.push(n(info.enquiries, 'project enquiry', 'project enquiries'));
   if (info.sales)        parts.push(`${n(info.sales, 'sale', 'sales')} (${fmtUSD(info.revenue)})`);
@@ -825,7 +823,7 @@ export function DashboardTab({ onNavigate }: { onNavigate?: (tab: string) => voi
   const [countriesData, setCountriesData] = useState<CountryRow[]>([]);
   const [loading,       setLoading]       = useState(true);
   const [refreshing,    setRefreshing]    = useState(false);
-  const [view,        setView]        = useState<'overview' | 'analytics' | 'revenue' | 'behavior' | 'messages' | 'videos'>('overview');
+  const [view,        setView]        = useState<'overview' | 'analytics' | 'revenue' | 'messages'>('overview');
   const [msgFilter,   setMsgFilter]   = useState<'all' | 'contact' | 'support' | 'unread' | 'tool-request'>('all');
   const [expandedMsg, setExpandedMsg] = useState<string | null>(null);
   const [marking,     setMarking]     = useState<string | null>(null);
@@ -1279,9 +1277,7 @@ export function DashboardTab({ onNavigate }: { onNavigate?: (tab: string) => voi
           { id: 'overview',  label: 'Overview',  icon: <LayoutDashboard className="w-3.5 h-3.5" /> },
           { id: 'analytics', label: 'Analytics', icon: <BarChart2 className="w-3.5 h-3.5" /> },
           { id: 'revenue',   label: 'Revenue', icon: <DollarSign className="w-3.5 h-3.5" /> },
-          { id: 'behavior',  label: 'Behavior',   icon: <Activity className="w-3.5 h-3.5" /> },
           { id: 'messages',  label: 'Messages',   icon: <Inbox className="w-3.5 h-3.5" />, badge: unreadCount },
-          { id: 'videos',    label: 'Videos',     icon: <Play  className="w-3.5 h-3.5" /> },
         ] as const).map(tab => (
           <button
             key={tab.id}
@@ -1918,12 +1914,6 @@ export function DashboardTab({ onNavigate }: { onNavigate?: (tab: string) => voi
 
       {/* ══ REVENUE VIEW (Gumroad) ═══════════════════════════════════════ */}
       {view === 'revenue' && <GumroadRevenuePanel />}
-
-      {/* ══ BEHAVIOR VIEW ════════════════════════════════════════════════ */}
-      {view === 'behavior' && <BehaviorTab />}
-
-      {/* ══ VIDEOS VIEW ══════════════════════════════════════════════════ */}
-      {view === 'videos' && <VideoStatsTab />}
 
       {/* ══ MESSAGES VIEW ════════════════════════════════════════════════ */}
       {view === 'messages' && (

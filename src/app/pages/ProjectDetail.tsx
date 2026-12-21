@@ -10,6 +10,7 @@ import { ArrowLeft, Play, Volume2 } from "lucide-react";
 import { api } from "../utils/api";
 import { projectId as supabaseProjectId, publicAnonKey } from '/utils/supabase/info';
 import { useTranslation } from 'react-i18next';
+import { trackEvent } from '../contexts/TrackingContext';
 import { fetchTranslations, deepMergeTranslations } from '../utils/translations';
 import { useCredit } from '../components/projects/ProjectShowcase';
 import { categoriesOf, categorySlug } from '../utils/projectCategories';
@@ -257,7 +258,7 @@ export function ProjectDetail() {
     setShowVideo(true);
     // Timer starts on the player's actual 'play' event, not here.
     if (!viewRecordedRef.current && idRef.current) {
-      viewRecordedRef.current = true;
+      viewRecordedRef.current = true; trackEvent('project_video_play', { projectId: idRef.current });
       fetch(`${API_BASE}/projects/${idRef.current}/video-view`, {
         method:  'POST',
         headers: { 'Authorization': `Bearer ${publicAnonKey}`, 'Content-Type': 'application/json' },
@@ -279,7 +280,7 @@ export function ProjectDetail() {
         isPlayingRef.current = true;
         if (videoVisibleRef.current && !document.hidden) playStartRef.current = Date.now();
         if (!viewRecordedRef.current && idRef.current) {
-          viewRecordedRef.current = true;
+          viewRecordedRef.current = true; trackEvent('project_video_play', { projectId: idRef.current });
           fetch(`${API_BASE}/projects/${idRef.current}/video-view`, {
             method:  'POST',
             headers: { 'Authorization': `Bearer ${publicAnonKey}`, 'Content-Type': 'application/json' },
@@ -323,7 +324,7 @@ export function ProjectDetail() {
             // the user has already unmuted this session.
             if (!audioUnmuted) setUnmutePromptVisible(true);
             if (!viewRecordedRef.current && idRef.current) {
-              viewRecordedRef.current = true;
+              viewRecordedRef.current = true; trackEvent('project_video_play', { projectId: idRef.current });
               fetch(`${API_BASE}/projects/${idRef.current}/video-view`, {
                 method:  'POST',
                 headers: { 'Authorization': `Bearer ${publicAnonKey}`, 'Content-Type': 'application/json' },
@@ -354,7 +355,7 @@ export function ProjectDetail() {
             isPlayingRef.current = true;
             if (videoVisibleRef.current && !document.hidden) playStartRef.current = Date.now();
             if (!viewRecordedRef.current && idRef.current) {
-              viewRecordedRef.current = true;
+              viewRecordedRef.current = true; trackEvent('project_video_play', { projectId: idRef.current });
               fetch(`${API_BASE}/projects/${idRef.current}/video-view`, {
                 method:  'POST',
                 headers: { 'Authorization': `Bearer ${publicAnonKey}`, 'Content-Type': 'application/json' },

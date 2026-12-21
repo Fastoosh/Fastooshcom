@@ -22,11 +22,12 @@ import { invalidateSiteSettingsCache } from '../components/shared/SeoHead';
 import { bustApiCache } from '../utils/api';
 import { StyleTab } from '../components/admin/StyleTab';
 import { TranslationTab } from '../components/admin/TranslationTab';
-import { ReferrersTab } from '../components/admin/ReferrersTab';
+import { VisitorsTab } from '../components/admin/VisitorsTab';
 import { ResetTab } from '../components/admin/ResetTab';
 import { GuideTab } from '../components/admin/GuideTab';
 import { LegalTab } from '../components/admin/LegalTab';
 import { BroadcastTab } from '../components/admin/BroadcastTab';
+import { ADMIN_BROWSER_KEY } from '../components/TrackingProvider';
 import { ToolRequestsTab } from '../components/admin/ToolRequestsTab';
 import { ScrollingGradientBackground } from '../components/shared/ScrollingGradientBackground';
 import { API_BASE, createSlug, type Project, type Tool, type TeamMember, type Settings, ADMIN_NAV, ADMIN_TAB_VALUES, fetchAdminProjects, fetchWithRetry } from '../components/admin/adminShared';
@@ -213,6 +214,8 @@ export function Admin() {
 
       setNetworkError(false);
       setAuthChecking(false);
+      // This browser belongs to the site owner: its visits are not counted.
+      try { localStorage.setItem(ADMIN_BROWSER_KEY, '1'); } catch { /* private mode */ }
       loadData();
     } catch (error) {
       // Network-level failure (edge function cold-start, brief redeployment, etc.)
@@ -926,7 +929,7 @@ export function Admin() {
 
           {/* TRAFFIC TAB */}
           <TabsContent value="traffic">
-            <ReferrersTab />
+            <VisitorsTab />
           </TabsContent>
 
           {/* LEGAL TAB */}

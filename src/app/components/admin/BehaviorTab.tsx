@@ -519,14 +519,21 @@ function FunnelSteps({ funnel }: { funnel: FunnelStep[] }) {
 }
 
 // ── Main Component ─────────────────────────────────────────────────────────────
-export function BehaviorTab() {
+export type VisitRange = '24h' | '7d' | '30d' | '90d' | 'all';
+
+/** `range`: set from outside (the Visitors screen), which then hides the date
+ *  buttons. `journeysOnly`: only the visit-by-visit parts (the totals, funnel,
+ *  pages and devices are shown elsewhere on that screen). */
+export function BehaviorTab({ range, journeysOnly = false }: { range?: VisitRange; journeysOnly?: boolean } = {}) {
   const [data,    setData]    = useState<BehaviorData | null>(null);
   const [loading, setLoading] = useState(false);
   const [page,    setPage]    = useState(1);
   const [activeSection, setActiveSection] = useState<'overview' | 'heatmap'>('overview');
 
   // Filters
-  const [dateRange,   setDateRange]   = useState<'24h' | '7d' | '30d' | '90d' | 'all'>('30d');
+  const [ownRange,    setDateRange]   = useState<VisitRange>('30d');
+  const dateRange = range ?? ownRange;
+  useEffect(() => { setPage(1); }, [range]);
   const [deviceFilter, setDeviceFilter] = useState('all');
   const [stageFilter,  setStageFilter]  = useState('all');
   const [convFilter,   setConvFilter]   = useState('all');
@@ -581,7 +588,7 @@ export function BehaviorTab() {
   ) ?? [];
 
   const summary = data?.summary;
-  const hasFilters = dateRange !== '30d' || deviceFilter !== 'all' || stageFilter !== 'all' || convFilter !== 'all';
+  const hasFilters = (!range && dateRange !== '30d') || deviceFilter !== 'all' || stageFilter !== 'all' || convFilter !== 'all';
 
   const clearFilters = () => {
     setDateRange('30d'); setDeviceFilter('all'); setStageFilter('all'); setConvFilter('all');
@@ -598,9 +605,9 @@ export function BehaviorTab() {
             <Activity className="w-5 h-5 text-purple-400" />
           </div>
           <div>
-            <h3 className="text-white font-bold text-lg">User Behavior</h3>
+            <h3 className="text-white font-bold text-lg">{journeysOnly ? 'Visit by visit' : 'User Behavior'}</h3>
             <p className="text-white/30 text-xs">
-              {data ? `${data.total.toLocaleString()} sessions tracked` : 'Tracking visitor journeys'}
+              {data ? `${data.total.toLocaleString()} visit${data.total === 1 ? '' : 's'}` : 'Tracking visitor journeys'}
             </p>
           </div>
         </div>
@@ -615,15 +622,15 @@ export function BehaviorTab() {
 
       {/* ── Filter Bar ────────────────────────────────────────────────────── */}
       <div className="flex flex-wrap gap-2 items-center">
-        {/* Date range */}
-        <div className="flex gap-0.5 p-0.5 rounded-lg bg-white/5 border border-white/8">
+        {/* Date range (hidden when the Visitors screen sets it) */}
+        {!range && <div className="flex gap-0.5 p-0.5 rounded-lg bg-white/5 border border-white/8">
           {(['24h', '7d', '30d', '90d', 'all'] as const).map(r => (
             <button key={r} onClick={() => { setDateRange(r); setPage(1); }}
               className={`px-3 py-1 rounded-md text-xs font-medium transition-all ${dateRange === r ? 'bg-purple-500/20 text-purple-300' : 'text-white/30 hover:text-white/60'}`}>
               {r === 'all' ? 'All time' : r}
             </button>
           ))}
-        </div>
+        </div>}
 
         {/* Device */}
         <AdminSelect
@@ -658,8 +665,8 @@ export function BehaviorTab() {
           onChange={v => { setConvFilter(v); setPage(1); }}
           options={[
             { value: 'all',           label: 'All outcomes' },
-            { value: 'converted',     label: 'Converted' },
-            { value: 'not_converted', label: 'Not converted' },
+            { value: 'converted',     label: 'Bought a tool' },
+            { value: 'not_converted', label: "Didn't buy" },
           ]}
           className="w-40"
         />
@@ -682,10 +689,11 @@ export function BehaviorTab() {
 
       {data && (
         <>
+          {!journeysOnly && (<>
           {/* ── Summary KPI row ──────────────────────────────────────────── */}
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
             {[
-              { label: 'Sessions',     value: summary!.totalSessions.toLocaleString(), icon: <Users className="w-4 h-4" />,      color: C.purple },
+              { label: 'Visits',       value: summary!.totalSessions.toLocaleString(), icon: <Users className="w-4 h-4" />,      color: C.purple },
               { label: 'Bounce Rate',  value: `${summary!.bounceRate}%`,                icon: <AlertTriangle className="w-4 h-4" />, color: C.red    },
               { label: 'Avg Pages',    value: `${summary!.avgPageViews}`,               icon: <Globe className="w-4 h-4" />,        color: C.blue   },
               { label: 'Avg Duration', value: fmtDur(summary!.avgDuration),             icon: <Clock className="w-4 h-4" />,        color: C.cyan   },
@@ -834,6 +842,8 @@ export function BehaviorTab() {
             </GlassCard>
           </div>
 
+          </>)}
+
           {/* ── Tool Conversion Funnel ──────────────────────────────────── */}
           {data.toolFunnel.length > 0 && (
             <GlassCard className="p-5">
@@ -901,7 +911,7 @@ export function BehaviorTab() {
             <div className="flex items-center justify-between flex-wrap gap-3 mb-5">
               <div className="flex items-center gap-2">
                 <ListFilter className="w-4 h-4 text-purple-400" />
-                <h3 className="text-white font-semibold">Sessions</h3>
+                <h3 className="text-white font-semibold">Visits</h3>
                 <span className="text-white/25 text-xs">({data.total} total)</span>
               </div>
               {/* Email search */}
@@ -920,7 +930,7 @@ export function BehaviorTab() {
             {filteredSessions.length === 0 ? (
               <div className="py-10 text-center">
                 <Users className="w-8 h-8 text-white/10 mx-auto mb-2" />
-                <p className="text-white/25 text-sm">No sessions match your filters</p>
+                <p className="text-white/25 text-sm">No visits match your filters</p>
               </div>
             ) : (
               <div className="space-y-2">

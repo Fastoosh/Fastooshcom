@@ -15,6 +15,13 @@ export interface TrackingCtx {
   flushOnExit: () => void;
 }
 
+// Lets plain functions (video stat helpers and the like) record an event
+// without the hook. The provider plugs its track() in here.
+let bridge: TrackFn | null = null;
+export function setTrackBridge(fn: TrackFn | null) { bridge = fn; }
+/** Record a visitor event from outside a React component. */
+export function trackEvent(type: string, data: Record<string, any> = {}) { bridge?.(type, data); }
+
 export const TrackingContext = createContext<TrackingCtx>({
   sessionId: '',
   track:   () => {},

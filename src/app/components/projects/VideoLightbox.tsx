@@ -11,6 +11,7 @@ import { trackableKind, useVideoWatchTracking } from '../../hooks/useVideoWatchT
 import { detectVideoProvider, getBunnyEmbedUrl, getBunnyVideoGuid, getVimeoId, getYouTubeId } from '../../utils/videoProvider';
 import { getStreamShape } from '../../utils/bunnyStream';
 import { ProjectVideoGrid } from './ProjectVideoGrid';
+import { trackEvent } from '../../contexts/TrackingContext';
 
 export interface LightboxItem {
   /** The video to open with. */
@@ -36,6 +37,7 @@ function playerUrl(url: string): string {
 /** `url` is the video on screen; gallery videos are counted apart from the main one. */
 function report(item: LightboxItem, url: string, body: Record<string, unknown>, isPlay: boolean) {
   const isMain = url === item.videos[0];
+  if (isPlay) trackEvent('project_video_play', { projectId: item.projectId, title: item.title });
   const path = isMain ? 'video-view' : 'gallery-play';
   const payload = isMain ? { addView: isPlay, ...body } : { url, addPlay: isPlay, ...body };
   fetch(`${API_BASE}/projects/${item.projectId}/${path}`, {
@@ -95,6 +97,8 @@ export function VideoLightbox({ items, index, byProject, onIndex, onClose }: {
   const grid = useRef<HTMLElement>(null);
   const smooth = (): ScrollBehavior => window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
   useEffect(() => { scroller.current?.scrollTo({ top: 0 }); }, [index]);
+  // A project opened in this window counts like opening its page.
+  useEffect(() => { trackEvent('project_open', { projectId: item.projectId, title: item.title }); }, [item.projectId, item.title]);
   const rtl = i18n.language === 'ar';
   const step = (d: number) => { setPicked(null); onIndex((index + d + items.length) % items.length); };
   const round = 'w-11 h-11 rounded-full text-white flex items-center justify-center shrink-0 cursor-pointer';
