@@ -901,7 +901,7 @@ export function Admin() {
                   <button
                     key={item.value}
                     onClick={() => { setActiveTab(item.value); setNavOpen(false); window.scrollTo({ top: 0 }); }}
-                    className={`w-full text-left px-3 py-2.5 lg:py-2 rounded-lg text-sm transition-all ${
+                    className={`w-full flex items-center gap-2.5 text-left px-3 py-2.5 lg:py-2 rounded-lg text-sm transition-all ${
                       activeTab === item.value
                         ? item.danger
                           ? 'bg-red-500/15 text-red-300 font-semibold'
@@ -911,9 +911,10 @@ export function Admin() {
                           : 'text-white/50 hover:bg-white/6 hover:text-white/80'
                     }`}
                   >
-                    {item.label}
+                    <item.icon className={`w-4 h-4 shrink-0 ${activeTab === item.value ? 'opacity-100' : 'opacity-70'}`} strokeWidth={1.75} aria-hidden />
+                    <span className="truncate">{item.label}</span>
                     {item.value === 'messages' && inboxUnread > 0 && (
-                      <span className="ml-2 inline-flex min-w-[18px] h-[18px] px-1 rounded-full bg-red-500 text-white text-[10px] font-bold items-center justify-center align-middle">
+                      <span className="ml-auto inline-flex min-w-[18px] h-[18px] px-1 rounded-full bg-red-500 text-white text-[10px] font-bold items-center justify-center align-middle">
                         {inboxUnread > 99 ? '99+' : inboxUnread}
                       </span>
                     )}

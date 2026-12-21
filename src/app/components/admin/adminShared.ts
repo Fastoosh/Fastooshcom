@@ -1,5 +1,11 @@
 // Types and helpers shared by the admin screens — split out of pages/Admin.tsx.
 import { type StudioProfile } from './StudioProfileEditor';
+import {
+  LayoutDashboard, Clapperboard, Wrench, Users, House, FileText, Star, Puzzle,
+  Inbox, ChartColumn, Target, KeyRound, Megaphone,
+  Image as ImageIcon, Search, Palette, Languages, BookOpen, Settings as SettingsIcon, Scale, History, TriangleAlert,
+  type LucideIcon,
+} from 'lucide-react';
 import { projectId, publicAnonKey } from '/utils/supabase/info';
 
 export const API_BASE = `https://${projectId}.supabase.co/functions/v1/make-server-e07959ec`;
@@ -138,38 +144,40 @@ export interface Settings {
 
 // Admin sidebar navigation (shared by the desktop sidebar, the mobile drawer
 // and the mobile top bar's current-section title).
-export const ADMIN_NAV: { label: string; items: { value: string; label: string; danger?: boolean }[] }[] = [
+export type AdminNavItem = { value: string; label: string; icon: LucideIcon; danger?: boolean };
+export const ADMIN_NAV: { label: string; items: AdminNavItem[] }[] = [
   { label: 'Content', items: [
-    { value: 'dashboard', label: 'Dashboard' },
-    { value: 'projects',  label: 'Projects' },
-    { value: 'tools',     label: 'Tools' },
-    { value: 'team',      label: 'Team' },
-    { value: 'home',      label: 'Home' },
-    { value: 'workwithus', label: 'Page Text' },
-    { value: 'reviews',   label: 'Reviews' },
-    { value: 'usecases',  label: '🧩 Use cases' },
-  ]},
+    { value: 'dashboard',  label: 'Dashboard',  icon: LayoutDashboard },
+    { value: 'projects',   label: 'Projects',   icon: Clapperboard },
+    { value: 'tools',      label: 'Tools',      icon: Wrench },
+    { value: 'team',       label: 'Team',       icon: Users },
+    { value: 'home',       label: 'Home',       icon: House },
+    { value: 'workwithus', label: 'Page Text',  icon: FileText },
+    { value: 'reviews',    label: 'Reviews',    icon: Star },
+    { value: 'usecases',   label: 'Use cases',  icon: Puzzle },
+  ] },
   { label: 'Audience', items: [
-    { value: 'messages',  label: '📥 Inbox' },
-    { value: 'traffic',   label: '👥 Visitors' },
-    { value: 'leads',     label: '🎯 Leads' },
-    { value: 'licenses',  label: '🔑 Licenses' },
-    { value: 'broadcast', label: '📣 Broadcast' },
-  ]},
+    { value: 'messages',  label: 'Inbox',     icon: Inbox },
+    { value: 'traffic',   label: 'Visitors',  icon: ChartColumn },
+    { value: 'leads',     label: 'Leads',     icon: Target },
+    { value: 'licenses',  label: 'Licenses',  icon: KeyRound },
+    { value: 'broadcast', label: 'Broadcast', icon: Megaphone },
+  ] },
   { label: 'Site', items: [
-    { value: 'media',        label: '🖼️ Media' },
-    { value: 'seo',          label: 'SEO' },
-    { value: 'style',        label: 'Style' },
-    { value: 'translations', label: '🌍 Translations' },
-    { value: 'guide',        label: '📖 Guide' },
-    { value: 'settings',     label: 'Settings' },
-    { value: 'legal',        label: '⚖️ Legal' },
-    { value: 'activity',     label: '🕘 Activity' },
-  ]},
+    { value: 'media',        label: 'Media',        icon: ImageIcon },
+    { value: 'seo',          label: 'SEO',          icon: Search },
+    { value: 'style',        label: 'Style',        icon: Palette },
+    { value: 'translations', label: 'Translations', icon: Languages },
+    { value: 'guide',        label: 'Guide',        icon: BookOpen },
+    { value: 'settings',     label: 'Settings',     icon: SettingsIcon },
+    { value: 'legal',        label: 'Legal',        icon: Scale },
+    { value: 'activity',     label: 'Activity',     icon: History },
+  ] },
   { label: 'Danger', items: [
-    { value: 'reset', label: '⚠️ Reset', danger: true },
-  ]},
+    { value: 'reset', label: 'Reset', icon: TriangleAlert, danger: true },
+  ] },
 ];
+
 export const ADMIN_TAB_VALUES = new Set(ADMIN_NAV.flatMap(g => g.items.map(i => i.value)));
 
 export async function fetchWithRetry(url: string, options: RequestInit, retries = 1): Promise<Response> {
