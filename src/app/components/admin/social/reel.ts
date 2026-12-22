@@ -2,7 +2,7 @@
 // A "recipe" says which moments of which films play in which tile, and how
 // they change. The same recipe renders in every format.
 import {
-  ALL_FORMATS, CanvasSink, Input, UrlSource,
+  ALL_FORMATS, CanvasSink, CustomSource, Input, UrlSource,
   type InputVideoTrack,
 } from 'mediabunny';
 import { BUNNY_CDN_HOSTNAME, getBunnyVideoGuid } from '../../../utils/videoProvider';
@@ -55,19 +55,80 @@ export const mp4For = (video: string, tileWidth: number) => {
   return { guid, url: (q: number) => `https://${BUNNY_CDN_HOSTNAME}/${guid}/play_${q}p.mp4`, height: h };
 };
 
+/** Reads a film in 256 KiB blocks, fetching only the blocks asked for.
+ *  The usual reader fetches ahead by up to 8 MiB, which is right for playing a
+ *  film through but wastes most of the download when only a second or two of
+ *  each film is needed, as in a reel. */
+const BLOCK = 256 * 1024;
+function blockSource(url: string) {
+  const blocks = new Map<number, Promise<Uint8Array>>();
+  let size = 0;
+  const fetchRun = async (a: number, b: number) => {
+    const to = Math.min(size, (b + 1) * BLOCK) - 1;
+    for (let attempt = 0; ; attempt++) {
+      try {
+        const res = await fetch(url, { headers: { Range: `bytes=${a * BLOCK}-${to}` } });
+        if (res.status !== 206) throw new Error(`${res.status}`);
+        return new Uint8Array(await res.arrayBuffer());
+      } catch (e) { if (attempt >= 2) throw e; await new Promise(go => setTimeout(go, 500 * (attempt + 1))); }
+    }
+  };
+  const want = (a: number, b: number) => {
+    for (let i = a; i <= b; i++) {
+      if (blocks.has(i)) continue;
+      let j = i;
+      while (j < b && !blocks.has(j + 1)) j++;
+      const first = i, run = fetchRun(i, j);
+      for (let k = i; k <= j; k++) {
+        const p = run.then(buf => buf.subarray((k - first) * BLOCK, (k - first + 1) * BLOCK));
+        p.catch(() => blocks.delete(k));
+        blocks.set(k, p);
+      }
+      i = j;
+    }
+    // Keep at most 64 blocks (16 MiB) per film; the oldest go first.
+    for (const k of blocks.keys()) { if (blocks.size <= 64) break; if (k < a || k > b) blocks.delete(k); }
+  };
+  return new CustomSource({
+    // Bunny does not let the page read Content-Range, so the size comes from HEAD.
+    getSize: async () => {
+      const res = await fetch(url, { method: 'HEAD' });
+      size = Number(res.headers.get('Content-Length'));
+      if (!res.ok || !size) throw new Error('No file size');
+      return size;
+    },
+    read: async (start, end) => {
+      const a = Math.floor(start / BLOCK), b = Math.floor((end - 1) / BLOCK);
+      want(a, b);
+      const parts = await Promise.all(Array.from({ length: b - a + 1 }, (_, n) => blocks.get(a + n)!));
+      // Always a copy: the reader may take over the bytes it is given.
+      if (a === b) return parts[0].slice(start - a * BLOCK, end - a * BLOCK);
+      const out = new Uint8Array(end - start);
+      parts.forEach((part, n) => {
+        const at = (a + n) * BLOCK;
+        const from = Math.max(start, at), to = Math.min(end, at + part.length);
+        if (to > from) out.set(part.subarray(from - at, to - at), from - start);
+      });
+      return out;
+    },
+    maxCacheSize: 4 * 2 ** 20,
+  });
+}
+
 const inputs = new Map<string, Promise<{ input: Input; track: InputVideoTrack; duration: number }>>();
-/** Opens a film, trying a smaller size when Bunny did not make the one asked. */
-export function openVideo(video: string, tileWidth: number) {
+/** Opens a film, trying a smaller size when Bunny did not make the one asked.
+ *  `short`: only short moments will be read (see blockSource). */
+export function openVideo(video: string, tileWidth: number, short = false) {
   const m = mp4For(video, tileWidth);
   if (!m) return Promise.reject(new Error('Not a Bunny video'));
-  const key = `${m.guid}@${m.height}`;
+  const key = `${m.guid}@${m.height}${short ? ' short' : ''}`;
   if (!inputs.has(key)) {
     inputs.set(key, (async () => {
       const tries = [m.height, ...HEIGHTS.filter(h => h !== m.height).sort((a, b) => Math.abs(a - m.height) - Math.abs(b - m.height))];
       let last: unknown;
       for (const h of tries) {
         try {
-          const input = new Input({ formats: ALL_FORMATS, source: new UrlSource(m.url(h)) });
+          const input = new Input({ formats: ALL_FORMATS, source: short ? blockSource(m.url(h)) : new UrlSource(m.url(h)) });
           const track = await input.getPrimaryVideoTrack();
           if (!track) throw new Error('No picture');
           return { input, track, duration: await input.computeDuration() };

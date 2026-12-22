@@ -1,9 +1,10 @@
 // Showreel: the best shots of chosen films, one after another, each cut on a
 // beat of the music. Shots come from the same quick look at the films as the
 // social videos (reel.ts: movement, black or blank frames, tiny pictures).
-import { AudioBufferSource, BufferTarget, CanvasSink, CanvasSource, Mp4OutputFormat, Output, QUALITY_HIGH, getFirstEncodableAudioCodec } from 'mediabunny';
+import { AudioBufferSource, BufferTarget, CanvasSink, CanvasSource, EncodedPacketSink, Mp4OutputFormat, Output, QUALITY_HIGH, getFirstEncodableAudioCodec } from 'mediabunny';
 import { FORMATS, alike, openVideo, type Analysis, type Format } from '../social/reel';
 import { isBlocked, isFavourite } from '../social/shotPrefs';
+import { holdThumbnails } from '../social/frames';
 import { drawCard, easeOut, fitSize, fontOf, type Ctx, type Story } from '../social/story';
 
 // ── Shots ────────────────────────────────────────────────────────────────────
@@ -287,14 +288,41 @@ export function drawReel(ctx: Ctx, r: Reel, t: number, frame: (i: number) => Can
 type Frame = { canvas: HTMLCanvasElement | OffscreenCanvas; timestamp: number };
 type Reader = { it: AsyncGenerator<Frame>; current: Frame | null; next: Frame | null; done: boolean };
 
-/** Frames of each cut, decoded forward once; the next cut opens a little early. */
-export function reelFrames(r: Reel, width = 1920) {
+/** Frames of each cut, decoded forward once; the next cut opens a little early.
+ *  Downloading the films is what takes the time, not decoding. So the films
+ *  are read in small blocks (openVideo `short`), the bytes of the next `ahead`
+ *  cuts are downloaded early (no decoder for them yet), and only the current
+ *  cut and the next one decode. */
+export function reelFrames(r: Reel, width = 1920, ahead = 3) {
   const { cuts } = cutTimes(r);
   const readers = new Map<number, Promise<Reader>>();
+  const warmed = new Map<number, Promise<void>>();
+  // Downloads go two at a time in time order: started all together they share
+  // the bandwidth and the next cut arrives last.
+  let lanes = 0;
+  const queue: (() => void)[] = [];
+  const lane = () => new Promise<void>(go => { if (lanes < 2) { lanes++; go(); } else queue.push(go); });
+  const free = () => { const go = queue.shift(); if (go) go(); else lanes--; };
+  const warm = (i: number) => {
+    if (!warmed.has(i)) warmed.set(i, (async () => {
+      await lane();
+      try {
+      const { track } = await openVideo(r.cuts[i].video, width, true);
+      const sink = new EncodedPacketSink(track);
+      const start = Math.max(0, r.cuts[i].start - 0.05);
+      const length = cuts[i].to - cuts[i].from + (i === cuts.length - 1 ? 0.5 : 0.1);
+      const first = await sink.getKeyPacket(start), last = await sink.getPacket(start + length);
+      if (!first) return;
+      for await (const _ of sink.packets(first, last ?? undefined)) { /* only fills the download cache */ }
+      } finally { free(); }
+    })().catch(() => {}));
+    return warmed.get(i)!;
+  };
   const open = (i: number) => {
     if (!readers.has(i)) readers.set(i, (async () => {
-      const { track } = await openVideo(r.cuts[i].video, width);
-      const it = new CanvasSink(track, width < 1920 ? { width: Math.round(width / 2) * 2, height: Math.round((width * 9) / 32) * 2, fit: 'cover' } : {}).canvases(Math.max(0, r.cuts[i].start - 0.05)) as AsyncGenerator<Frame>;
+      await warm(i);
+      const { track } = await openVideo(r.cuts[i].video, width, true);
+      const it = new CanvasSink(track, { poolSize: 4, ...(width < 1920 ? { width: Math.round(width / 2) * 2, height: Math.round((width * 9) / 32) * 2, fit: 'cover' as const } : {}) }).canvases(Math.max(0, r.cuts[i].start - 0.05)) as AsyncGenerator<Frame>;
       const first = await it.next();
       const second = first.done ? null : await it.next();
       return { it, current: first.done ? null : first.value, next: second && !second.done ? second.value : null, done: !second || !!second.done };
@@ -307,8 +335,9 @@ export function reelFrames(r: Reel, width = 1920) {
     if (i < 0 && cuts.length && t < cuts[cuts.length - 1].to + 0.4) i = cuts.length - 1;
     if (i < 0) return { i: -1, img: null };
     for (const [j, rd] of readers) if (j < i) { readers.delete(j); rd.then(x => x.it.return(undefined)).catch(() => {}); }
-    // The next two cuts open ahead: short cuts would not have time to seek.
-    for (const j of [i + 1, i + 2]) if (j < cuts.length && cuts[j].from - t < 2.5) open(j).catch(() => {});
+    // Download ahead; decode only the next cut (short cuts would not have time to seek).
+    for (let j = i + 1; j <= i + ahead && j < cuts.length; j++) warm(j);
+    if (i + 1 < cuts.length && cuts[i + 1].from - t < 2.5) open(i + 1).catch(() => {});
     const reader = await open(i).catch(() => null);
     if (!reader) return { i, img: null };
     const at = r.cuts[i].start + (t - cuts[i].from);
@@ -339,7 +368,8 @@ export async function exportReel(r: Reel, opts: { extras?: ReelExtras; music?: A
   const audio = audioCodec ? new AudioBufferSource({ codec: audioCodec, bitrate: QUALITY_HIGH }) : null;
   if (audio) output.addAudioTrack(audio);
   await output.start();
-  const frames = reelFrames(r);
+  const release = holdThumbnails();
+  const frames = reelFrames(r, 1920, 8);
   const count = Math.max(1, Math.round(reelLength(r) * fps));
   try {
     for (let f = 0; f < count; f++) {
@@ -355,7 +385,7 @@ export async function exportReel(r: Reel, opts: { extras?: ReelExtras; music?: A
   } catch (e) {
     await output.cancel().catch(() => {});
     throw e;
-  } finally { frames.close(); }
+  } finally { frames.close(); release(); }
   const buffer = (output.target as BufferTarget).buffer!;
   return { blob: new Blob([buffer], { type: 'video/mp4' }), seconds: (performance.now() - began) / 1000, size: buffer.byteLength };
 }

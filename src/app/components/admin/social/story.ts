@@ -5,6 +5,7 @@
 // makes the MP4, so the preview and the file are the same pictures.
 import { AudioBufferSource, BufferTarget, CanvasSource, Mp4OutputFormat, Output, QUALITY_HIGH, getFirstEncodableAudioCodec } from 'mediabunny';
 import { decodedFrames, drawFrame, layout, totalLength, type Cell, type Frames, type Recipe } from './reel';
+import { holdThumbnails } from './frames';
 
 export type LabelWhen = 'off' | 'start' | 'all';
 
@@ -264,6 +265,7 @@ export async function exportMp4(r: Recipe, opts: { fps?: number; extras?: Extras
   const audio = audioCodec ? new AudioBufferSource({ codec: audioCodec, bitrate: QUALITY_HIGH }) : null;
   if (audio) output.addAudioTrack(audio);
   await output.start();
+  const release = holdThumbnails();
   const frames = framesFor(r);
   const count = Math.max(1, Math.round(sceneLength(r) * fps));
   const extras: Extras = { ...opts.extras };
@@ -287,7 +289,7 @@ export async function exportMp4(r: Recipe, opts: { fps?: number; extras?: Extras
   } catch (e) {
     await output.cancel().catch(() => {});
     throw e;
-  } finally { frames.close(); }
+  } finally { frames.close(); release(); }
   const buffer = (output.target as BufferTarget).buffer!;
   return { blob: new Blob([buffer], { type: 'video/mp4' }), seconds: (performance.now() - began) / 1000, size: buffer.byteLength };
 }
