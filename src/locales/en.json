@@ -626,6 +626,9 @@
     "decline": "Don't record my visits",
     "settings": "Privacy choices",
     "nowAccepted": "Your visits are recorded.",
-    "nowDeclined": "Your visits are not recorded."
+    "nowDeclined": "Your visits are not recorded.",
+    "policyTitle": "Your choice about visit statistics",
+    "policyText": "On your first visit, a small box at the bottom of the page lets you choose. If you choose “Don't record my visits”, the site stops recording your visits in this browser and deletes the visit ID it had stored. Messages you send us still include the page you sent them from. You can change your choice at any time with “Privacy choices” at the bottom of every page, or with the button below.",
+    "policyButton": "Change my choice"
   }
 }

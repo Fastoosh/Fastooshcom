@@ -626,6 +626,9 @@
     "decline": "Ne pas enregistrer mes visites",
     "settings": "Choix de confidentialité",
     "nowAccepted": "Vos visites sont enregistrées.",
-    "nowDeclined": "Vos visites ne sont pas enregistrées."
+    "nowDeclined": "Vos visites ne sont pas enregistrées.",
+    "policyTitle": "Votre choix sur les statistiques de visite",
+    "policyText": "Lors de votre première visite, un petit encadré en bas de la page vous permet de choisir. Si vous choisissez « Ne pas enregistrer mes visites », le site arrête d'enregistrer vos visites dans ce navigateur et supprime l'identifiant de visite qu'il avait gardé. Les messages que vous nous envoyez indiquent toujours la page depuis laquelle ils ont été envoyés. Vous pouvez changer d'avis à tout moment avec « Choix de confidentialité » en bas de chaque page, ou avec le bouton ci-dessous.",
+    "policyButton": "Changer mon choix"
   }
 }

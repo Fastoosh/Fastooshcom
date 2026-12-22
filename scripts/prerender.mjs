@@ -702,6 +702,8 @@ async function main() {
       ${(home?.turnaroundRows || []).length ? h2('Typical turnaround') + list(home.turnaroundRows.map(r => `${esc(r.label)} — ${esc(r.time)}`)) : ''}`,
   }, sitemap: { priority: '0.7' } });
 
+  // Shown on /privacy under the Legal text (same words as consent.policy* in src/locales/en.json).
+  const PRIVACY_CHOICE = `<h2>${esc("Your choice about visit statistics")}</h2><p>${esc("On your first visit, a small box at the bottom of the page lets you choose. If you choose “Don't record my visits”, the site stops recording your visits in this browser and deletes the visit ID it had stored. Messages you send us still include the page you sent them from. You can change your choice at any time with “Privacy choices” at the bottom of every page, or with the button below.")}</p>`;
   // ── Legal ──
   for (const [route, key, label, field] of [
     ['/terms', 'terms', 'Terms of Service', 'termsContent'],
@@ -714,7 +716,7 @@ async function main() {
       title: `${label} | Fastoosh`, description: clip(content || `${label} for Fastoosh.`, 160),
       canonical: url(route), image: DEFAULT_IMAGE, jsonLd: [crumbs([['Home', '/'], [label, route]])],
       // Admin-written HTML (headings, paragraphs, lists) — kept as-is.
-      body: `<h1 style="color:#fff;font-size:30px">${esc(label)}</h1>${content.replace(/<script[\s\S]*?<\/script>/gi, '')}`,
+      body: `<h1 style="color:#fff;font-size:30px">${esc(label)}</h1>${content.replace(/<script[\s\S]*?<\/script>/gi, '')}${key === 'privacy' ? PRIVACY_CHOICE : ''}`,
     }, sitemap: { priority: '0.2' } });
   }
 

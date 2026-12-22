@@ -6,11 +6,12 @@ import { Shield } from 'lucide-react';
 import { api } from '../utils/api';
 import { useTranslation } from 'react-i18next';
 import { fetchTranslations } from '../utils/translations';
+import { openConsentSettings } from '../utils/consent';
 
 export function Privacy() {
   const [content, setContent] = useState<string>('');
   const [loading, setLoading] = useState(true);
-  const { i18n } = useTranslation();
+  const { t, i18n } = useTranslation();
   const lang = i18n.language;
 
   useEffect(() => {
@@ -171,6 +172,20 @@ export function Privacy() {
                 dangerouslySetInnerHTML={{ __html: content }}
               />
             )}
+            {/* Always shown, whatever the Legal text says: how to turn visit statistics off. */}
+            <section id="visit-choice" className="mt-10 pt-8 border-t border-white/10">
+              <h2 className="text-2xl font-bold mb-4 bg-gradient-to-r from-green-400 to-emerald-400 bg-clip-text text-transparent">
+                {t('consent.policyTitle')}
+              </h2>
+              <p className="text-white/70 leading-relaxed mb-5">{t('consent.policyText')}</p>
+              <button
+                type="button"
+                onClick={openConsentSettings}
+                className="px-4 py-2 rounded-lg border border-green-500/40 bg-green-500/10 text-green-300 text-sm font-semibold hover:bg-green-500/20 transition-colors"
+              >
+                {t('consent.policyButton')}
+              </button>
+            </section>
           </GlassCard>
         </motion.div>
       </div>
