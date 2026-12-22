@@ -28,6 +28,7 @@ import { useTracker } from '../hooks/useTracker';
 import { useTranslation } from 'react-i18next';
 import { fetchTranslations, deepMergeTranslations } from '../utils/translations';
 import { api } from '../utils/api';
+import { ToolPreview, hasToolPreview } from '../components/tools/ToolPreview';
 
 const API_BASE = `https://${projectId}.supabase.co/functions/v1/make-server-e07959ec`;
 
@@ -2139,6 +2140,14 @@ export function ToolDetail() {
             )}
           </div>
         </motion.div>
+
+        {/* ── See it work: an animated copy of the tool's window ─────────────── */}
+        {hasToolPreview(tool.slug) && (
+          <section className="mb-20">
+            <SectionLabel>{t('tools.preview.title')}</SectionLabel>
+            <ToolPreview slug={tool.slug} />
+          </section>
+        )}
 
         {/* ── Demo video ────────────────────────────────────────────────────── */}
         <div id="demo-section">

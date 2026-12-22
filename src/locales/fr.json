@@ -344,6 +344,55 @@
       "Free": "Gratuit",
       "Pro": "Pro",
       "Studio": "Studio"
+    },
+    "preview": {
+      "title": "Voir comment ça marche",
+      "pause": "Mettre l’aperçu en pause",
+      "play": "Lancer l’aperçu",
+      "fastoosh-data-automator": [
+        {
+          "title": "Importez vos données",
+          "text": "Chargez un Google Sheet, un fichier Excel, CSV ou JSON. Chaque ligne devient une version."
+        },
+        {
+          "title": "Reliez-les à votre template",
+          "text": "Associez chaque colonne à un calque texte, image ou couleur de votre composition."
+        },
+        {
+          "title": "Générez",
+          "text": "Un clic crée une composition pour chaque ligne, nommée d’après vos données."
+        },
+        {
+          "title": "Récupérez chaque version",
+          "text": "Chaque composition est prête à vérifier, modifier ou envoyer dans la file de rendu."
+        },
+        {
+          "title": "Laissez-le tourner seul",
+          "text": "Le watcher rend les nouvelles lignes marquées « ready » et écrit « done » dans la feuille."
+        }
+      ],
+      "cep-packager": [
+        {
+          "title": "Choisissez votre extension",
+          "text": "Sélectionnez le dossier de l’extension et le mode de diffusion : .jsxbin protégé ou .jsx ouvert."
+        },
+        {
+          "title": "Vérifiez le manifest",
+          "text": "Il repère les références qui casseraient le build et les corrige pour vous."
+        },
+        {
+          "title": "Ajoutez un certificat",
+          "text": "Utilisez votre fichier P12, ou créez-en un auto-signé en quelques champs."
+        },
+        {
+          "title": "Signez et compilez",
+          "text": "ZXPSignCmd signe le paquet, avec un horodatage DigiCert."
+        },
+        {
+          "title": "Récupérez votre .zxp",
+          "text": "Un fichier signé, prêt à installer, avec sa taille et sa somme SHA-256."
+        }
+      ]
     }
   },
   "workWithUs": {

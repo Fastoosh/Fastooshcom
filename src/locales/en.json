@@ -344,6 +344,55 @@
       "Free": "Free",
       "Pro": "Pro",
       "Studio": "Studio"
+    },
+    "preview": {
+      "title": "See it work",
+      "pause": "Pause the preview",
+      "play": "Play the preview",
+      "fastoosh-data-automator": [
+        {
+          "title": "Bring your data",
+          "text": "Load a Google Sheet, Excel, CSV or JSON file. Each row becomes one version."
+        },
+        {
+          "title": "Link it to your template",
+          "text": "Match each column to a text, image or colour layer in your comp."
+        },
+        {
+          "title": "Generate",
+          "text": "One click builds a comp for every row, named from your data."
+        },
+        {
+          "title": "Get every version",
+          "text": "Each comp is ready to check, change or send to the Render Queue."
+        },
+        {
+          "title": "Let it run on its own",
+          "text": "The watcher renders new rows marked ready and writes “done” back to the sheet."
+        }
+      ],
+      "cep-packager": [
+        {
+          "title": "Choose your extension",
+          "text": "Pick the extension folder and how to ship it: protected .jsxbin or open .jsx."
+        },
+        {
+          "title": "Check the manifest",
+          "text": "It finds references that would break the build and fixes them for you."
+        },
+        {
+          "title": "Add a certificate",
+          "text": "Use your own P12 file, or create a self-signed one in a few fields."
+        },
+        {
+          "title": "Sign and build",
+          "text": "ZXPSignCmd signs the package, with a timestamp from DigiCert."
+        },
+        {
+          "title": "Get your .zxp",
+          "text": "A signed file, ready to install, with its size and SHA-256 checksum."
+        }
+      ]
     }
   },
   "workWithUs": {
