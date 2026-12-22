@@ -9,11 +9,18 @@ import {
 import { BUNNY_CDN_HOSTNAME, getBunnyVideoGuid } from '../../../utils/videoProvider';
 import type { Project } from '../adminShared';
 import {
-  DEFAULT_RECIPE, FORMATS, analyse, bestMoments, decodedFrames, draftTiles, drawFrame, exportMp4, filmInOrder,
-  layout, momentsOfAll, openVideo, tileTimes, totalLength,
+  DEFAULT_RECIPE, FORMATS, analyse, bestMoments, draftTiles, filmInOrder,
+  layout, momentsOfAll, openVideo, tileTimes,
   type Clip, type Ease, type Format, type Recipe, type Transition, type WaveOrder,
 } from './reel';
+import {
+  DEFAULT_STORY, drawScene, exportMp4, framesFor, needsGrid, sceneLength, storyOf, timeline,
+  type Extras, type LabelWhen, type Story,
+} from './story';
 import { CanvasSink } from 'mediabunny';
+import { projectId as supabaseProject, publicAnonKey } from '/utils/supabase/info';
+import { useLogo } from '../../../context/LogoContext';
+import { DISPLAY_FONTS, PALETTE, displayFont, fontUrl, hexOf, type HomeStyle, type PaletteKey } from '../../home/homeStyle';
 
 type Source = 'all' | 'one';
 type PickMode = 'best' | 'order';
@@ -32,7 +39,111 @@ function videosOf(p: Project | undefined) {
   return [...new Set([p.videoUrl, ...(p.screenshots ?? [])].filter(v => !!getBunnyVideoGuid(v)))];
 }
 
+// ── Brand: the Style tab's colours and heading font, and the site logo ─────
+
+const SETTINGS_URL = `https://${supabaseProject}.supabase.co/functions/v1/make-server-e07959ec/settings`;
+
+function useHomeStyle() {
+  const [style, setStyle] = useState<HomeStyle | null>(null);
+  useEffect(() => {
+    fetch(SETTINGS_URL, { headers: { Authorization: `Bearer ${publicAnonKey}` } })
+      .then(r => r.json())
+      .then(({ data }) => setStyle(data?.homeStyle && typeof data.homeStyle === 'object' ? data.homeStyle : {}))
+      .catch(() => setStyle({}));
+  }, []);
+  return style;
+}
+
+/** Loads a heading font into this page so the canvas can draw with it. */
+function useCanvasFont(family: string, weight: number) {
+  const [ready, setReady] = useState(0);
+  useEffect(() => {
+    const f = DISPLAY_FONTS.find(x => x.family === family);
+    if (!f) return;
+    const href = fontUrl(f.family, f.axes);
+    if (!document.querySelector(`link[href="${href}"]`)) document.head.appendChild(Object.assign(document.createElement('link'), { rel: 'stylesheet', href }));
+    let live = true;
+    Promise.all([document.fonts.load(`${weight} 80px "${family}"`), document.fonts.load(`600 80px "${family}"`)])
+      .then(() => { if (live) setReady(n => n + 1); }).catch(() => {});
+    return () => { live = false; };
+  }, [family, weight]);
+  return ready;
+}
+
+/** The logo as a picture the canvas may use (null when it can't be read). */
+function useLogoImage(url: string | null) {
+  const [img, setImg] = useState<HTMLImageElement | null>(null);
+  useEffect(() => {
+    setImg(null);
+    if (!url) return;
+    const i = new Image();
+    i.crossOrigin = 'anonymous';
+    i.onload = () => {
+      try {
+        // A picture from a server that does not allow it would spoil the export.
+        const c = document.createElement('canvas'); c.width = c.height = 1;
+        const x = c.getContext('2d')!; x.drawImage(i, 0, 0); x.getImageData(0, 0, 1, 1);
+        setImg(i);
+      } catch { setImg(null); }
+    };
+    i.src = url;
+  }, [url]);
+  return img;
+}
+
+const isDark = (hex: string) => {
+  const n = parseInt(hex.replace('#', ''), 16);
+  return (0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255 < 0.55;
+};
+
+const brandColours = (hs: HomeStyle) =>
+  [...new Set([...(Object.keys(PALETTE) as PaletteKey[]).map(k => hexOf(`@${k}`, hs).toLowerCase()), '#ffffff', '#000000', DEFAULT_RECIPE.background])];
+
+function storyFor(p: Project, hs: HomeStyle): Story {
+  const f = displayFont(hs);
+  return {
+    ...DEFAULT_STORY,
+    label: { when: 'start', title: p.title, client: p.client ?? '' },
+    colours: { bg: hexOf('@indigo', hs), ink: '#ffffff', accent: hexOf('@sun', hs) },
+    font: f.family, weight: f.weight,
+  };
+}
+
 // ── Small parts ──────────────────────────────────────────────────────────────
+
+function Check({ checked, onChange, children }: { checked: boolean; onChange: (v: boolean) => void; children: React.ReactNode }) {
+  return (
+    <label className="flex items-start gap-2 text-xs text-white/80 cursor-pointer">
+      <input type="checkbox" checked={checked} onChange={e => onChange(e.target.checked)} className="mt-0.5 accent-violet-500" />
+      <span>{children}</span>
+    </label>
+  );
+}
+
+function Swatches({ label, value, colours, onChange }: { label: string; value: string; colours: string[]; onChange: (c: string) => void }) {
+  const same = (c: string) => value.toLowerCase() === c.toLowerCase();
+  return (
+    <div className="space-y-1">
+      <span className="text-xs text-white/70">{label}</span>
+      <div className="flex flex-wrap items-center gap-1.5">
+        {colours.map(c => (
+          <button key={c} type="button" title={c} aria-label={`${label}: ${c}`} aria-pressed={same(c)} onClick={() => onChange(c)}
+            className={`w-6 h-6 rounded-full border ${same(c) ? 'border-white ring-2 ring-violet-400' : 'border-white/25'}`} style={{ background: c }} />
+        ))}
+        <input type="color" value={value} onChange={e => onChange(e.target.value)} aria-label={`${label}: any colour`} className="w-7 h-7 rounded bg-transparent cursor-pointer" />
+      </div>
+    </div>
+  );
+}
+
+function TileSelect({ value, count, onChange }: { value: number; count: number; onChange: (n: number) => void }) {
+  return (
+    <select value={value < count ? value : -1} onChange={e => onChange(Number(e.target.value))} className={field}>
+      <option value={-1} className={opt}>Middle tile</option>
+      {Array.from({ length: count }, (_, k) => <option key={k} value={k} className={opt}>Tile {k + 1}</option>)}
+    </select>
+  );
+}
 
 function Panel({ title, children, note }: { title: string; note?: string; children: React.ReactNode }) {
   return (
@@ -101,12 +212,15 @@ function ClipBlock({ clip, width, selected, onClick }: { clip: Clip; width: numb
 
 /** Plays the recipe with the same drawing as the export, so what you see is
  *  what the file will be. */
-function Player({ recipe, time, onTime, playing, onPlaying, safeZones }: {
+function Player({ recipe, time, onTime, playing, onPlaying, safeZones, extras, look }: {
   recipe: Recipe; time: React.MutableRefObject<number>; onTime: (t: number) => void; playing: boolean; onPlaying: (p: boolean) => void; safeZones: boolean;
+  /** Logo and logo text for the end card; `look` changes when they or the font finish loading. */
+  extras: Extras; look: string;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const total = totalLength(recipe);
-  const key = JSON.stringify(recipe);
+  const first = useRef<HTMLCanvasElement | null>(null);
+  const total = sceneLength(recipe);
+  const key = JSON.stringify(recipe) + look;
   const seekTo = useRef<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [scrub, setScrub] = useState(0);
@@ -115,21 +229,28 @@ function Player({ recipe, time, onTime, playing, onPlaying, safeZones }: {
   useEffect(() => {
     const ctx = canvas.current?.getContext('2d');
     if (!ctx || !total) return;
-    let engine = decodedFrames(recipe), stop = false, last = time.current, raf = 0;
+    first.current = null;
+    let engine = framesFor(recipe), stop = false, last = time.current, raf = 0;
     let clock = performance.now() - time.current * 1000;
     const render = async (t: number) => {
-      if (t < last - 1e-3) { engine.close(); engine = decodedFrames(recipe); }
+      if (t < last - 1e-3) { engine.close(); engine = framesFor(recipe); }
       last = t;
       setBusy(true);
-      const shown = await engine.advance(t).catch(() => new Map());
+      const shown = needsGrid(recipe, t) ? await engine.advance(t).catch(() => new Map()) : new Map();
       setBusy(false);
       if (stop) return;
-      drawFrame(ctx, recipe, t, (k, i) => shown.get(`${k}:${i}`) ?? null);
+      drawScene(ctx, recipe, t, (k, i) => shown.get(`${k}:${i}`) ?? null, { ...extras, first: first.current });
+      if (t < 1e-3) {
+        // The first frame, for the loop at the end.
+        const c = document.createElement('canvas'); c.width = W; c.height = H;
+        c.getContext('2d')!.drawImage(ctx.canvas, 0, 0);
+        first.current = c;
+      }
       time.current = t; setScrub(t); onTime(t);
     };
     const loop = async () => {
       if (stop) return;
-      if (seekTo.current !== null) { const s = seekTo.current; seekTo.current = null; clock = performance.now() - s * 1000; engine.close(); engine = decodedFrames(recipe); last = s; await render(s); }
+      if (seekTo.current !== null) { const s = seekTo.current; seekTo.current = null; clock = performance.now() - s * 1000; engine.close(); engine = framesFor(recipe); last = s; await render(s); }
       else if (playing) {
         let t = (performance.now() - clock) / 1000;
         if (t >= total) { t = 0; clock = performance.now(); }
@@ -202,6 +323,17 @@ export function SocialVideoTab({ projects }: { projects: Project[] }) {
   const time = useRef(0);
   const [now, setNow] = useState(0);
 
+  // Brand from the Style tab and the site logo.
+  const homeStyle = useHomeStyle();
+  const { logoDarkUrl, logoLightUrl, logoText } = useLogo();
+  const story = storyOf(recipe);
+  const fontReady = useCanvasFont(story.font, story.weight);
+  const logoUrl = isDark(story.colours.bg) ? logoDarkUrl || logoLightUrl : logoLightUrl || logoDarkUrl;
+  const logoImg = useLogoImage(story.card.on && story.card.logo ? logoUrl : null);
+  const extras = useMemo<Extras>(() => ({ logo: logoImg, logoText }), [logoImg, logoText]);
+  const look = `${fontReady}|${logoImg?.src ?? ''}|${logoText}`;
+  const colours = useMemo(() => brandColours(homeStyle ?? {}), [homeStyle]);
+
   // The last recipe of each project is kept in this browser.
   useEffect(() => {
     if (!project) return;
@@ -222,6 +354,11 @@ export function SocialVideoTab({ projects }: { projects: Project[] }) {
     try { localStorage.setItem(storeKey(project.id), JSON.stringify(s)); } catch { /* full */ }
   }, [project, recipe, source, video, pick, clipLength, screens, pool]);
 
+  // Recipes made before the opening and end card existed get them once.
+  useEffect(() => {
+    if (project && homeStyle && recipe.tiles.length && !recipe.story) setRecipe(r => (r.story ? r : { ...r, story: storyFor(project, homeStyle) }));
+  }, [project, homeStyle, recipe.tiles.length, recipe.story]);
+
   // Film lengths, for the start sliders.
   const needDuration = (v: string) => {
     if (durations[v] !== undefined) return;
@@ -229,8 +366,10 @@ export function SocialVideoTab({ projects }: { projects: Project[] }) {
   };
 
   const n = recipe.cols * recipe.rows;
-  const total = totalLength(recipe);
+  const tl = timeline(recipe);
+  const total = tl.total;
   const set = (patch: Partial<Recipe>) => { setResult(null); setRecipe(r => ({ ...r, ...patch })); };
+  const setStory = (f: (s: Story) => Story) => { setResult(null); setRecipe(r => ({ ...r, story: f(storyOf(r)) })); };
   /** A new layout: the moments found are spread again. */
   const redraft = (patch: Partial<Recipe>, s = screens, from = pool) => {
     setSelected(null); setResult(null);
@@ -294,7 +433,8 @@ export function SocialVideoTab({ projects }: { projects: Project[] }) {
     const stop = new AbortController();
     setPlaying(false); setResult(null); setError(''); setExporting({ p: 0, stop });
     try {
-      const r = await exportMp4(recipe, { signal: stop.signal, onProgress: p => setExporting(x => (x ? { ...x, p } : x)) });
+      await document.fonts.load(`${story.weight} 80px "${story.font}"`).catch(() => {});
+      const r = await exportMp4(recipe, { extras, signal: stop.signal, onProgress: p => setExporting(x => (x ? { ...x, p } : x)) });
       const name = `${project.slug || 'project'}-${recipe.format.replace(':', 'x')}.mp4`;
       setResult({ url: URL.createObjectURL(r.blob), size: r.size, seconds: r.seconds, name });
     } catch (e) {
@@ -374,10 +514,7 @@ export function SocialVideoTab({ projects }: { projects: Project[] }) {
               <Range label="Space between" value={recipe.gap} min={0} max={48} step={2} unit="px" onChange={gap => set({ gap })} />
               <Range label="Rounded corners" value={recipe.radius} min={0} max={48} step={2} unit="px" onChange={radius => set({ radius })} />
             </div>
-            <label className="flex items-center gap-2 text-xs text-white/70">
-              <input type="color" value={recipe.background} onChange={e => set({ background: e.target.value })} className="w-8 h-8 rounded bg-transparent cursor-pointer" />
-              Background colour
-            </label>
+            <Swatches label="Background colour" value={recipe.background} colours={colours} onChange={background => set({ background })} />
             {recipe.format === '9:16' && (
               <label className="flex items-center gap-2 text-xs text-white/70">
                 <input type="checkbox" checked={safeZones} onChange={e => setSafeZones(e.target.checked)} className="accent-violet-500" />
@@ -407,6 +544,54 @@ export function SocialVideoTab({ projects }: { projects: Project[] }) {
             </div>
             {recipe.waveOrder !== 'together' && <Range label="Delay between tiles" value={recipe.wave} min={0.02} max={0.6} step={0.02} onChange={wave => set({ wave })} />}
           </Panel>
+
+          {recipe.tiles.length > 0 && (
+            <Panel title="4. Opening, name and ending" note="Colours and heading font start from the Style tab. All of it is in the preview and in the file.">
+              <Check checked={story.intro.on} onChange={on => setStory(s => ({ ...s, intro: { ...s.intro, on } }))}>Open on one tile full screen, then zoom out to the grid</Check>
+              {story.intro.on && <div className="pl-5 space-y-2">
+                <TileSelect value={story.intro.tile} count={n} onChange={tile => setStory(s => ({ ...s, intro: { ...s.intro, tile } }))} />
+                <Range label="Full screen for" value={story.intro.hold} min={0} max={3} step={0.1} onChange={hold => setStory(s => ({ ...s, intro: { ...s.intro, hold } }))} />
+                <Range label="Zoom out takes" value={story.intro.zoom} min={0.4} max={2.5} step={0.1} onChange={zoom => setStory(s => ({ ...s, intro: { ...s.intro, zoom } }))} />
+              </div>}
+
+              <div className="space-y-1.5">
+                <span className="text-xs text-white/70">Project name and client</span>
+                <Choice value={story.label.when} onChange={(when: LabelWhen) => setStory(s => ({ ...s, label: { ...s.label, when } }))}
+                  options={[['off', 'Off'], ['start', 'At the start'], ['all', 'All the way']]} />
+                {story.label.when !== 'off' && <>
+                  <input value={story.label.title} placeholder="Project name" aria-label="Project name" onChange={e => setStory(s => ({ ...s, label: { ...s.label, title: e.target.value } }))} className={`${field} w-full`} />
+                  <input value={story.label.client} placeholder="Client (optional)" aria-label="Client" onChange={e => setStory(s => ({ ...s, label: { ...s.label, client: e.target.value } }))} className={`${field} w-full`} />
+                </>}
+              </div>
+
+              <Check checked={story.outro.on} onChange={on => setStory(s => ({ ...s, outro: { ...s.outro, on } }))}>Zoom into one tile at the end</Check>
+              {story.outro.on && <div className="pl-5 space-y-2">
+                <TileSelect value={story.outro.tile} count={n} onChange={tile => setStory(s => ({ ...s, outro: { ...s.outro, tile } }))} />
+                <Range label="Zoom in takes" value={story.outro.zoom} min={0.4} max={2.5} step={0.1} onChange={zoom => setStory(s => ({ ...s, outro: { ...s.outro, zoom } }))} />
+              </div>}
+
+              <Check checked={story.card.on} onChange={on => setStory(s => ({ ...s, card: { ...s.card, on } }))}>End card</Check>
+              {story.card.on && <div className="pl-5 space-y-2">
+                <input value={story.card.big} placeholder="Big line" aria-label="End card big line" onChange={e => setStory(s => ({ ...s, card: { ...s.card, big: e.target.value } }))} className={`${field} w-full`} />
+                <input value={story.card.small} placeholder="Small line" aria-label="End card small line" onChange={e => setStory(s => ({ ...s, card: { ...s.card, small: e.target.value } }))} className={`${field} w-full`} />
+                <Check checked={story.card.logo} onChange={logo => setStory(s => ({ ...s, card: { ...s.card, logo } }))}>
+                  Logo {story.card.logo && !logoUrl ? '(no logo in Style → Branding: the logo text is used)' : story.card.logo && logoUrl && !logoImg ? '(loading…)' : ''}
+                </Check>
+                <Range label="End card stays" value={story.card.length} min={1} max={6} step={0.25} onChange={length => setStory(s => ({ ...s, card: { ...s.card, length } }))} />
+              </div>}
+
+              <label className="block text-xs text-white/70">Heading font
+                <select value={story.font} onChange={e => { const f = DISPLAY_FONTS.find(x => x.family === e.target.value)!; setStory(s => ({ ...s, font: f.family, weight: f.weight })); }} className={`${field} mt-1 w-full`}>
+                  {DISPLAY_FONTS.map(f => <option key={f.family} value={f.family} className={opt}>{f.family}{homeStyle && displayFont(homeStyle).family === f.family ? ' (home page)' : ''}</option>)}
+                </select>
+              </label>
+              <Swatches label="Label and end card colour" value={story.colours.bg} colours={colours} onChange={bg => setStory(s => ({ ...s, colours: { ...s.colours, bg } }))} />
+              <Swatches label="Text colour" value={story.colours.ink} colours={colours} onChange={ink => setStory(s => ({ ...s, colours: { ...s.colours, ink } }))} />
+              <Swatches label="Client and small line colour" value={story.colours.accent} colours={colours} onChange={accent => setStory(s => ({ ...s, colours: { ...s.colours, accent } }))} />
+
+              <Check checked={story.loop} onChange={loop => setStory(s => ({ ...s, loop }))}>Loop: the last moment fades into the first frame, so the video plays round without a jump</Check>
+            </Panel>
+          )}
         </div>
 
         {/* ── Preview, timeline, export ── */}
@@ -417,7 +602,7 @@ export function SocialVideoTab({ projects }: { projects: Project[] }) {
               Choose the films on the left, then press “Find the best moments”.
             </div>
           ) : <>
-            <Player recipe={recipe} time={time} onTime={t => setNow(Math.round(t * 10) / 10)} playing={playing} onPlaying={setPlaying} safeZones={safeZones} />
+            <Player recipe={recipe} time={time} onTime={t => setNow(Math.round(t * 10) / 10)} playing={playing} onPlaying={setPlaying} safeZones={safeZones} extras={extras} look={look} />
             <p className="text-xs text-white/50">{n} tiles · {fmt(total)} long · {hint}</p>
 
             {/* Timeline */}
@@ -443,6 +628,22 @@ export function SocialVideoTab({ projects }: { projects: Project[] }) {
                       </div>
                     );
                   })}
+                  {(story.intro.on || story.outro.on || story.card.on) && (
+                    <div className="flex items-center gap-1">
+                      <span className="w-14 flex-none text-[11px] text-white/50">Story</span>
+                      <div className="relative h-8 flex-1">
+                        {([
+                          story.intro.on && ['Opening', 0, tl.introEnd],
+                          story.outro.on && ['Zoom in', tl.grid, story.outro.zoom],
+                          story.card.on && ['End card', tl.cardStart, story.card.length],
+                        ].filter(Boolean) as [string, number, number][]).map(([label, at, len]) => (
+                          <button key={label} type="button" onClick={() => seek(at + 0.05)} title={`${label}: ${len.toFixed(1)} s`}
+                            className="absolute top-0 h-8 rounded-md bg-violet-500/25 border border-violet-400/40 text-[10px] text-violet-100 px-1 truncate hover:bg-violet-500/40"
+                            style={{ left: at * pxPerSecond, width: Math.max(18, len * pxPerSecond - 4) }}>{label}</button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
 

@@ -37,10 +37,12 @@ import { SettingsTab } from '../components/admin/SettingsTab';
 import { TeamTab } from '../components/admin/TeamTab';
 import { ToolsTab } from '../components/admin/ToolsTab';
 import { ProjectsTab } from '../components/admin/ProjectsTab';
+import { useAdminDirection } from '../hooks/useAdminDirection';
 
 // Admin panel shell: navigation, data loading and save handlers. Each tab's
 // screen lives in components/admin (ProjectsTab, ToolsTab, SettingsTab…).
 export function Admin() {
+  useAdminDirection();
   const navigate = useNavigate();
   const [projects, setProjects] = useState<Project[]>([]);
   const [supportsHidden, setSupportsHidden] = useState(false);

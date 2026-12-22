@@ -2,7 +2,7 @@
 // A "recipe" says which moments of which films play in which tile, and how
 // they change. The same recipe renders in every format.
 import {
-  ALL_FORMATS, BufferTarget, CanvasSink, CanvasSource, Input, Mp4OutputFormat, Output, QUALITY_HIGH, UrlSource,
+  ALL_FORMATS, CanvasSink, Input, UrlSource,
   type InputVideoTrack,
 } from 'mediabunny';
 import { BUNNY_CDN_HOSTNAME, getBunnyVideoGuid } from '../../../utils/videoProvider';
@@ -38,6 +38,8 @@ export interface Recipe {
   /** Tiles change one after another, this many seconds apart. */
   wave: number;
   waveOrder: WaveOrder;
+  /** Opening, name, ending, end card and loop (story.ts). Older recipes have none. */
+  story?: import('./story').Story;
 }
 
 // ── Videos on Bunny ──────────────────────────────────────────────────────────
@@ -340,19 +342,21 @@ export function drawFrame(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderi
   });
 }
 
-// ── Export ───────────────────────────────────────────────────────────────────
+// ── Decoding ─────────────────────────────────────────────────────────────────
 
 /** Frames for the preview and the export: each clip decodes forward, once,
  *  from where it is first needed. */
-export function decodedFrames(r: Recipe) {
+export function decodedFrames(r: Recipe, sizeOf?: (tile: number) => { w: number; h: number }) {
   const { cells } = layout(r);
+  const size = (k: number) => sizeOf?.(k) ?? { w: cells[k].w, h: cells[k].h };
   type Reader = { it: AsyncGenerator<{ canvas: HTMLCanvasElement | OffscreenCanvas; timestamp: number }>; current: { canvas: HTMLCanvasElement | OffscreenCanvas; timestamp: number } | null; next: { canvas: HTMLCanvasElement | OffscreenCanvas; timestamp: number } | null; done: boolean };
   const readers = new Map<string, Promise<Reader>>();
   const open = (k: number, index: number, clip: Clip, at: number) => {
     const key = `${k}:${index}`;
     if (!readers.has(key)) readers.set(key, (async () => {
-      const { track } = await openVideo(clip.video, cells[k].w);
-      const sink = new CanvasSink(track, { width: cells[k].w, height: cells[k].h, fit: 'cover' });
+      const { w, h } = size(k);
+      const { track } = await openVideo(clip.video, w);
+      const sink = new CanvasSink(track, { width: w, height: h, fit: 'cover' });
       const it = sink.canvases(Math.max(0, at - 0.05)) as Reader['it'];
       const first = await it.next();
       const second = first.done ? null : await it.next();
@@ -386,39 +390,6 @@ export function decodedFrames(r: Recipe) {
   };
   const close = () => { for (const r2 of readers.values()) r2.then(x => x.it.return(undefined)).catch(() => {}); readers.clear(); };
   return { advance, close };
-}
-
-export interface ExportResult { blob: Blob; seconds: number; size: number }
-
-export async function exportMp4(r: Recipe, opts: { fps?: number; onProgress?: (p: number) => void; signal?: AbortSignal } = {}): Promise<ExportResult> {
-  const fps = opts.fps ?? 30;
-  const began = performance.now();
-  const { W, H } = layout(r);
-  const canvas = new OffscreenCanvas(W, H);
-  const ctx = canvas.getContext('2d')!;
-  const output = new Output({ format: new Mp4OutputFormat({ fastStart: 'in-memory' }), target: new BufferTarget() });
-  const source = new CanvasSource(canvas, { codec: 'avc', bitrate: QUALITY_HIGH });
-  output.addVideoTrack(source, { frameRate: fps });
-  await output.start();
-  const frames = decodedFrames(r);
-  const total = totalLength(r);
-  const count = Math.max(1, Math.round(total * fps));
-  try {
-    for (let f = 0; f < count; f++) {
-      if (opts.signal?.aborted) throw new DOMException('Stopped', 'AbortError');
-      const t = f / fps;
-      const shown = await frames.advance(t);
-      drawFrame(ctx, r, t, (k, index) => shown.get(`${k}:${index}`) ?? null);
-      await source.add(t, 1 / fps);
-      opts.onProgress?.((f + 1) / count);
-    }
-    await output.finalize();
-  } catch (e) {
-    await output.cancel().catch(() => {});
-    throw e;
-  } finally { frames.close(); }
-  const buffer = (output.target as BufferTarget).buffer!;
-  return { blob: new Blob([buffer], { type: 'video/mp4' }), seconds: (performance.now() - began) / 1000, size: buffer.byteLength };
 }
 
 export const DEFAULT_RECIPE: Omit<Recipe, 'tiles'> = {

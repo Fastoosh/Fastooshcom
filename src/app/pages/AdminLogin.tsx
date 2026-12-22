@@ -5,10 +5,12 @@ import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Lock, Mail, ShieldAlert } from 'lucide-react';
 import { projectId, publicAnonKey } from '/utils/supabase/info';
+import { useAdminDirection } from '../hooks/useAdminDirection';
 
 const API_BASE = `https://${projectId}.supabase.co/functions/v1/make-server-e07959ec`;
 
 export function AdminLogin() {
+  useAdminDirection();
   const navigate  = useNavigate();
   const [loading, setLoading]   = useState(false);
   const [error,   setError]     = useState('');
