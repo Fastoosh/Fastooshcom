@@ -246,7 +246,9 @@
       "noVideo": "No video available",
       "ctaHeading": "Ready to start your project?",
       "ctaSubtitle": "Let's create something extraordinary together",
-      "loadError": "This project couldn't be loaded. Please check your connection."
+      "loadError": "This project couldn't be loaded. Please check your connection.",
+      "unmute": "Click to unmute",
+      "unmuteLabel": "Unmute video"
     }
   },
   "tools": {

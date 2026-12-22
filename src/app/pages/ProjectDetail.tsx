@@ -646,14 +646,14 @@ export function ProjectDetail() {
                   <button
                     type="button"
                     onClick={handleUnmute}
-                    className="absolute bottom-4 right-4 z-10 flex items-center gap-2 px-3.5 py-2 rounded-full
+                    className="absolute bottom-4 end-4 z-10 flex items-center gap-2 px-3.5 py-2 rounded-full
                       bg-black/70 backdrop-blur-sm border border-white/15 text-white text-sm font-semibold
                       shadow-lg shadow-black/40 hover:bg-black/85 hover:border-white/30 transition-all
                       animate-in fade-in slide-in-from-bottom-2 duration-300"
-                    aria-label="Unmute video"
+                    aria-label={t('projects.detail.unmuteLabel')}
                   >
                     <Volume2 className="w-4 h-4" />
-                    <span>Click to unmute</span>
+                    <span>{t('projects.detail.unmute')}</span>
                   </button>
                 )}
               </div>

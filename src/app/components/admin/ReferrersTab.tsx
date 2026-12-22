@@ -401,15 +401,22 @@ export function UTMBuilder() {
   }
 
   async function handleDelete(id: string) {
+    const link = savedLinks.find(l => l.id === id);
     const short = shortLinks.find(x => x.utmId === id);
-    if (short && !confirm(`This link has the short link /go/${short.code}. Delete both? Anyone using the short link will land on the home page.`)) return;
+    const ask = short
+      ? `Delete “${link?.label ?? 'this link'}” and its short link /go/${short.code}? Anyone using the short link will land on the home page.`
+      : `Delete “${link?.label ?? 'this link'}”? Links already shared keep working; only the saved copy goes.`;
+    if (!confirm(ask)) return;
     setDeletingId(id);
     try {
-      await fetch(`${API_BASE}/utm-saved/${id}`, { method: 'DELETE', headers: getAuthHeaders() });
+      const res = await fetch(`${API_BASE}/utm-saved/${id}`, { method: 'DELETE', headers: getAuthHeaders() });
+      const j = await res.json().catch(() => null);
+      if (!res.ok || !j?.success) throw new Error(j?.error || `HTTP ${res.status}`);
       setSavedLinks(prev => prev.filter(l => l.id !== id));
       if (short) await deleteShort(short.code);
     } catch (err) {
       console.error('[utm-saved] delete error:', err);
+      alert(`Could not delete the link: ${err instanceof Error ? err.message : err}`);
     } finally {
       setDeletingId(null);
     }
@@ -441,7 +448,7 @@ export function UTMBuilder() {
   function fetchStats() {
     fetch(`${API_BASE}/utm-saved/stats`, { headers: getAuthHeaders() })
       .then(r => r.json())
-      .then(j => { if (j.success) setUtmStats(j.data); })
+      .then(j => { if (j.success && j.data?.exact) setUtmStats(j.data); })
       .catch(() => {});
   }
 
@@ -1220,7 +1227,7 @@ export function UTMBuilder() {
                             </div>
 
                             {/* Actions */}
-                            <div className="flex items-center gap-1 flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
+                            <div className="flex items-center gap-1 flex-shrink-0 opacity-60 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
                               {/* Edit */}
                               <button
                                 onClick={() => {
@@ -1284,7 +1291,8 @@ export function UTMBuilder() {
                               <button
                                 onClick={() => handleDelete(link.id)}
                                 disabled={isDeleting}
-                                title="Delete"
+                                title="Delete this saved link"
+                                aria-label="Delete this saved link"
                                 className="w-7 h-7 flex items-center justify-center rounded-lg bg-white/5 hover:bg-red-500/20
                                   hover:text-red-400 text-white/40 transition-all disabled:opacity-40"
                               >
