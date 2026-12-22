@@ -1,6 +1,6 @@
 // Shared by Social video and Showreel: brand settings (the Style tab and the
 // site logo), and the small form parts of both screens.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { getBunnyVideoGuid } from '../../../utils/videoProvider';
 import type { Project } from '../adminShared';
 import { projectId as supabaseProject, publicAnonKey } from '/utils/supabase/info';
@@ -144,3 +144,69 @@ export function Choice<T extends string>({ value, options, onChange }: { value: 
   );
 }
 
+
+// ── Undo and shortcuts ───────────────────────────────────────────────────────
+
+/** Undo and redo for one value. Changes less than 0.7 s apart (a slider being
+ *  dragged) count as one step. A new `reset` starts the history again. */
+export function useHistory<T>(value: T, set: (v: T) => void, reset: unknown) {
+  const past = useRef<T[]>([]), future = useRef<T[]>([]);
+  const last = useRef(value), quiet = useRef(false), at = useRef(0);
+  const [, redraw] = useState(0);
+  useEffect(() => { past.current = []; future.current = []; last.current = value; redraw(n => n + 1); }, [reset]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (value === last.current) return;
+    if (quiet.current) { quiet.current = false; last.current = value; return; }
+    const now = Date.now();
+    if (now - at.current > 700) {
+      past.current.push(last.current);
+      if (past.current.length > 100) past.current.shift();
+    }
+    future.current = [];
+    at.current = now; last.current = value; redraw(n => n + 1);
+  }, [value]);
+  const step = (from: React.MutableRefObject<T[]>, to: React.MutableRefObject<T[]>) => {
+    const v = from.current.pop();
+    if (v === undefined) return;
+    to.current.push(last.current);
+    quiet.current = true; at.current = 0;
+    set(v); redraw(n => n + 1);
+  };
+  return {
+    undo: () => step(past, future), redo: () => step(future, past),
+    canUndo: past.current.length > 0, canRedo: future.current.length > 0,
+  };
+}
+
+/** Keyboard shortcuts: 'mod+z' is Ctrl+Z (Cmd+Z on a Mac). Keys typed in a
+ *  field, a list or a slider are left alone; so is Space on a button. */
+export function useShortcuts(keys: Record<string, (() => void) | undefined>, on = true) {
+  const ref = useRef(keys);
+  ref.current = keys;
+  useEffect(() => {
+    if (!on) return;
+    const hear = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement;
+      if (el.closest('input, textarea, select, [contenteditable="true"]')) return;
+      if (e.key === ' ' && el.closest('button, a')) return;
+      const name = `${e.ctrlKey || e.metaKey ? 'mod+' : ''}${e.shiftKey && e.key.length === 1 && /[a-z]/i.test(e.key) ? 'shift+' : ''}${e.key.length === 1 ? e.key.toLowerCase() : e.key}`;
+      const f = ref.current[name];
+      if (f) { e.preventDefault(); f(); }
+    };
+    addEventListener('keydown', hear);
+    return () => removeEventListener('keydown', hear);
+  }, [on]);
+}
+
+/** Undo and redo buttons, with the shortcuts in their titles. */
+export function UndoRedo({ undo, redo, canUndo, canRedo }: ReturnType<typeof useHistory>) {
+  const b = 'px-2 py-1 rounded-md text-xs bg-white/5 text-white/70 hover:text-white disabled:opacity-30';
+  return (
+    <div className="flex items-center gap-1">
+      <button type="button" onClick={undo} disabled={!canUndo} title="Undo (Ctrl+Z)" className={b}>↶ Undo</button>
+      <button type="button" onClick={redo} disabled={!canRedo} title="Redo (Ctrl+Shift+Z)" className={b}>↷ Redo</button>
+    </div>
+  );
+}
+
+export const SHORTCUTS_HELP = 'Space play or pause · ← → previous or next · Delete remove · Ctrl+Z undo · Ctrl+Shift+Z redo';

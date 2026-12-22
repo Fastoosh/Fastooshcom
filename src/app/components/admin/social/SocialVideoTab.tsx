@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import {
-  ArrowLeft, ArrowRight, Check as CheckIcon, Cloud, Copy, Download, ExternalLink, Grid2x2, Music2, PenLine, Upload as UploadIcon, X, Image as ImageIcon, Loader2, Pause, Play, Plus, Sparkles, Square, Trash2,
+  ArrowLeft, ArrowRight, Ban, Star, Check as CheckIcon, Cloud, Copy, Download, ExternalLink, Grid2x2, Music2, PenLine, Upload as UploadIcon, X, Image as ImageIcon, Loader2, Pause, Play, Plus, Sparkles, Square, Trash2,
 } from 'lucide-react';
 import { BUNNY_CDN_HOSTNAME, getBunnyVideoGuid } from '../../../utils/videoProvider';
 import type { Project } from '../adminShared';
@@ -21,10 +21,12 @@ import { thumbOf, useMomentFrame } from './frames';
 import { FilmPicker } from './FilmPicker';
 import { draftCaption, loadRecord, saveRecord, uploadToBunny, type Network, type Upload } from './socialStore';
 import { musicFor, playFrom, readMusic, type Music } from './music';
+import { fetchSong, listSongs, saveSong, type SavedSong } from './songs';
+import { block, isFavourite, loadShotPrefs, onPrefs, toggleFavourite } from './shotPrefs';
 import { useLogo } from '../../../context/LogoContext';
 import { DISPLAY_FONTS, displayFont, hexOf, type HomeStyle } from '../../home/homeStyle';
 import {
-  Check, Choice, Panel, Range, Swatches, TileSelect, brandColours, field, fmt, isDark, opt, useCanvasFont, useHomeStyle, useLogoImage, videosOf,
+  Check, Choice, Panel, Range, SHORTCUTS_HELP, Swatches, TileSelect, UndoRedo, useHistory, useShortcuts, brandColours, field, fmt, isDark, opt, useCanvasFont, useHomeStyle, useLogoImage, videosOf,
 } from './ui';
 
 type Source = 'all' | 'one';
@@ -33,6 +35,8 @@ interface Saved {
   recipe: Recipe; source: Source; video: string; pick: PickMode; clipLength: number; screens: number; pool: Clip[];
   /** Films left out of the automatic choice, and films that look like another one. */
   excluded?: string[]; twinOf?: Record<string, string>;
+  /** The song, when it is on Bunny. */
+  music?: { guid: string; name: string; offset: number; volume: number; fadeOut: number };
   savedAt?: string;
 }
 interface Made {
@@ -196,6 +200,15 @@ export function SocialVideoTab({ projects }: { projects: Project[] }) {
   const loadedFor = useRef<string | null>(null);
   const openId = useRef<string | null>(null);
   const [music, setMusic] = useState<Music | null>(null);
+  const [songs, setSongs] = useState<SavedSong[]>([]);
+  const [songSave, setSongSave] = useState('');
+  const [loads, setLoads] = useState(0);
+  const [, setPrefsSeen] = useState(0);
+  useEffect(() => {
+    listSongs().then(setSongs).catch(() => {});
+    loadShotPrefs();
+    return onPrefs(() => setPrefsSeen(n => n + 1));
+  }, []);
   const [musicTrack, setMusicTrack] = useState<AudioBuffer | null>(null);
   const [caption, setCaption] = useState({ text: '', network: 'linkedin' as Network, language: 'en', instruction: '', busy: false, error: '', copied: false });
   const [error, setError] = useState('');
@@ -219,6 +232,11 @@ export function SocialVideoTab({ projects }: { projects: Project[] }) {
     setRecipe(s.recipe); setSource(s.source); setVideo(s.video); setPick(s.pick); setClipLength(s.clipLength); setScreens(s.screens);
     setPool(s.pool ?? []); setExcluded(s.excluded ?? []); setTwinOf(s.twinOf ?? {});
     if (s.source === 'all') setMomentAt(Object.fromEntries((s.pool ?? []).map(c => [c.video, c.start + c.length / 2])));
+    setLoads(n => n + 1);
+    // The song comes back from Bunny.
+    const m = s.music;
+    setMusic(null);
+    if (m?.guid) fetchSong(m.guid).then(buffer => setMusic({ ...m, buffer })).catch(() => {});
   };
   useEffect(() => {
     if (!project) return;
@@ -232,7 +250,7 @@ export function SocialVideoTab({ projects }: { projects: Project[] }) {
     if (local?.recipe?.tiles) apply(local);
     else {
       setRecipe({ ...DEFAULT_RECIPE, tiles: [] }); setSource(videos.length > 1 ? 'all' : 'one'); setVideo(videos[0] ?? ''); setPick('best'); setPool([]);
-      setExcluded([]); setTwinOf({});
+      setExcluded([]); setTwinOf({}); setMusic(null); setLoads(n => n + 1);
       setClipLength(videos.length > 1 ? 4 : 3); setScreens(videos.length > 1 ? 3 : 2);
     }
     loadRecord<Saved>(id).then(rec => {
@@ -246,7 +264,8 @@ export function SocialVideoTab({ projects }: { projects: Project[] }) {
   useEffect(() => {
     if (!project || !recipe.tiles.length) return;
     const id = project.id;
-    const s: Saved = { recipe, source, video, pick, clipLength, screens, pool, excluded, twinOf, savedAt: new Date().toISOString() };
+    const musicMeta = music?.guid ? { guid: music.guid, name: music.name, offset: music.offset, volume: music.volume, fadeOut: music.fadeOut } : undefined;
+    const s: Saved = { recipe, source, video, pick, clipLength, screens, pool, excluded, twinOf, music: musicMeta, savedAt: new Date().toISOString() };
     try { localStorage.setItem(storeKey(id), JSON.stringify(s)); } catch { /* full */ }
     if (loadedFor.current !== id) return;
     const t = setTimeout(() => {
@@ -254,7 +273,7 @@ export function SocialVideoTab({ projects }: { projects: Project[] }) {
       saveRecord(id, { setup: s, uploads }).then(() => setServer('saved')).catch(() => setServer('error'));
     }, 1500);
     return () => clearTimeout(t);
-  }, [project, recipe, source, video, pick, clipLength, screens, pool, excluded, twinOf, uploads]);
+  }, [project, recipe, source, video, pick, clipLength, screens, pool, excluded, twinOf, uploads, music?.guid, music?.offset, music?.volume, music?.fadeOut]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Music: made as long as the video, and played with the preview.
   useEffect(() => {
@@ -346,6 +365,32 @@ export function SocialVideoTab({ projects }: { projects: Project[] }) {
     setPlaying(false);
     document.getElementById('social-canvas')?.dispatchEvent(new CustomEvent('seek', { detail: t }));
   };
+  const removeClip = (tile: number, index: number) => {
+    if (recipe.tiles[tile].length <= 1) return;
+    editTile(tile, c => c.filter((_, i) => i !== index)); setSelected(null);
+  };
+  /** Leaves a moment out for good and puts the film's next best moment in its place. */
+  const never = async (tile: number, index: number) => {
+    const c = recipe.tiles[tile][index];
+    block({ video: c.video, start: c.start, end: c.start + c.length }).catch(() => setError('Could not save on the server: the moment is left out on this computer only.'));
+    try {
+      const a = await analyse(c.video);
+      const used = (x: Clip) => recipe.tiles.some(t => t.some(y => y.video === x.video && Math.abs(y.start - x.start) < 0.5));
+      const next = bestMoments(a, 8, c.length).find(x => !used(x) && !(x.start < c.start + c.length && x.start + x.length > c.start));
+      if (next) editTile(tile, cl => cl.map((y, i) => (i === index ? { ...y, start: next.start } : y)));
+    } catch { /* the film could not be read: the clip stays */ }
+  };
+  const history$ = useHistory(recipe, setRecipe, `${project?.id}:${loads}`);
+  useShortcuts({
+    ' ': () => recipe.tiles.length && setPlaying(p => !p),
+    ArrowLeft: () => { if (selected && selected.index > 0) showClip(selected.tile, selected.index - 1); else if (!selected && recipe.tiles.length) showClip(0, 0); },
+    ArrowRight: () => { if (selected && selected.index + 1 < recipe.tiles[selected.tile].length) showClip(selected.tile, selected.index + 1); else if (!selected && recipe.tiles.length) showClip(0, 0); },
+    ArrowUp: () => { if (selected && selected.tile > 0) showClip(selected.tile - 1, Math.min(selected.index, recipe.tiles[selected.tile - 1].length - 1)); },
+    ArrowDown: () => { if (selected && selected.tile + 1 < n) showClip(selected.tile + 1, Math.min(selected.index, recipe.tiles[selected.tile + 1].length - 1)); },
+    Delete: () => selected && removeClip(selected.tile, selected.index),
+    Backspace: () => selected && removeClip(selected.tile, selected.index),
+    'mod+z': history$.undo, 'mod+shift+z': history$.redo, 'mod+y': history$.redo,
+  }, !picker);
   const showClip = (tile: number, index: number) => {
     setSelected({ tile, index });
     const cells = layout(recipe).cells;
@@ -397,8 +442,26 @@ export function SocialVideoTab({ projects }: { projects: Project[] }) {
   };
   const pickMusic = async (file: File | undefined) => {
     if (!file) return;
-    try { setMusic({ name: file.name, buffer: await readMusic(file), offset: 0, volume: 0.8, fadeOut: 1.5 }); }
-    catch { setError('This music file could not be read. Try an MP3, M4A or WAV file.'); }
+    let buffer: AudioBuffer;
+    try { buffer = await readMusic(file); }
+    catch { setError('This music file could not be read. Try an MP3, M4A or WAV file.'); return; }
+    setMusic({ name: file.name, buffer, offset: 0, volume: 0.8, fadeOut: 1.5 });
+    // Kept on Bunny, so it comes back with this project on any computer.
+    setSongSave('Saving the song to Bunny…');
+    saveSong(buffer, file.name, undefined, (step, pct) => setSongSave(step === 'upload' ? `Saving the song to Bunny… ${Math.round(pct * 100)}%` : 'Bunny is processing the song…'))
+      .then(saved => {
+        setSongSave('');
+        setSongs(l => [saved, ...l.filter(x => x.guid !== saved.guid)]);
+        setMusic(m => (m && m.name === file.name && !m.guid ? { ...m, guid: saved.guid } : m));
+      })
+      .catch(() => setSongSave('The song could not be saved to Bunny: it works here, but pick the file again next time.'));
+  };
+  const pickSaved = async (guid: string) => {
+    const saved = songs.find(x => x.guid === guid);
+    if (!saved) return;
+    setSongSave(`Loading ${saved.name}…`);
+    try { const buffer = await fetchSong(guid); setMusic({ name: saved.name, buffer, guid, offset: 0, volume: 0.8, fadeOut: 1.5 }); setSongSave(''); }
+    catch { setSongSave('The song could not be read from Bunny.'); }
   };
   const cover = () => {
     const c = document.getElementById('social-canvas') as HTMLCanvasElement | null;
@@ -566,13 +629,19 @@ export function SocialVideoTab({ projects }: { projects: Project[] }) {
           )}
 
           {recipe.tiles.length > 0 && (
-            <Panel title="5. Music (optional)" note="A file from this computer. It plays with the preview and goes in the MP4. It is not saved: pick it again next time. Use only music you have the rights to.">
-              {!music ? (
+            <Panel title="5. Music (optional)" note="It plays with the preview and goes in the MP4. A new file is kept on Bunny, so it comes back with this project. Use only music you have the rights to.">
+              {!music ? <>
                 <label className="flex items-center justify-center gap-2 py-2 rounded-lg text-sm text-white/80 border border-dashed border-white/20 hover:text-white cursor-pointer">
                   <Music2 className="w-4 h-4" />Choose a music file
                   <input type="file" accept="audio/*" className="sr-only" onChange={e => { pickMusic(e.target.files?.[0]); e.target.value = ''; }} />
                 </label>
-              ) : <>
+                {songs.length > 0 && (
+                  <select value="" onChange={e => e.target.value && pickSaved(e.target.value)} className={`${field} w-full`} aria-label="Songs on Bunny">
+                    <option value="" className={opt}>Songs on Bunny ({songs.length})…</option>
+                    {songs.map(x => <option key={x.guid} value={x.guid} className={opt}>{x.name} · {fmt(x.duration)}</option>)}
+                  </select>
+                )}
+              </> : <>
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs text-white truncate">{music.name} · {fmt(music.buffer.duration)}</span>
                   <button type="button" onClick={() => setMusic(null)} aria-label="Remove the music" className="p-1 rounded text-white/60 hover:text-white"><X className="w-3.5 h-3.5" /></button>
@@ -582,6 +651,7 @@ export function SocialVideoTab({ projects }: { projects: Project[] }) {
                 <Range label="Fade out at the end" value={music.fadeOut} min={0} max={4} step={0.25} onChange={fadeOut => setMusic(m => m && { ...m, fadeOut })} />
                 {music.buffer.duration < music.offset + total && <p className="text-[11px] text-amber-200/80">The song is shorter than the video from this point: it starts again.</p>}
               </>}
+              {songSave && <p className="text-[11px] text-white/60">{songSave}</p>}
             </Panel>
           )}
         </div>
@@ -599,7 +669,11 @@ export function SocialVideoTab({ projects }: { projects: Project[] }) {
 
             {/* Timeline */}
             <section className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
-              <h3 className="text-white font-semibold text-sm">Tiles</h3>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-white font-semibold text-sm">Tiles</h3>
+                <UndoRedo {...history$} />
+              </div>
+              <p className="text-white/35 text-[11px] mt-1">{SHORTCUTS_HELP} · ↑ ↓ tile</p>
               <p className="text-white/45 text-xs mt-1">Each row is one tile, left to right in time. Click a clip to change it.</p>
               <div className="mt-3 overflow-x-auto">
                 <div className="relative space-y-1.5" style={{ minWidth: total * pxPerSecond + 90 }}>
@@ -653,8 +727,14 @@ export function SocialVideoTab({ projects }: { projects: Project[] }) {
                       <button type="button" title="Copy this clip" aria-label="Copy this clip"
                         onClick={() => { editTile(selected.tile, c => { c.splice(selected.index + 1, 0, { ...sel }); return c; }); setSelected({ ...selected, index: selected.index + 1 }); }}
                         className="p-1.5 rounded bg-white/5 text-white/70 hover:text-white"><Copy className="w-3.5 h-3.5" /></button>
+                      <button type="button" title="Favourite: picked first next time" aria-label="Favourite moment" aria-pressed={isFavourite(sel.video, sel.start, sel.start + sel.length)}
+                        onClick={() => toggleFavourite({ video: sel.video, start: sel.start, end: sel.start + sel.length }).catch(() => {})}
+                        className={`p-1.5 rounded bg-white/5 hover:text-white ${isFavourite(sel.video, sel.start, sel.start + sel.length) ? 'text-amber-300' : 'text-white/70'}`}><Star className="w-3.5 h-3.5" /></button>
+                      <button type="button" title="Never use this moment (in any video); it is replaced by the next best one" aria-label="Never use this moment"
+                        onClick={() => never(selected.tile, selected.index)}
+                        className="p-1.5 rounded bg-white/5 text-white/70 hover:text-red-300"><Ban className="w-3.5 h-3.5" /></button>
                       <button type="button" title="Remove this clip" aria-label="Remove this clip" disabled={recipe.tiles[selected.tile].length <= 1}
-                        onClick={() => { editTile(selected.tile, c => c.filter((_, i) => i !== selected.index)); setSelected(null); }}
+                        onClick={() => removeClip(selected.tile, selected.index)}
                         className="p-1.5 rounded bg-white/5 text-red-300/80 hover:text-red-300 disabled:opacity-30"><Trash2 className="w-3.5 h-3.5" /></button>
                     </div>
                   </div>

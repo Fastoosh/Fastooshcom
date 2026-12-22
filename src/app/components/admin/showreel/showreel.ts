@@ -3,6 +3,7 @@
 // social videos (reel.ts: movement, black or blank frames, tiny pictures).
 import { AudioBufferSource, BufferTarget, CanvasSink, CanvasSource, Mp4OutputFormat, Output, QUALITY_HIGH, getFirstEncodableAudioCodec } from 'mediabunny';
 import { FORMATS, alike, openVideo, type Analysis, type Format } from '../social/reel';
+import { isBlocked, isFavourite } from '../social/shotPrefs';
 import { drawCard, easeOut, fitSize, fontOf, type Ctx, type Story } from '../social/story';
 
 // ── Shots ────────────────────────────────────────────────────────────────────
@@ -36,7 +37,8 @@ export function shotsOf(a: Analysis): Shot[] {
     if (bad / n > 0.2) continue;
     const late = end > a.duration - Math.min(3, a.duration * 0.08);
     const early = start < Math.min(1, a.duration * 0.03);
-    const score = (m / n) * 4 + Math.min(1, det / n / 60) * 0.5 - (still / n) * 0.15 - (late ? 0.25 : 0) - (early ? 0.1 : 0) + Math.min(end - start, 4) * 0.01;
+    if (isBlocked(a.video, start, end)) continue;
+    const score = (isFavourite(a.video, start, end) ? 1 : 0) + (m / n) * 4 + Math.min(1, det / n / 60) * 0.5 - (still / n) * 0.15 - (late ? 0.25 : 0) - (early ? 0.1 : 0) + Math.min(end - start, 4) * 0.01;
     out.push({ video: a.video, start: round(start), end: round(end), score });
   }
   return out;
@@ -81,6 +83,8 @@ export interface SongInfo {
   name: string; duration: number; bpm: number; beats: number[]; downbeat: number; energy: number[]; peaks: number[];
   /** Where the reel starts in the song (a bar), volume and fade at the end. */
   offset: number; volume: number; fadeOut: number;
+  /** The same song on Bunny (social/songs.ts). */
+  guid?: string;
 }
 
 export interface Reel {
@@ -90,6 +94,8 @@ export interface Reel {
   pace: Pace;
   /** Seconds the reel should last, end card included. */
   length: number;
+  /** The cuts end with a 4-bar phrase of the song and the end card lasts whole bars. */
+  phrase?: boolean;
   punch: boolean;
   flash: boolean;
   title: { on: boolean; text: string };
@@ -131,10 +137,28 @@ export function cutTimes(r: Reel) {
   };
 }
 
+/** The end card: its own length, or whole bars when the reel ends on a phrase. */
+export function cardLength(r: Reel) {
+  if (!r.story.card.on) return 0;
+  if (!r.phrase || !r.song) return r.story.card.length;
+  const k = r.cuts.reduce((n, c) => n + c.beats, 0);
+  const g = grid(r, k + 32);
+  const beats = Math.max(4, Math.round(r.story.card.length / g.period / 4) * 4);
+  return g.times[k + beats] - g.times[k];
+}
+
 export function reelLength(r: Reel) {
   const { cuts } = cutTimes(r);
   const end = cuts.length ? cuts[cuts.length - 1].to : 0;
-  return end + (r.story.card.on ? r.story.card.length : 0);
+  return end + cardLength(r);
+}
+
+/** Where the cuts end when the reel ends on a phrase: a whole number of
+ *  4-bar phrases from the start (grid beats), as near the length as can be. */
+function phraseEnd(r: Reel, period: number) {
+  if (!r.phrase || !r.song) return null;
+  const card = r.story.card.on ? Math.max(4, Math.round(r.story.card.length / period / 4) * 4) * period : 0;
+  return Math.max(1, Math.round((r.length - card) / (16 * period))) * 16;
 }
 
 /** Beats per cut at grid beat k: steady, or following the music. Following
@@ -174,11 +198,13 @@ export function fill(r: Reel, ranked: Shot[], analyses: Map<string, Analysis>, k
   const perFilm = Math.max(2, Math.ceil((target / (g.period * 2) / films) * 1.5));
   const count = new Map<string, number>();
   keep.forEach(c => count.set(c.video, (count.get(c.video) ?? 0) + 1));
+  const end = phraseEnd(r, g.period);
   let k = 0;
-  while (g.times[k] < target - g.period * 0.5 && out.length < 400) {
+  while (end !== null ? k < end : g.times[k] < target - g.period * 0.5 && out.length < 400) {
     let beats = beatsAt(r, g, k);
     // Don't run past the length: shorten the last cut.
-    while (beats > 1 && g.times[k + beats] > target + g.period * 0.5) beats--;
+    if (end !== null) beats = Math.min(beats, end - k);
+    else while (beats > 1 && g.times[k + beats] > target + g.period * 0.5) beats--;
     const d = g.times[k + beats] - g.times[k];
     const kept = keep[out.length];
     if (kept) out.push({ ...kept, beats });

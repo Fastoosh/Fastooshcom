@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft, ArrowRight, Check as CheckIcon, ChevronDown, ChevronRight, Cloud, Copy, Download, ExternalLink,
-  Loader2, Minus, Music2, Pause, Play, Plus, Shuffle, Sparkles, Square, Trash2, Upload as UploadIcon,
+  Ban, Loader2, Minus, Music2, Pause, Play, Plus, Shuffle, Sparkles, Square, Star, Trash2, Upload as UploadIcon,
 } from 'lucide-react';
 import type { Project } from '../adminShared';
 import { useLogo } from '../../../context/LogoContext';
@@ -14,10 +14,13 @@ import { DEFAULT_STORY } from '../social/story';
 import { useFilmFrame, useMomentFrame } from '../social/frames';
 import { loadRecord, saveRecord, uploadToBunny, type Upload } from '../social/socialStore';
 import { musicFor, playFrom, readMusic } from '../social/music';
+import { fetchSong, listSongs, rememberBeats, saveSong, type SavedSong, type SongBeats } from '../social/songs';
+import { block, isBlocked, isFavourite, loadShotPrefs, onPrefs, shotPrefs, toggleFavourite, unblock } from '../social/shotPrefs';
 import {
-  Check, Choice, Panel, Range, Swatches, brandColours, field, fmt, isDark, opt, useCanvasFont, useHomeStyle, useLogoImage, videosOf,
+  Check, Choice, Panel, Range, SHORTCUTS_HELP, Swatches, UndoRedo, brandColours, field, fmt, isDark, opt, useCanvasFont, useHistory, useHomeStyle,
+  useLogoImage, useShortcuts, videosOf,
 } from '../social/ui';
-import { findBeats } from './beats';
+import { findBeats, withClicks, type Beats } from './beats';
 import {
   bestStart, cutTimes, drawReel, exportReel, fill, grid, rankShots, reelFrames, reelLength,
   type Cut, type Pace, type Reel, type ReelExtras, type Shot,
@@ -29,7 +32,7 @@ interface Saved { reel: Reel; shots: Shot[]; savedAt?: string }
 interface Made { format: Format; url: string; blob: Blob; size: number; seconds: number; name: string; upload?: { step: 'upload' | 'encode' | 'done' | 'error'; pct: number; message?: string } }
 
 const DEFAULT_REEL: Reel = {
-  format: '16:9', films: [], cuts: [], pace: 'music', length: 30, punch: true, flash: true,
+  format: '16:9', films: [], cuts: [], pace: 'music', length: 30, phrase: true, punch: true, flash: true,
   title: { on: true, text: `Showreel ${new Date().getFullYear()}` },
   story: { card: { ...DEFAULT_STORY.card }, colours: { ...DEFAULT_STORY.colours }, font: DEFAULT_STORY.font, weight: DEFAULT_STORY.weight },
 };
@@ -187,6 +190,13 @@ export function ShowreelTab({ projects }: { projects: Project[] }) {
   const [uploads, setUploads] = useState<Upload[]>([]);
   const [server, setServer] = useState<'' | 'saved' | 'error'>('');
   const loaded = useRef(false);
+  const [history, setHistory] = useState(0);
+  const [songs, setSongs] = useState<SavedSong[]>([]);
+  const [songSave, setSongSave] = useState('');
+  const [clicks, setClicks] = useState(false);
+  const [preview, setPreview] = useState<AudioBuffer | null>(null);
+  const [, setPrefsSeen] = useState(0);
+  const [showBlocked, setShowBlocked] = useState(false);
   const analyses = useRef(new Map<string, Analysis>());
   const time = useRef(0);
 
@@ -204,12 +214,23 @@ export function ShowreelTab({ projects }: { projects: Project[] }) {
   useEffect(() => {
     let local: Saved | null = null;
     try { local = JSON.parse(localStorage.getItem(LOCAL_KEY) || 'null'); } catch { /* none */ }
-    if (local?.reel) { setReel({ ...DEFAULT_REEL, ...local.reel }); setShots(local.shots ?? []); }
+    if (local?.reel) { setReel({ ...DEFAULT_REEL, ...local.reel }); setShots(local.shots ?? []); setHistory(h => h + 1); }
     loadRecord<Saved>(RECORD_ID).then(rec => {
       setUploads(rec?.uploads ?? []);
-      if (rec?.setup?.reel && (!local?.savedAt || (rec.savedAt ?? '') > local.savedAt)) { setReel({ ...DEFAULT_REEL, ...rec.setup.reel }); setShots(rec.setup.shots ?? []); }
+      if (rec?.setup?.reel && (!local?.savedAt || (rec.savedAt ?? '') > local.savedAt)) { setReel({ ...DEFAULT_REEL, ...rec.setup.reel }); setShots(rec.setup.shots ?? []); setHistory(h => h + 1); }
     }).catch(() => setServer('error')).finally(() => { loaded.current = true; });
+    listSongs().then(setSongs).catch(() => {});
+    loadShotPrefs();
+    return onPrefs(() => setPrefsSeen(n => n + 1));
   }, []);
+  // The song comes back from Bunny after a reload.
+  useEffect(() => {
+    const guid = reel.song?.guid;
+    if (!guid || song) return;
+    setReading(reel.song!.name);
+    fetchSong(guid).then(setSong).catch(() => setError('The song could not be read from Bunny. Pick the file again.')).finally(() => setReading(''));
+  }, [reel.song?.guid]); // eslint-disable-line react-hooks/exhaustive-deps
+  const history$ = useHistory(reel, setReel, history);
   // A first visit takes the Style tab's colours and heading font.
   useEffect(() => {
     if (!homeStyle || localStorage.getItem(LOCAL_KEY)) return;
@@ -233,6 +254,12 @@ export function ShowreelTab({ projects }: { projects: Project[] }) {
     musicFor({ name: s.name, buffer: song, offset: s.offset, volume: s.volume, fadeOut: s.fadeOut }, Math.max(0.5, total)).then(t => { if (live) setTrack(t); });
     return () => { live = false; };
   }, [song, reel.song?.offset, reel.song?.volume, reel.song?.fadeOut, total]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The preview can add a click on every beat; the file never has them.
+  useEffect(() => {
+    if (!track || !clicks || !reel.song) { setPreview(track); return; }
+    const g = grid(reel);
+    setPreview(withClicks(track, g.times.map((t, k) => ({ t, bar: g.abs[k] >= 0 && (g.abs[k] - reel.song!.downbeat) % 4 === 0 })).filter(x => x.t < track.duration)));
+  }, [track, clicks, reel.song?.downbeat, reel.song?.beats]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const change = (f: (r: Reel) => Reel, refill = false) => {
     setResults([]);
@@ -245,6 +272,53 @@ export function ShowreelTab({ projects }: { projects: Project[] }) {
   const seek = (t: number) => { setPlaying(false); document.getElementById('showreel-canvas')?.dispatchEvent(new CustomEvent('seek', { detail: t })); };
 
   // ── Song ──
+  const lite = (b: Beats | SongBeats): SongBeats => ({ bpm: b.bpm, beats: b.beats, downbeat: b.downbeat, energy: b.energy, peaks: b.peaks });
+  /** Uses a song: its beats, and the bar where it gets going. */
+  const applySong = (name: string, duration: number, b: SongBeats, guid?: string) => {
+    const bars = b.beats.filter((_, j) => (j - b.downbeat) % 4 === 0 && j >= b.downbeat);
+    // Start where the song gets going: the first bar with loud music after it.
+    const loudBar = bars.find(t => {
+      const j = b.beats.indexOf(t);
+      const e = b.energy.slice(j, j + 8);
+      return e.length === 8 && e.reduce((x, y) => x + y, 0) / 8 >= 0.5;
+    });
+    change(r => ({ ...r, song: { name, duration, ...lite(b), guid, offset: Math.round((loudBar ?? bars[0] ?? 0) * 1000) / 1000, volume: 0.9, fadeOut: 1.5 } }), true);
+  };
+  const pickSaved = async (guid: string) => {
+    const saved = songs.find(x => x.guid === guid);
+    if (!saved) return;
+    setError(''); setSong(null);
+    if (saved.beats) applySong(saved.name, saved.duration, saved.beats, guid);
+    setReading(saved.name);
+    try {
+      const buffer = await fetchSong(guid);
+      setSong(buffer);
+      if (!saved.beats) {
+        const b = lite(await findBeats(buffer));
+        applySong(saved.name, buffer.duration, b, guid);
+        rememberBeats(guid, b).catch(() => {});
+      }
+    } catch { setError('The song could not be read from Bunny.'); }
+    finally { setReading(''); }
+  };
+  /** Changes the beats (a fix) and keeps them with the song on Bunny. */
+  const fixBeats = (f: (s: NonNullable<Reel['song']>) => NonNullable<Reel['song']>) => {
+    const fixed = reel.song && f(reel.song);
+    if (!fixed) return;
+    // The reel still starts on a bar: the nearest one in the fixed beats.
+    const bars2 = fixed.beats.filter((_, j) => j >= fixed.downbeat && (j - fixed.downbeat) % 4 === 0);
+    const near = bars2.reduce((a, b) => (Math.abs(b - fixed.offset) < Math.abs(a - fixed.offset) ? b : a), bars2[0] ?? 0);
+    const next = { ...fixed, offset: Math.round(near * 1000) / 1000 };
+    change(r => ({ ...r, song: next }), true);
+    if (next.guid) rememberBeats(next.guid, lite(next)).then(setSongs).catch(() => {});
+  };
+  const retempo = async (bpm: number) => {
+    if (!song || !reel.song) return;
+    setReading(reel.song.name);
+    const b = await findBeats(song, { bpm });
+    setReading('');
+    fixBeats(s => ({ ...s, ...lite(b) }));
+  };
   const pickSong = async (file: File | undefined) => {
     if (!file) return;
     setError(''); setReading(file.name);
@@ -253,15 +327,17 @@ export function ShowreelTab({ projects }: { projects: Project[] }) {
       // The same song again (after a reload): keep its beats and where it starts.
       if (reel.song && reel.song.name === file.name && Math.abs(reel.song.duration - buffer.duration) < 0.5) { setSong(buffer); return; }
       const b = await findBeats(buffer);
-      const bars = b.beats.filter((_, j) => (j - b.downbeat) % 4 === 0 && j >= b.downbeat);
-      // Start where the song gets going: the first bar with loud music after it.
-      const loudBar = bars.find(t => {
-        const j = b.beats.indexOf(t);
-        const e = b.energy.slice(j, j + 8);
-        return e.length === 8 && e.reduce((x, y) => x + y, 0) / 8 >= 0.5;
-      });
       setSong(buffer);
-      change(r => ({ ...r, song: { name: file.name, duration: b.duration, bpm: b.bpm, beats: b.beats, downbeat: b.downbeat, energy: b.energy, peaks: b.peaks, offset: Math.round((loudBar ?? bars[0] ?? 0) * 1000) / 1000, volume: 0.9, fadeOut: 1.5 } }), true);
+      applySong(file.name, b.duration, lite(b));
+      // Kept on Bunny, so it comes back on any computer.
+      setSongSave('Saving the song to Bunny…');
+      saveSong(buffer, file.name, lite(b), (step, pct) => setSongSave(step === 'upload' ? `Saving the song to Bunny… ${Math.round(pct * 100)}%` : 'Bunny is processing the song…'))
+        .then(saved => {
+          setSongSave('');
+          setSongs(l => [saved, ...l.filter(x => x.guid !== saved.guid)]);
+          setReel(r => (r.song && r.song.name === file.name ? { ...r, song: { ...r.song, guid: saved.guid } } : r));
+        })
+        .catch(() => setSongSave('The song could not be saved to Bunny: it works here, but pick the file again after a reload.'));
     } catch {
       setError('This music file could not be read. Try an MP3, M4A or WAV file.');
     } finally { setReading(''); }
@@ -303,7 +379,14 @@ export function ShowreelTab({ projects }: { projects: Project[] }) {
 
   const times = cutTimes(reel);
   const inUse = new Set(reel.cuts.map(key));
-  const suggestions = shots.filter(s => !inUse.has(key(s)));
+  const suggestions = shots.filter(s => !inUse.has(key(s)) && !isBlocked(s.video, s.start, s.end));
+  const selRange = (i: number) => ({ video: reel.cuts[i].video, start: reel.cuts[i].start, end: reel.cuts[i].start + (times.cuts[i] ? times.cuts[i].to - times.cuts[i].from : 1) });
+  const never = async (i: number) => {
+    const m = selRange(i);
+    block(m).catch(() => setError('Could not save on the server: the shot is left out on this computer only.'));
+    const next = suggestions.find(s => !(s.video === m.video && s.start < m.end && s.end > m.start));
+    if (next) await replace(i, next);
+  };
   const sel = selected !== null ? reel.cuts[selected] : undefined;
   const selTime = selected !== null ? times.cuts[selected] : undefined;
   useEffect(() => {
@@ -326,6 +409,18 @@ export function ShowreelTab({ projects }: { projects: Project[] }) {
     setSelected(j);
   };
   const showCut = (i: number) => { setSelected(i); if (times.cuts[i]) seek(times.cuts[i].from + 0.02); };
+  const removeCut = (i: number) => { if (reel.cuts.length <= 1) return; setCuts(reel.cuts.filter((_, k) => k !== i)); setSelected(null); };
+  useShortcuts({
+    ' ': () => setPlaying(p => !p),
+    ArrowLeft: () => reel.cuts.length && showCut(selected === null ? 0 : Math.max(0, selected - 1)),
+    ArrowRight: () => reel.cuts.length && showCut(selected === null ? 0 : Math.min(reel.cuts.length - 1, selected + 1)),
+    Delete: () => selected !== null && removeCut(selected),
+    Backspace: () => selected !== null && removeCut(selected),
+    '+': () => selected !== null && reel.cuts[selected].beats < 16 && editCut(selected, { beats: reel.cuts[selected].beats + 1 }),
+    '=': () => selected !== null && reel.cuts[selected].beats < 16 && editCut(selected, { beats: reel.cuts[selected].beats + 1 }),
+    '-': () => selected !== null && reel.cuts[selected].beats > 1 && editCut(selected, { beats: reel.cuts[selected].beats - 1 }),
+    'mod+z': history$.undo, 'mod+shift+z': history$.redo, 'mod+y': history$.redo,
+  });
 
   // ── Export ──
   const run = async (formats: Format[]) => {
@@ -373,11 +468,18 @@ export function ShowreelTab({ projects }: { projects: Project[] }) {
       <div className="grid gap-5 xl:grid-cols-[23rem_minmax(0,1fr)] items-start">
         {/* ── Settings ── */}
         <div className="space-y-4">
-          <Panel title="1. Song" note="The cuts follow its beats. The file stays in this browser: after a reload, pick it again to hear it.">
+          <Panel title="1. Song" note="The cuts follow its beats. A new file is also kept on Bunny, so it comes back after a reload and on other computers. Use only music you have the rights to.">
             <label className="flex items-center justify-center gap-2 py-2 rounded-lg text-sm text-white/80 border border-dashed border-white/20 hover:text-white cursor-pointer">
               {reading ? <><Loader2 className="w-4 h-4 animate-spin" />Listening to {reading}…</> : <><Music2 className="w-4 h-4" />{reel.song ? (song ? 'Choose another song' : `Pick “${reel.song.name}” again`) : 'Choose a song'}</>}
               <input type="file" accept="audio/*" className="sr-only" onChange={e => { pickSong(e.target.files?.[0]); e.target.value = ''; }} />
             </label>
+            {songs.length > 0 && (
+              <select value={reel.song?.guid && songs.some(x => x.guid === reel.song!.guid) ? reel.song.guid : ''} onChange={e => e.target.value && pickSaved(e.target.value)} className={`${field} w-full`} aria-label="Songs on Bunny">
+                <option value="" className={opt}>Songs on Bunny ({songs.length})…</option>
+                {songs.map(x => <option key={x.guid} value={x.guid} className={opt}>{x.name} · {fmt(x.duration)}{x.beats ? ` · ${x.beats.bpm} BPM` : ''}</option>)}
+              </select>
+            )}
+            {songSave && <p className="text-[11px] text-white/60">{songSave}</p>}
             {reel.song && <>
               <p className="text-xs text-white/70">{reel.song.name} · {fmt(reel.song.duration)} · <span className="text-white">{reel.song.bpm} BPM</span> · {reel.song.beats.length} beats{!song && <span className="text-amber-200/80"> · not loaded</span>}</p>
               {bars.length > 1 && (
@@ -386,6 +488,25 @@ export function ShowreelTab({ projects }: { projects: Project[] }) {
               )}
               <Range label="Volume" value={Math.round(reel.song.volume * 100)} min={0} max={100} step={5} unit="%" onChange={v => change(r => ({ ...r, song: r.song && { ...r.song, volume: v / 100 } }))} />
               <Range label="Fade out at the end" value={reel.song.fadeOut} min={0} max={4} step={0.25} onChange={fadeOut => change(r => ({ ...r, song: r.song && { ...r.song, fadeOut } }))} />
+              <details className="rounded-lg bg-white/[0.03] px-2 py-1.5">
+                <summary className="text-xs text-white/70 cursor-pointer">Beats not right?</summary>
+                <div className="mt-2 space-y-2">
+                  <Check checked={clicks} onChange={setClicks}>Hear a click on every beat in the preview (higher on each bar)</Check>
+                  <div className="flex flex-wrap gap-1">
+                    {[
+                      ['Half tempo', () => retempo(reel.song!.bpm / 2), !song],
+                      ['Double tempo', () => retempo(reel.song!.bpm * 2), !song],
+                      ['Bars start a beat later', () => fixBeats(s => ({ ...s, downbeat: (s.downbeat + 1) % 4, offset: s.beats.find(b => b > s.offset + 0.05) ?? s.offset })), false],
+                      ['Beats 20 ms earlier', () => fixBeats(s => ({ ...s, offset: s.offset - 0.02, beats: s.beats.map(b => Math.max(0, b - 0.02)) })), false],
+                      ['Beats 20 ms later', () => fixBeats(s => ({ ...s, offset: s.offset + 0.02, beats: s.beats.map(b => b + 0.02) })), false],
+                    ].map(([label, run, off]) => (
+                      <button key={label as string} type="button" disabled={off as boolean} onClick={run as () => void}
+                        className="px-2 py-1 rounded-md text-[11px] bg-white/5 text-white/75 hover:text-white disabled:opacity-40">{label as string}</button>
+                    ))}
+                  </div>
+                  <p className="text-[11px] text-white/45">Half and double tempo listen to the song again{song ? '' : ' (load the song first)'}. Fixes are kept with the song.</p>
+                </div>
+              </details>
             </>}
           </Panel>
 
@@ -423,6 +544,21 @@ export function ShowreelTab({ projects }: { projects: Project[] }) {
             </button>
             {!reel.song && reel.films.length > 0 && <p className="text-[11px] text-amber-200/80">Without a song the cuts follow 120 BPM.</p>}
             {note && <p className="text-xs text-white/60">{note}</p>}
+            {shotPrefs().blocked.length > 0 && (
+              <div className="text-xs">
+                <button type="button" onClick={() => setShowBlocked(v => !v)} className="text-white/60 hover:text-white">{shotPrefs().blocked.length} shot{shotPrefs().blocked.length > 1 ? 's' : ''} never used {showBlocked ? '▴' : '▾'}</button>
+                {showBlocked && (
+                  <div className="mt-2 grid grid-cols-3 gap-1.5">
+                    {shotPrefs().blocked.map((m, i) => (
+                      <div key={i} className="space-y-0.5">
+                        <div className="aspect-video rounded overflow-hidden bg-black"><ShotThumb video={m.video} start={m.start} length={m.end - m.start} /></div>
+                        <button type="button" onClick={() => unblock(m)} className="text-[10px] text-violet-300 hover:text-violet-200">Use again</button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           </Panel>
 
           <Panel title="3. Rhythm and format">
@@ -435,7 +571,8 @@ export function ShowreelTab({ projects }: { projects: Project[] }) {
                 </button>
               ))}
             </div>
-            <Range label="Length" value={reel.length} min={10} max={120} step={5} onChange={length => change(r => ({ ...r, length }), true)} />
+            <Range label={`Length (now ${fmt(total)})`} value={reel.length} min={10} max={120} step={5} onChange={length => change(r => ({ ...r, length }), true)} />
+            <Check checked={!!reel.phrase} onChange={phrase => change(r => ({ ...r, phrase }), true)}>End with the song: the cuts stop at the end of a 4-bar phrase and the end card lasts whole bars</Check>
             <div className="space-y-1.5">
               <span className="text-xs text-white/70">Cut every</span>
               <Choice value={reel.pace} onChange={(pace: Pace) => change(r => ({ ...r, pace }), true)}
@@ -475,12 +612,16 @@ export function ShowreelTab({ projects }: { projects: Project[] }) {
               Choose a song and the films on the left, then press “Find the best shots”.
             </div>
           ) : <>
-            <Player reel={reel} time={time} onTime={t => setNow(Math.round(t * 20) / 20)} playing={playing} onPlaying={setPlaying} extras={extras} look={look} track={track} />
+            <Player reel={reel} time={time} onTime={t => setNow(Math.round(t * 20) / 20)} playing={playing} onPlaying={setPlaying} extras={extras} look={look} track={preview} />
             <p className="text-xs text-white/50">{reel.cuts.length} cuts · {fmt(total)} long{reel.song ? ` · ${reel.song.bpm} BPM` : ''}{reel.song && !song ? ' · pick the song again to hear it and to put it in the file' : ''}</p>
 
             {/* Timeline */}
             <section className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
-              <h3 className="text-white font-semibold text-sm">Cuts</h3>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-white font-semibold text-sm">Cuts</h3>
+                <UndoRedo {...history$} />
+              </div>
+              <p className="text-white/35 text-[11px] mt-1">{SHORTCUTS_HELP} · + − beats</p>
               <p className="text-white/45 text-xs mt-1">Long lines are bars, short ones beats. Click a cut to change it; drag it onto another place to move its picture (the rhythm stays).</p>
               <div className="mt-3 overflow-x-auto">
                 <div className="relative" style={{ width }}>
@@ -521,8 +662,12 @@ export function ShowreelTab({ projects }: { projects: Project[] }) {
                       <button type="button" title="One beat longer" aria-label="One beat longer" disabled={sel.beats >= 16} onClick={() => editCut(selected, { beats: sel.beats + 1 })} className="p-1.5 rounded bg-white/5 text-white/70 hover:text-white disabled:opacity-30"><Plus className="w-3.5 h-3.5" /></button>
                       <button type="button" title="Earlier" aria-label="Move earlier" disabled={selected === 0} onClick={() => move(selected, selected - 1)} className="p-1.5 rounded bg-white/5 text-white/70 hover:text-white disabled:opacity-30"><ArrowLeft className="w-3.5 h-3.5" /></button>
                       <button type="button" title="Later" aria-label="Move later" disabled={selected >= reel.cuts.length - 1} onClick={() => move(selected, selected + 1)} className="p-1.5 rounded bg-white/5 text-white/70 hover:text-white disabled:opacity-30"><ArrowRight className="w-3.5 h-3.5" /></button>
+                      <button type="button" title="Favourite: used first next time" aria-label="Favourite shot" aria-pressed={isFavourite(sel.video, selRange(selected).start, selRange(selected).end)}
+                        onClick={() => toggleFavourite(selRange(selected)).catch(() => {})}
+                        className={`p-1.5 rounded bg-white/5 hover:text-white ${isFavourite(sel.video, selRange(selected).start, selRange(selected).end) ? 'text-amber-300' : 'text-white/70'}`}><Star className="w-3.5 h-3.5" /></button>
+                      <button type="button" title="Never use this shot (in any video)" aria-label="Never use this shot" onClick={() => never(selected)} className="p-1.5 rounded bg-white/5 text-white/70 hover:text-red-300"><Ban className="w-3.5 h-3.5" /></button>
                       <button type="button" title="Next suggestion" aria-label="Replace with the next suggestion" disabled={!suggestions.length} onClick={() => replace(selected, suggestions[0])} className="p-1.5 rounded bg-white/5 text-white/70 hover:text-white disabled:opacity-30"><Shuffle className="w-3.5 h-3.5" /></button>
-                      <button type="button" title="Remove this cut" aria-label="Remove this cut" disabled={reel.cuts.length <= 1} onClick={() => { setCuts(reel.cuts.filter((_, k) => k !== selected)); setSelected(null); }} className="p-1.5 rounded bg-white/5 text-red-300/80 hover:text-red-300 disabled:opacity-30"><Trash2 className="w-3.5 h-3.5" /></button>
+                      <button type="button" title="Remove this cut" aria-label="Remove this cut" disabled={reel.cuts.length <= 1} onClick={() => removeCut(selected)} className="p-1.5 rounded bg-white/5 text-red-300/80 hover:text-red-300 disabled:opacity-30"><Trash2 className="w-3.5 h-3.5" /></button>
                     </div>
                   </div>
                   {suggestions.length > 0 ? <>

@@ -6,6 +6,8 @@ import {
   type InputVideoTrack,
 } from 'mediabunny';
 import { BUNNY_CDN_HOSTNAME, getBunnyVideoGuid } from '../../../utils/videoProvider';
+import { loadRecord, saveRecord } from './socialStore';
+import { isBlocked, isFavourite } from './shotPrefs';
 
 export type Format = '16:9' | '1:1' | '4:5' | '9:16';
 export const FORMATS: Record<Format, { w: number; h: number; label: string; where: string }> = {
@@ -92,44 +94,77 @@ const analysed = new Map<string, Promise<Analysis>>();
 export function analyse(video: string): Promise<Analysis> {
   if (!analysed.has(video)) {
     analysed.set(video, (async () => {
-      const { track, duration } = await openVideo(video, 640);
-      const step = 0.25, W = 48, H = 27;
-      const sink = new CanvasSink(track, { width: W, height: H, fit: 'fill', poolSize: 2 });
-      const times: number[] = [];
-      for (let t = 0; t < duration - 0.05; t += step) times.push(t);
-      const scratch = new OffscreenCanvas(W, H).getContext('2d', { willReadFrequently: true })!;
-      let prev: Uint8ClampedArray | null = null;
-      const motion: number[] = [], usable: boolean[] = [], prints: Uint8Array[] = [];
-      for await (const frame of sink.canvasesAtTimestamps(times)) {
-        if (!frame) { motion.push(0); usable.push(false); prints.push(new Uint8Array(48)); continue; }
-        scratch.drawImage(frame.canvas, 0, 0);
-        const px = scratch.getImageData(0, 0, W, H).data;
-        let sum = 0, sq = 0, diff = 0;
-        for (let i = 0; i < px.length; i += 4) {
-          const l = 0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2];
-          sum += l; sq += l * l;
-          if (prev) diff += Math.abs(px[i] - prev[i]) + Math.abs(px[i + 1] - prev[i + 1]) + Math.abs(px[i + 2] - prev[i + 2]);
-        }
-        const n = px.length / 4, mean = sum / n, spread = Math.sqrt(Math.max(0, sq / n - mean * mean));
-        motion.push(prev ? diff / (n * 3 * 255) : 0);
-        // Black, or one flat colour: nothing to show.
-        usable.push(mean > 14 && spread > 6);
-        prev = new Uint8ClampedArray(px);
-        const print = new Uint8Array(48); // 8 × 6 blocks of 6 × 4.5 px
-        for (let b = 0; b < 48; b++) {
-          let sum = 0, n = 0;
-          const bx = (b % 8) * 6, by = Math.floor(b / 8) * 4.5;
-          for (let y = Math.floor(by); y < Math.min(H, Math.floor(by + 4.5)); y++) for (let x = bx; x < bx + 6; x++) {
-            const i = (y * W + x) * 4; sum += 0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2]; n++;
-          }
-          print[b] = n ? sum / n : 0;
-        }
-        prints.push(print);
-      }
-      return { video, duration, step, motion, usable, prints };
+      const saved = await loadAnalysis(video);
+      if (saved) return saved;
+      const a = await look(video);
+      storeAnalysis(a);
+      return a;
     })().catch(e => { analysed.delete(video); throw e; }));
   }
   return analysed.get(video)!;
+}
+
+// Each film is looked at once: the result is kept on the server (a few KB).
+// Change the version when the way films are looked at changes.
+const ANALYSIS_VERSION = 1;
+const analysisId = (video: string) => `__a${ANALYSIS_VERSION}_${getBunnyVideoGuid(video)}`;
+interface Packed { d: number; s: number; m: number[]; u: string; p: string }
+async function loadAnalysis(video: string): Promise<Analysis | null> {
+  if (!getBunnyVideoGuid(video)) return null;
+  try {
+    const p = (await loadRecord<Packed>(analysisId(video)))?.setup;
+    if (!p?.p) return null;
+    const bytes = Uint8Array.from(atob(p.p), c => c.charCodeAt(0));
+    const prints = Array.from({ length: bytes.length / 48 }, (_, i) => bytes.slice(i * 48, i * 48 + 48));
+    return { video, duration: p.d, step: p.s, motion: p.m, usable: [...p.u].map(c => c === '1'), prints };
+  } catch { return null; }
+}
+function storeAnalysis(a: Analysis) {
+  const all = new Uint8Array(a.prints.length * 48);
+  a.prints.forEach((p, i) => all.set(p, i * 48));
+  let bin = '';
+  for (let i = 0; i < all.length; i++) bin += String.fromCharCode(all[i]);
+  const packed: Packed = { d: a.duration, s: a.step, m: a.motion.map(x => Math.round(x * 1e4) / 1e4), u: a.usable.map(x => (x ? '1' : '0')).join(''), p: btoa(bin) };
+  saveRecord(analysisId(a.video), { setup: packed }).catch(() => {});
+}
+
+/** Looks at four small frames a second (see analyse). */
+async function look(video: string): Promise<Analysis> {
+  const { track, duration } = await openVideo(video, 640);
+  const step = 0.25, W = 48, H = 27;
+  const sink = new CanvasSink(track, { width: W, height: H, fit: 'fill', poolSize: 2 });
+  const times: number[] = [];
+  for (let t = 0; t < duration - 0.05; t += step) times.push(t);
+  const scratch = new OffscreenCanvas(W, H).getContext('2d', { willReadFrequently: true })!;
+  let prev: Uint8ClampedArray | null = null;
+  const motion: number[] = [], usable: boolean[] = [], prints: Uint8Array[] = [];
+  for await (const frame of sink.canvasesAtTimestamps(times)) {
+    if (!frame) { motion.push(0); usable.push(false); prints.push(new Uint8Array(48)); continue; }
+    scratch.drawImage(frame.canvas, 0, 0);
+    const px = scratch.getImageData(0, 0, W, H).data;
+    let sum = 0, sq = 0, diff = 0;
+    for (let i = 0; i < px.length; i += 4) {
+      const l = 0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2];
+      sum += l; sq += l * l;
+      if (prev) diff += Math.abs(px[i] - prev[i]) + Math.abs(px[i + 1] - prev[i + 1]) + Math.abs(px[i + 2] - prev[i + 2]);
+    }
+    const n = px.length / 4, mean = sum / n, spread = Math.sqrt(Math.max(0, sq / n - mean * mean));
+    motion.push(prev ? diff / (n * 3 * 255) : 0);
+    // Black, or one flat colour: nothing to show.
+    usable.push(mean > 14 && spread > 6);
+    prev = new Uint8ClampedArray(px);
+    const print = new Uint8Array(48); // 8 × 6 blocks of 6 × 4.5 px
+    for (let b = 0; b < 48; b++) {
+      let sum = 0, n = 0;
+      const bx = (b % 8) * 6, by = Math.floor(b / 8) * 4.5;
+      for (let y = Math.floor(by); y < Math.min(H, Math.floor(by + 4.5)); y++) for (let x = bx; x < bx + 6; x++) {
+        const i = (y * W + x) * 4; sum += 0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2]; n++;
+      }
+      print[b] = n ? sum / n : 0;
+    }
+    prints.push(print);
+  }
+  return { video, duration, step, motion, usable, prints };
 }
 
 /** How good a moment is: movement, with nothing black or blank in it. */
@@ -144,9 +179,11 @@ function scoreAt(a: Analysis, start: number, length: number) {
   }
   const n = i1 - i0;
   if (bad / n > 0.15) return -1;
+  if (isBlocked(a.video, start, start + length)) return -1;
+  const favourite = isFavourite(a.video, start, start + length) ? 0.5 : 0;
   // The last seconds are usually the logo or the end card.
   const endsLate = start + length > a.duration - Math.min(3, a.duration * 0.08) && a.duration > length * 2;
-  return m / n - (still / n) * 0.03 - (endsLate ? 0.02 : 0);
+  return favourite + m / n - (still / n) * 0.03 - (endsLate ? 0.02 : 0);
 }
 
 /** The middle frame of a moment, as a tiny picture. */
@@ -171,6 +208,7 @@ export function bestMoments(a: Analysis, count: number, length: number): Clip[] 
   for (const spacing of [L, L / 2]) {
     for (const o of options) {
       if (chosen.length >= count) break;
+      if (isBlocked(a.video, o.start, o.start + L)) continue;
       if (o.score < 0 && chosen.length) break;
       const c = { video: a.video, start: round(o.start), length: L };
       if (chosen.every(x => Math.abs(x.start - o.start) >= spacing && !alike(printOf(a, x), printOf(a, c)))) chosen.push(c);

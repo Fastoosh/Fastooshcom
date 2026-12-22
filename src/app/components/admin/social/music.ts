@@ -9,6 +9,8 @@ export interface Music {
   volume: number; // 0..1
   /** Seconds of fade at the end. */
   fadeOut: number;
+  /** The same song on Bunny (songs.ts). */
+  guid?: string;
 }
 
 export async function readMusic(file: File): Promise<AudioBuffer> {
