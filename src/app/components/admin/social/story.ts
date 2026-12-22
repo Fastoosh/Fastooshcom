@@ -3,7 +3,7 @@
 // zoom into one tile at the end, an end card, and a loop back to the start.
 // The grid itself is drawn by reel.ts; this file draws the whole scene and
 // makes the MP4, so the preview and the file are the same pictures.
-import { BufferTarget, CanvasSource, Mp4OutputFormat, Output, QUALITY_HIGH } from 'mediabunny';
+import { AudioBufferSource, BufferTarget, CanvasSource, Mp4OutputFormat, Output, QUALITY_HIGH, getFirstEncodableAudioCodec } from 'mediabunny';
 import { decodedFrames, drawFrame, layout, totalLength, type Cell, type Frames, type Recipe } from './reel';
 
 export type LabelWhen = 'off' | 'start' | 'all';
@@ -249,7 +249,7 @@ export function drawScene(ctx: Ctx, r: Recipe, t: number, frames: Frames, extras
 
 export interface ExportResult { blob: Blob; seconds: number; size: number }
 
-export async function exportMp4(r: Recipe, opts: { fps?: number; extras?: Extras; onProgress?: (p: number) => void; signal?: AbortSignal } = {}): Promise<ExportResult> {
+export async function exportMp4(r: Recipe, opts: { fps?: number; extras?: Extras; music?: AudioBuffer | null; onProgress?: (p: number) => void; signal?: AbortSignal } = {}): Promise<ExportResult> {
   const fps = opts.fps ?? 30;
   const began = performance.now();
   const { W, H } = layout(r);
@@ -258,6 +258,11 @@ export async function exportMp4(r: Recipe, opts: { fps?: number; extras?: Extras
   const output = new Output({ format: new Mp4OutputFormat({ fastStart: 'in-memory' }), target: new BufferTarget() });
   const source = new CanvasSource(canvas, { codec: 'avc', bitrate: QUALITY_HIGH });
   output.addVideoTrack(source, { frameRate: fps });
+  // Music: AAC, which every network plays.
+  const audioCodec = opts.music ? await getFirstEncodableAudioCodec(['aac', 'opus']) : null;
+  if (opts.music && !audioCodec) throw new Error('this browser cannot encode audio');
+  const audio = audioCodec ? new AudioBufferSource({ codec: audioCodec, bitrate: QUALITY_HIGH }) : null;
+  if (audio) output.addAudioTrack(audio);
   await output.start();
   const frames = framesFor(r);
   const count = Math.max(1, Math.round(sceneLength(r) * fps));
@@ -277,6 +282,7 @@ export async function exportMp4(r: Recipe, opts: { fps?: number; extras?: Extras
       await source.add(t, 1 / fps);
       opts.onProgress?.((f + 1) / count);
     }
+    if (audio && opts.music) await audio.add(opts.music);
     await output.finalize();
   } catch (e) {
     await output.cancel().catch(() => {});

@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import {
-  ArrowLeft, ArrowRight, Copy, Download, Image as ImageIcon, Loader2, Pause, Play, Plus, Sparkles, Square, Trash2,
+  ArrowLeft, ArrowRight, Check as CheckIcon, Cloud, Copy, Download, ExternalLink, Grid2x2, Music2, PenLine, Upload as UploadIcon, X, Image as ImageIcon, Loader2, Pause, Play, Plus, Sparkles, Square, Trash2,
 } from 'lucide-react';
 import { BUNNY_CDN_HOSTNAME, getBunnyVideoGuid } from '../../../utils/videoProvider';
 import type { Project } from '../adminShared';
@@ -17,20 +17,41 @@ import {
   DEFAULT_STORY, drawScene, exportMp4, framesFor, needsGrid, sceneLength, storyOf, timeline,
   type Extras, type LabelWhen, type Story,
 } from './story';
-import { CanvasSink } from 'mediabunny';
+import { thumbOf, useMomentFrame } from './frames';
+import { FilmPicker } from './FilmPicker';
+import { draftCaption, loadRecord, saveRecord, uploadToBunny, type Network, type Upload } from './socialStore';
+import { musicFor, playFrom, readMusic, type Music } from './music';
 import { projectId as supabaseProject, publicAnonKey } from '/utils/supabase/info';
 import { useLogo } from '../../../context/LogoContext';
 import { DISPLAY_FONTS, PALETTE, displayFont, fontUrl, hexOf, type HomeStyle, type PaletteKey } from '../../home/homeStyle';
 
 type Source = 'all' | 'one';
 type PickMode = 'best' | 'order';
-interface Saved { recipe: Recipe; source: Source; video: string; pick: PickMode; clipLength: number; screens: number; pool: Clip[] }
+interface Saved {
+  recipe: Recipe; source: Source; video: string; pick: PickMode; clipLength: number; screens: number; pool: Clip[];
+  /** Films left out of the automatic choice, and films that look like another one. */
+  excluded?: string[]; twinOf?: Record<string, string>;
+  savedAt?: string;
+}
+interface Made {
+  format: Format; url: string; blob: Blob; size: number; seconds: number; name: string;
+  upload?: { step: 'upload' | 'encode' | 'done' | 'error'; pct: number; message?: string; embedUrl?: string };
+}
+
+/** The same moments, screen after screen, laid out on another format's grid. */
+function forFormat(r: Recipe, f: Format): Recipe {
+  if (f === r.format) return r;
+  const [cols, rows] = GRIDS[f];
+  const screens = Math.max(1, ...r.tiles.map(c => c.length));
+  const flat: Clip[] = [];
+  for (let s2 = 0; s2 < screens; s2++) r.tiles.forEach(c => { if (c[s2]) flat.push(c[s2]); });
+  return { ...r, format: f, cols, rows, tiles: draftTiles(flat, cols, rows, screens) };
+}
 
 /** Tiles per format that crop the films the least. */
 const GRIDS: Record<Format, [number, number]> = { '16:9': [3, 3], '1:1': [2, 3], '4:5': [2, 4], '9:16': [2, 5] };
 const field = 'bg-white/5 border border-white/15 rounded-lg px-2.5 py-1.5 text-sm text-white focus:outline-none focus:border-violet-400';
 const opt = 'bg-[#1b1830]';
-const thumbOf = (video: string) => `https://${BUNNY_CDN_HOSTNAME}/${getBunnyVideoGuid(video)}/thumbnail.jpg`;
 const fmt = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`;
 const storeKey = (id: string) => `fastoosh_social_${id}`;
 
@@ -175,27 +196,6 @@ function Choice<T extends string>({ value, options, onChange }: { value: T; opti
   );
 }
 
-/** A small picture of the middle of a moment. */
-const frameCache = new Map<string, Promise<string>>();
-function useMomentFrame(clip: Clip | undefined) {
-  const [src, setSrc] = useState<string>();
-  const key = clip ? `${clip.video}@${Math.round((clip.start + clip.length / 2) * 4) / 4}` : '';
-  useEffect(() => {
-    if (!clip) return;
-    let live = true;
-    if (!frameCache.has(key)) {
-      frameCache.set(key, (async () => {
-        const { track } = await openVideo(clip.video, 320);
-        const c = await new CanvasSink(track, { width: 160, height: 90, fit: 'cover' }).getCanvas(clip.start + clip.length / 2);
-        return c ? (c.canvas as HTMLCanvasElement).toDataURL('image/jpeg', 0.7) : thumbOf(clip.video);
-      })().catch(() => thumbOf(clip.video)));
-    }
-    frameCache.get(key)!.then(s => { if (live) setSrc(s); });
-    return () => { live = false; };
-  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
-  return src;
-}
-
 function ClipBlock({ clip, width, selected, onClick }: { clip: Clip; width: number; selected: boolean; onClick: () => void }) {
   const src = useMomentFrame(clip);
   return (
@@ -270,10 +270,9 @@ function Player({ recipe, time, onTime, playing, onPlaying, safeZones, extras, l
     return () => el?.removeEventListener('seek', hear);
   }, []);
 
-  const portrait = H > W;
   return (
     <div className="rounded-2xl border border-white/10 bg-black/40 p-3">
-      <div className="relative mx-auto" style={{ maxWidth: portrait ? `${(W / H) * 62}vh` : '100%' }}>
+      <div className="relative mx-auto" style={{ width: `min(100%, ${(W / H) * 58}vh)` }}>
         <canvas ref={canvas} id="social-canvas" width={W} height={H} className="block w-full h-auto rounded-lg bg-black" />
         {safeZones && recipe.format === '9:16' && <>
           <div className="pointer-events-none absolute inset-x-0 top-0 h-[13%] bg-red-500/25 border-b border-red-400/60 text-[10px] text-red-100 p-1">Covered by Instagram (top)</div>
@@ -316,8 +315,21 @@ export function SocialVideoTab({ projects }: { projects: Project[] }) {
   const [selected, setSelected] = useState<{ tile: number; index: number } | null>(null);
   const [playing, setPlaying] = useState(false);
   const [safeZones, setSafeZones] = useState(true);
-  const [exporting, setExporting] = useState<{ p: number; stop: AbortController } | null>(null);
-  const [result, setResult] = useState<{ url: string; size: number; seconds: number; name: string } | null>(null);
+  const [exporting, setExporting] = useState<{ p: number; stop: AbortController; label?: string } | null>(null);
+  const [results, setResults] = useState<Made[]>([]);
+  const setResult = (_: null) => setResults(rs => { rs.forEach(r => { if (!r.upload || r.upload.step === 'done' || r.upload.step === 'error') URL.revokeObjectURL(r.url); }); return rs.filter(r => r.upload && r.upload.step !== 'done' && r.upload.step !== 'error'); });
+  const [excluded, setExcluded] = useState<string[]>([]);
+  const [twinOf, setTwinOf] = useState<Record<string, string>>({});
+  const [picker, setPicker] = useState(false);
+  /** Middle of the best moment of every film looked at, for the film picker. */
+  const [momentAt, setMomentAt] = useState<Record<string, number>>({});
+  const [uploads, setUploads] = useState<Upload[]>([]);
+  const [server, setServer] = useState<'' | 'saving' | 'saved' | 'error'>('');
+  const loadedFor = useRef<string | null>(null);
+  const openId = useRef<string | null>(null);
+  const [music, setMusic] = useState<Music | null>(null);
+  const [musicTrack, setMusicTrack] = useState<AudioBuffer | null>(null);
+  const [caption, setCaption] = useState({ text: '', network: 'linkedin' as Network, language: 'en', instruction: '', busy: false, error: '', copied: false });
   const [error, setError] = useState('');
   const [durations, setDurations] = useState<Record<string, number>>({});
   const time = useRef(0);
@@ -334,25 +346,65 @@ export function SocialVideoTab({ projects }: { projects: Project[] }) {
   const look = `${fontReady}|${logoImg?.src ?? ''}|${logoText}`;
   const colours = useMemo(() => brandColours(homeStyle ?? {}), [homeStyle]);
 
-  // The last recipe of each project is kept in this browser.
+  // Each project's setup is kept on the server (and in this browser, so it opens at once).
+  const apply = (s: Saved) => {
+    setRecipe(s.recipe); setSource(s.source); setVideo(s.video); setPick(s.pick); setClipLength(s.clipLength); setScreens(s.screens);
+    setPool(s.pool ?? []); setExcluded(s.excluded ?? []); setTwinOf(s.twinOf ?? {});
+    if (s.source === 'all') setMomentAt(Object.fromEntries((s.pool ?? []).map(c => [c.video, c.start + c.length / 2])));
+  };
   useEffect(() => {
     if (!project) return;
-    setResult(null); setError(''); setNote(''); setSelected(null); setPlaying(false); time.current = 0;
-    try {
-      const s: Saved | null = JSON.parse(localStorage.getItem(storeKey(project.id)) || 'null');
-      if (s?.recipe?.tiles) {
-        setRecipe(s.recipe); setSource(s.source); setVideo(s.video); setPick(s.pick); setClipLength(s.clipLength); setScreens(s.screens); setPool(s.pool ?? []);
-        return;
-      }
-    } catch { /* start fresh */ }
-    setRecipe({ ...DEFAULT_RECIPE, tiles: [] }); setSource(videos.length > 1 ? 'all' : 'one'); setVideo(videos[0] ?? ''); setPick('best'); setPool([]);
-    setClipLength(videos.length > 1 ? 4 : 3); setScreens(videos.length > 1 ? 3 : 2);
+    const id = project.id;
+    openId.current = id;
+    setResults([]); setError(''); setNote(''); setSelected(null); setPlaying(false); setPicker(false); setUploads([]); setServer('');
+    setCaption(c => ({ ...c, text: '', error: '' }));
+    time.current = 0; loadedFor.current = null;
+    let local: Saved | null = null;
+    try { local = JSON.parse(localStorage.getItem(storeKey(id)) || 'null'); } catch { /* start fresh */ }
+    if (local?.recipe?.tiles) apply(local);
+    else {
+      setRecipe({ ...DEFAULT_RECIPE, tiles: [] }); setSource(videos.length > 1 ? 'all' : 'one'); setVideo(videos[0] ?? ''); setPick('best'); setPool([]);
+      setExcluded([]); setTwinOf({});
+      setClipLength(videos.length > 1 ? 4 : 3); setScreens(videos.length > 1 ? 3 : 2);
+    }
+    loadRecord<Saved>(id).then(rec => {
+      if (openId.current !== id) return;
+      setUploads(rec?.uploads ?? []);
+      const remote = rec?.setup;
+      if (remote?.recipe?.tiles && (!local?.savedAt || (rec?.savedAt ?? '') > local.savedAt)) apply(remote);
+      loadedFor.current = id;
+    }).catch(() => { if (openId.current === id) { setServer('error'); loadedFor.current = id; } });
   }, [project?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!project || !recipe.tiles.length) return;
-    const s: Saved = { recipe, source, video, pick, clipLength, screens, pool };
-    try { localStorage.setItem(storeKey(project.id), JSON.stringify(s)); } catch { /* full */ }
-  }, [project, recipe, source, video, pick, clipLength, screens, pool]);
+    const id = project.id;
+    const s: Saved = { recipe, source, video, pick, clipLength, screens, pool, excluded, twinOf, savedAt: new Date().toISOString() };
+    try { localStorage.setItem(storeKey(id), JSON.stringify(s)); } catch { /* full */ }
+    if (loadedFor.current !== id) return;
+    const t = setTimeout(() => {
+      setServer('saving');
+      saveRecord(id, { setup: s, uploads }).then(() => setServer('saved')).catch(() => setServer('error'));
+    }, 1500);
+    return () => clearTimeout(t);
+  }, [project, recipe, source, video, pick, clipLength, screens, pool, excluded, twinOf, uploads]);
+
+  // Music: made as long as the video, and played with the preview.
+  useEffect(() => {
+    if (!music) { setMusicTrack(null); return; }
+    let live = true;
+    musicFor(music, Math.max(0.5, timeline(recipe).total)).then(t => { if (live) setMusicTrack(t); }).catch(() => {});
+    return () => { live = false; };
+  }, [music, timeline(recipe).total]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!playing || !musicTrack) return;
+    let stop = playFrom(musicTrack, time.current), last = time.current;
+    const id = setInterval(() => {
+      // The preview went back to the start: so does the music.
+      if (time.current < last - 0.5) { stop(); stop = playFrom(musicTrack, time.current); }
+      last = time.current;
+    }, 100);
+    return () => { clearInterval(id); stop(); };
+  }, [playing, musicTrack]);
 
   // Recipes made before the opening and end card existed get them once.
   useEffect(() => {
@@ -379,17 +431,21 @@ export function SocialVideoTab({ projects }: { projects: Project[] }) {
     });
   };
 
-  const find = async () => {
+  const find = async (left = excluded) => {
     if (!project) return;
+    const inUse = videos.filter(v => !left.includes(v));
     setError(''); setNote(''); setResult(null); setPlaying(false); time.current = 0;
     try {
       if (source === 'all') {
-        setFinding({ done: 0, total: videos.length });
-        const { moments, alike } = await momentsOfAll(videos, clipLength, done => setFinding({ done, total: videos.length }));
+        if (!inUse.length) throw new Error('Every film is left out. Choose the films and put at least one back in use.');
+        setFinding({ done: 0, total: inUse.length });
+        const { moments, alike, twinOf: twins } = await momentsOfAll(inUse, clipLength, done => setFinding({ done, total: inUse.length }));
         if (!moments.length) throw new Error('No video of this project could be read.');
         setPool(moments);
+        setMomentAt(m => ({ ...m, ...Object.fromEntries(moments.map(c => [c.video, c.start + c.length / 2])) }));
+        setTwinOf(t => ({ ...Object.fromEntries(Object.entries(t).filter(([v]) => left.includes(v))), ...twins }));
         redraft({}, screens, moments);
-        setNote(`${moments.length} videos looked at.${alike ? ` ${alike} look like another one (other language versions) and are used last.` : ''}`);
+        setNote(`${moments.length} videos looked at${left.length ? ` (${left.length} left out)` : ''}.${alike ? ` ${alike} look like another one (other language versions) and are used last.` : ''}`);
       } else {
         const v = video || videos[0];
         setFinding({ done: 0, total: 1 });
@@ -428,18 +484,53 @@ export function SocialVideoTab({ projects }: { projects: Project[] }) {
     if (cells[tile]) seek(tileTimes(recipe, cells[tile], recipe.tiles[tile]).begins[index] + 0.05);
   };
 
-  const run = async () => {
+  const run = async (formats: Format[]) => {
     if (!project) return;
     const stop = new AbortController();
     setPlaying(false); setResult(null); setError(''); setExporting({ p: 0, stop });
     try {
       await document.fonts.load(`${story.weight} 80px "${story.font}"`).catch(() => {});
-      const r = await exportMp4(recipe, { extras, signal: stop.signal, onProgress: p => setExporting(x => (x ? { ...x, p } : x)) });
-      const name = `${project.slug || 'project'}-${recipe.format.replace(':', 'x')}.mp4`;
-      setResult({ url: URL.createObjectURL(r.blob), size: r.size, seconds: r.seconds, name });
+      for (const [i, f] of formats.entries()) {
+        const r2 = forFormat(recipe, f);
+        const track = music ? await musicFor(music, timeline(r2).total) : null;
+        const r = await exportMp4(r2, { extras, music: track, signal: stop.signal, onProgress: p => setExporting(x => (x ? { ...x, p: (i + p) / formats.length, label: formats.length > 1 ? `${i + 1} of ${formats.length}` : undefined } : x)) });
+        const name = `${project.slug || 'project'}-${f.replace(':', 'x')}.mp4`;
+        setResults(rs => [...rs, { format: f, url: URL.createObjectURL(r.blob), blob: r.blob, size: r.size, seconds: r.seconds, name }]);
+      }
     } catch (e) {
       if ((e as Error)?.name !== 'AbortError') setError(`Export failed: ${e instanceof Error ? e.message : 'unknown error'}. Chrome or Edge on a computer is needed.`);
     } finally { setExporting(null); }
+  };
+  const upload = async (made: Made) => {
+    if (!project) return;
+    const mark = (u: Made['upload']) => setResults(rs => rs.map(r => (r.url === made.url ? { ...r, upload: u } : r)));
+    mark({ step: 'upload', pct: 0 });
+    try {
+      const title = `${project.title} · social ${made.format}`;
+      const { guid, embedUrl } = await uploadToBunny(made.blob, title, (step, pct) => mark({ step, pct }));
+      mark({ step: 'done', pct: 1, embedUrl });
+      setUploads(u => [{ guid, format: made.format, title, embedUrl, at: new Date().toISOString() }, ...u]);
+      // Saved at once, even without other changes.
+      saveRecord(project.id, { setup: { recipe, source, video, pick, clipLength, screens, pool, excluded, twinOf }, uploads: [{ guid, format: made.format, title, embedUrl, at: new Date().toISOString() }, ...uploads] }).catch(() => setServer('error'));
+    } catch (e) {
+      mark({ step: 'error', pct: 0, message: e instanceof Error ? e.message : 'Upload failed' });
+    }
+  };
+  const writeCaption = async () => {
+    if (!project) return;
+    setCaption(c => ({ ...c, busy: true, error: '', copied: false }));
+    try {
+      const url = project.slug ? `https://www.fastoosh.com/projects/${project.slug}` : 'https://www.fastoosh.com';
+      const text = await draftCaption(project, { language: caption.language, network: caption.network, url, instruction: caption.instruction });
+      setCaption(c => ({ ...c, text, busy: false }));
+    } catch (e) {
+      setCaption(c => ({ ...c, busy: false, error: e instanceof Error ? e.message : 'Could not write the text' }));
+    }
+  };
+  const pickMusic = async (file: File | undefined) => {
+    if (!file) return;
+    try { setMusic({ name: file.name, buffer: await readMusic(file), offset: 0, volume: 0.8, fadeOut: 1.5 }); }
+    catch { setError('This music file could not be read. Try an MP3, M4A or WAV file.'); }
   };
   const cover = () => {
     const c = document.getElementById('social-canvas') as HTMLCanvasElement | null;
@@ -459,9 +550,16 @@ export function SocialVideoTab({ projects }: { projects: Project[] }) {
 
   return (
     <div className="space-y-5">
+      {picker && (
+        <FilmPicker recipe={recipe} videos={videos} excluded={excluded} twinOf={twinOf} moments={momentAt}
+          onTiles={tiles => { setResult(null); setRecipe(r => ({ ...r, tiles: [...tiles, ...r.tiles.slice(tiles.length)] })); }}
+          onExcluded={setExcluded} refilling={!!finding} onRefill={list => find(list ?? excluded)} onClose={() => setPicker(false)} />
+      )}
       <div>
         <h2 className="text-2xl font-bold text-white">Social video</h2>
-        <p className="text-white/45 text-sm mt-1 max-w-3xl">A project's films in a grid, ready to post on LinkedIn or Instagram. The best moments are found for you; then change any clip, its timing and the way tiles change. Made in this browser: nothing is uploaded or published.</p>
+        <p className="text-white/45 text-sm mt-1 max-w-3xl">A project's films in a grid, ready to post on LinkedIn or Instagram. The best moments are found for you; then change any clip, its timing and the way tiles change. Made in this browser. Each project's setup is saved on the server; a video goes to Bunny only when you press Upload, and nothing is published.</p>
+        {server === 'error' && <p className="text-xs text-amber-300 mt-1">The setup could not be saved on the server, so it is kept in this browser only. If this is new, paste the latest server code in Supabase.</p>}
+        {server === 'saved' && <p className="text-xs text-emerald-300/80 mt-1 flex items-center gap-1"><CheckIcon className="w-3 h-3" />Saved on the server</p>}
       </div>
 
       <div className="grid gap-5 xl:grid-cols-[22rem_minmax(0,1fr)] items-start">
@@ -487,11 +585,17 @@ export function SocialVideoTab({ projects }: { projects: Project[] }) {
             </>}
             <Range label="Clip length" value={clipLength} min={1} max={10} step={0.5} onChange={setClipLength} />
             <Range label="Screens (clips per tile)" value={screens} min={1} max={8} step={1} unit="" onChange={s => { setScreens(s); if (pool.length) redraft({}, s); }} />
-            <button type="button" onClick={find} disabled={!!finding}
+            <button type="button" onClick={() => find()} disabled={!!finding}
               className="w-full flex items-center justify-center gap-2 py-2 rounded-lg text-sm font-medium text-white bg-gradient-to-r from-violet-600 to-purple-600 disabled:opacity-60">
               {finding ? <><Loader2 className="w-4 h-4 animate-spin" />Looking at {finding.total > 1 ? `${finding.done} of ${finding.total} videos` : 'the film'}…</> : <><Sparkles className="w-4 h-4" />{pool.length ? 'Find the moments again' : 'Find the best moments'}</>}
             </button>
             {note && <p className="text-xs text-white/60">{note}</p>}
+            {source === 'all' && recipe.tiles.length > 0 && (
+              <button type="button" onClick={() => setPicker(true)}
+                className="w-full flex items-center justify-center gap-2 py-2 rounded-lg text-sm text-white border border-violet-400/50 bg-violet-500/10 hover:bg-violet-500/20">
+                <Grid2x2 className="w-4 h-4" />Choose the films per tile{excluded.length ? ` (${excluded.length} left out)` : ''}
+              </button>
+            )}
           </Panel>
 
           <Panel title="2. Format and grid">
@@ -592,6 +696,26 @@ export function SocialVideoTab({ projects }: { projects: Project[] }) {
               <Check checked={story.loop} onChange={loop => setStory(s => ({ ...s, loop }))}>Loop: the last moment fades into the first frame, so the video plays round without a jump</Check>
             </Panel>
           )}
+
+          {recipe.tiles.length > 0 && (
+            <Panel title="5. Music (optional)" note="A file from this computer. It plays with the preview and goes in the MP4. It is not saved: pick it again next time. Use only music you have the rights to.">
+              {!music ? (
+                <label className="flex items-center justify-center gap-2 py-2 rounded-lg text-sm text-white/80 border border-dashed border-white/20 hover:text-white cursor-pointer">
+                  <Music2 className="w-4 h-4" />Choose a music file
+                  <input type="file" accept="audio/*" className="sr-only" onChange={e => { pickMusic(e.target.files?.[0]); e.target.value = ''; }} />
+                </label>
+              ) : <>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs text-white truncate">{music.name} · {fmt(music.buffer.duration)}</span>
+                  <button type="button" onClick={() => setMusic(null)} aria-label="Remove the music" className="p-1 rounded text-white/60 hover:text-white"><X className="w-3.5 h-3.5" /></button>
+                </div>
+                <Range label="Start the song at" value={music.offset} min={0} max={Math.max(0, Math.floor(music.buffer.duration - 1))} step={0.5} onChange={offset => setMusic(m => m && { ...m, offset })} />
+                <Range label="Volume" value={Math.round(music.volume * 100)} min={0} max={100} step={5} unit="%" onChange={v => setMusic(m => m && { ...m, volume: v / 100 })} />
+                <Range label="Fade out at the end" value={music.fadeOut} min={0} max={4} step={0.25} onChange={fadeOut => setMusic(m => m && { ...m, fadeOut })} />
+                {music.buffer.duration < music.offset + total && <p className="text-[11px] text-amber-200/80">The song is shorter than the video from this point: it starts again.</p>}
+              </>}
+            </Panel>
+          )}
         </div>
 
         {/* ── Preview, timeline, export ── */}
@@ -685,27 +809,82 @@ export function SocialVideoTab({ projects }: { projects: Project[] }) {
               <div className="flex flex-wrap items-center gap-2">
                 {exporting ? (
                   <button type="button" onClick={() => exporting.stop.abort()} className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm text-white bg-white/10">
-                    <Square className="w-4 h-4" />Stop ({Math.round(exporting.p * 100)}%)
+                    <Square className="w-4 h-4" />Stop ({exporting.label ? `${exporting.label}, ` : ''}{Math.round(exporting.p * 100)}%)
                   </button>
                 ) : (
-                  <button type="button" onClick={run} className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium text-white bg-gradient-to-r from-violet-600 to-purple-600">
-                    <Download className="w-4 h-4" />Make the MP4 ({FORMATS[recipe.format].w}×{FORMATS[recipe.format].h})
-                  </button>
+                  <>
+                    <button type="button" onClick={() => run([recipe.format])} className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium text-white bg-gradient-to-r from-violet-600 to-purple-600">
+                      <Download className="w-4 h-4" />Make the MP4 ({FORMATS[recipe.format].w}×{FORMATS[recipe.format].h})
+                    </button>
+                    <button type="button" onClick={() => run([recipe.format, ...(Object.keys(FORMATS) as Format[]).filter(f => f !== recipe.format)])}
+                      title="The same moments, laid out on each format's own grid"
+                      className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-white border border-violet-400/50 hover:bg-violet-500/15">
+                      <Download className="w-4 h-4" />Make all 4 formats
+                    </button>
+                  </>
                 )}
                 <button type="button" onClick={cover} className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-white/80 border border-white/15 hover:text-white">
                   <ImageIcon className="w-4 h-4" />Save this frame as the cover image
                 </button>
               </div>
               {exporting && <div className="h-1.5 rounded-full bg-white/10 overflow-hidden"><div className="h-full bg-violet-500" style={{ width: `${exporting.p * 100}%` }} /></div>}
-              {result && (
-                <div className="space-y-2">
-                  <video src={result.url} controls muted className="w-full max-h-[50vh] rounded-lg bg-black" />
-                  <div className="flex flex-wrap items-center gap-3 text-sm">
-                    <a href={result.url} download={result.name} className="flex items-center gap-2 px-4 py-2 rounded-lg bg-emerald-600 text-white font-medium"><Download className="w-4 h-4" />Download {result.name}</a>
-                    <span className="text-white/50 text-xs">{(result.size / 1e6).toFixed(1)} MB · made in {result.seconds.toFixed(0)} s</span>
-                  </div>
+              {results.length > 0 && (
+                <div className={`grid gap-3 ${results.length > 1 ? 'md:grid-cols-2' : ''}`}>
+                  {results.map(r => (
+                    <div key={r.url} className="space-y-2 rounded-xl border border-white/10 p-2">
+                      <video src={r.url} controls className="w-full max-h-[40vh] rounded-lg bg-black" />
+                      <div className="flex flex-wrap items-center gap-2 text-sm">
+                        <a href={r.url} download={r.name} className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-medium"><Download className="w-4 h-4" />Download {r.name}</a>
+                        {!r.upload || r.upload.step === 'error' ? (
+                          <button type="button" onClick={() => upload(r)} className="flex items-center gap-2 px-3 py-1.5 rounded-lg text-white border border-white/20 hover:bg-white/10"><UploadIcon className="w-4 h-4" />Upload to Bunny</button>
+                        ) : r.upload.step === 'done' ? (
+                          <span className="flex items-center gap-1 text-xs text-emerald-300"><CheckIcon className="w-3.5 h-3.5" />On Bunny</span>
+                        ) : (
+                          <span className="flex items-center gap-1 text-xs text-white/70"><Loader2 className="w-3.5 h-3.5 animate-spin" />{r.upload.step === 'upload' ? `Uploading ${Math.round(r.upload.pct * 100)}%` : `Bunny is encoding ${Math.round(r.upload.pct * 100)}%`}</span>
+                        )}
+                        <span className="text-white/50 text-xs">{(r.size / 1e6).toFixed(1)} MB · made in {r.seconds.toFixed(0)} s</span>
+                      </div>
+                      {r.upload?.step === 'error' && <p className="text-xs text-red-300">{r.upload.message}</p>}
+                    </div>
+                  ))}
                 </div>
               )}
+              {uploads.length > 0 && (
+                <div className="pt-2 border-t border-white/10 space-y-1.5">
+                  <h4 className="text-xs font-semibold text-white flex items-center gap-1.5"><Cloud className="w-3.5 h-3.5" />Uploaded to Bunny for this project</h4>
+                  {uploads.map(u => (
+                    <div key={u.guid} className="flex flex-wrap items-center gap-2 text-xs text-white/70">
+                      <span className="text-white/90">{u.format}</span>
+                      <span>{new Date(u.at).toLocaleString()}</span>
+                      <a href={u.embedUrl} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-violet-300 hover:text-violet-200"><ExternalLink className="w-3 h-3" />Open</a>
+                      <button type="button" onClick={() => navigator.clipboard.writeText(u.embedUrl)} className="flex items-center gap-1 text-violet-300 hover:text-violet-200"><Copy className="w-3 h-3" />Copy the link</button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            {/* Post text */}
+            <section className="rounded-2xl border border-white/10 bg-white/[0.03] p-4 space-y-3">
+              <h3 className="text-white font-semibold text-sm flex items-center gap-1.5"><PenLine className="w-4 h-4" />Text for the post</h3>
+              <p className="text-white/45 text-xs">A draft written by Gemini from this project's own fields (client, goal, approach, outcome…), with the link to the project page. Read it before posting.</p>
+              <div className="flex flex-wrap items-center gap-2">
+                <Choice value={caption.network} onChange={(network: Network) => setCaption(c => ({ ...c, network }))} options={[['linkedin', 'LinkedIn'], ['instagram', 'Instagram']]} />
+                <Choice value={caption.language} onChange={(language: string) => setCaption(c => ({ ...c, language }))} options={[['en', 'English'], ['fr', 'French'], ['ar', 'Arabic']]} />
+              </div>
+              <input value={caption.instruction} onChange={e => setCaption(c => ({ ...c, instruction: e.target.value }))} placeholder="Anything to add? (optional, e.g. mention the launch in Casablanca)" className={`${field} w-full`} />
+              <button type="button" onClick={writeCaption} disabled={caption.busy}
+                className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-white bg-violet-600 disabled:opacity-60">
+                {caption.busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}{caption.text ? 'Write another draft' : 'Write a draft'}
+              </button>
+              {caption.error && <p role="alert" className="text-xs text-red-300">{caption.error}</p>}
+              {caption.text && <>
+                <textarea value={caption.text} dir={caption.language === 'ar' ? 'rtl' : 'ltr'} onChange={e => setCaption(c => ({ ...c, text: e.target.value, copied: false }))} rows={Math.min(16, caption.text.split('\n').length + 3)} className={`${field} w-full leading-relaxed`} />
+                <button type="button" onClick={() => { navigator.clipboard.writeText(caption.text); setCaption(c => ({ ...c, copied: true })); }}
+                  className="flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs text-white border border-white/20 hover:bg-white/10">
+                  {caption.copied ? <CheckIcon className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}{caption.copied ? 'Copied' : 'Copy the text'}
+                </button>
+              </>}
             </section>
           </>}
         </div>

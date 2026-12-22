@@ -218,8 +218,13 @@ export async function momentsOfAll(videos: string[], length: number, onProgress?
   }));
   const ranked = out.filter((x): x is NonNullable<typeof x> => !!x).sort((a, b) => b.score - a.score);
   const kept: typeof ranked = [], twins: typeof ranked = [];
-  for (const x of ranked) (kept.some(k => alike(k.print, x.print)) ? twins : kept).push(x);
-  return { moments: [...kept, ...twins].map(x => x.clip), alike: twins.length };
+  /** Each look-alike film, and the film it looks like. */
+  const twinOf: Record<string, string> = {};
+  for (const x of ranked) {
+    const k = kept.find(k => alike(k.print, x.print));
+    if (k) { twins.push(x); twinOf[x.clip.video] = k.clip.video; } else kept.push(x);
+  }
+  return { moments: [...kept, ...twins].map(x => x.clip), alike: twins.length, twinOf };
 }
 
 // ── Layout and timing ────────────────────────────────────────────────────────

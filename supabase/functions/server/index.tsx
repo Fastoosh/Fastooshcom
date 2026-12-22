@@ -1406,6 +1406,71 @@ ${schemaLines}}`;
   }
 });
 
+// ========== SOCIAL VIDEOS (Admin → Social video) ==========
+// One private record per project: the last setup of the grid video and the
+// videos uploaded to Bunny from it. Kept in the kv store, not in the public
+// settings, so visitors never download it.
+
+app.get('/make-server-e07959ec/admin/social/:projectId', requireAuth, async (c) => {
+  try {
+    const record = await kv.get(`social:${c.req.param('projectId')}`);
+    return c.json({ success: true, data: record ?? null });
+  } catch (error) {
+    return c.json({ success: false, error: String(error) }, 500);
+  }
+});
+
+app.put('/make-server-e07959ec/admin/social/:projectId', requireAuth, async (c) => {
+  try {
+    const text = await c.req.text();
+    if (text.length > 1_000_000) return c.json({ success: false, error: 'Too large' }, 413);
+    const body = JSON.parse(text);
+    if (!body || typeof body !== 'object') return c.json({ success: false, error: 'Expected an object' }, 400);
+    await kv.set(`social:${c.req.param('projectId')}`, { ...body, savedAt: new Date().toISOString() });
+    return c.json({ success: true });
+  } catch (error) {
+    return c.json({ success: false, error: String(error) }, 500);
+  }
+});
+
+// A draft post for LinkedIn or Instagram, written only from the project's own fields.
+app.post('/make-server-e07959ec/admin/social-caption', requireAuth, async (c) => {
+  try {
+    const { project = {}, language = 'en', network = 'linkedin', url = '', instruction = '' } = await c.req.json();
+    const { apiKey, model } = await getGeminiConfig();
+    if (!apiKey) return c.json({ success: false, error: 'No Gemini API key in Settings' }, 500);
+    const facts = [
+      ['Project', project.title], ['Client', project.client], ['Category', project.category], ['Year', project.year],
+      ['Short description', project.description], ['Goal', project.goal], ['Approach', project.approach],
+      ['Outcome', project.outcome], ['Deliverables', (project.deliverables || []).join(', ')], ['Tags', (project.tags || []).join(', ')],
+    ].filter(([, v]) => v && String(v).trim()).map(([k, v]) => `${k}: ${String(v).trim()}`).join('\n');
+    const lang = language === 'fr' ? 'French' : language === 'ar' ? 'Arabic' : 'English';
+    const where = network === 'instagram'
+      ? 'an Instagram caption: 2 to 4 short lines, then 5 to 8 hashtags on the last line'
+      : 'a LinkedIn post: a first line that makes people stop, then 2 short paragraphs, 60 to 120 words in all, then 3 to 5 hashtags on the last line';
+    const prompt = `You write social media posts for Fastoosh, a motion design and video studio. Write ${where}, in ${lang}, in the studio's voice ("we").
+The post goes with a short video showing the project's films in a grid.
+Use ONLY the facts below. Do not invent numbers, results, awards, views or quotes. If a fact is missing, leave it out.
+Plain words, no buzzwords, at most one emoji.${url ? `\nPut this link on its own line before the hashtags: ${url}` : ''}${instruction?.trim() ? `\nAlso follow this request: "${String(instruction).trim().slice(0, 300)}"` : ''}
+Return only the post text.
+
+Facts:
+${facts}`;
+    const res = await fetch(geminiUrl(model, apiKey), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0.7, maxOutputTokens: 2048 } }),
+    });
+    if (!res.ok) return c.json({ success: false, error: `Gemini error (${res.status}): ${(await res.text()).slice(0, 300)}` }, 500);
+    const data = await res.json();
+    const text = (data.candidates?.[0]?.content?.parts ?? []).map((p: any) => p.text ?? '').join('').trim();
+    if (!text) return c.json({ success: false, error: 'Gemini returned nothing' }, 500);
+    return c.json({ success: true, data: { text } });
+  } catch (error) {
+    return c.json({ success: false, error: String(error) }, 500);
+  }
+});
+
 // ========== AI RICH FEATURES GENERATION ==========
 
 app.post("/make-server-e07959ec/admin/generate-rich-features", requireAuth, async (c) => {
