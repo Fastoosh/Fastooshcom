@@ -152,7 +152,7 @@ function scoreAt(a: Analysis, start: number, length: number) {
 /** The middle frame of a moment, as a tiny picture. */
 const printOf = (a: Analysis, c: Clip) => a.prints[Math.min(a.prints.length - 1, Math.floor((c.start + c.length / 2) / a.step))];
 /** True when two moments show nearly the same picture (another language version, a repeated shot). */
-const alike = (p: Uint8Array | undefined, q: Uint8Array | undefined) => {
+export const alike = (p: Uint8Array | undefined, q: Uint8Array | undefined) => {
   if (!p || !q) return false;
   let d = 0;
   for (let i = 0; i < p.length; i++) d += Math.abs(p[i] - q[i]);

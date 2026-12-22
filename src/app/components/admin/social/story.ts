@@ -120,13 +120,13 @@ export const framesFor = (r: Recipe) => decodedFrames(r, sizesFor(r));
 
 // ── Text ─────────────────────────────────────────────────────────────────────
 
-type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
-const easeOut = (p: number) => 1 - (1 - p) ** 3;
+export type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
+export const easeOut = (p: number) => 1 - (1 - p) ** 3;
 
-const fontOf = (s: Story, weight: number, size: number) => `${weight} ${Math.round(size)}px "${s.font}", "Archivo", sans-serif`;
+export const fontOf = (s: Pick<Story, 'font'>, weight: number, size: number) => `${weight} ${Math.round(size)}px "${s.font}", "Archivo", sans-serif`;
 
 /** A font size at which `text` fits in `maxWidth`. */
-function fitSize(ctx: Ctx, s: Story, weight: number, text: string, size: number, maxWidth: number) {
+export function fitSize(ctx: Ctx, s: Pick<Story, 'font'>, weight: number, text: string, size: number, maxWidth: number) {
   ctx.font = fontOf(s, weight, size);
   const w = ctx.measureText(text).width;
   return w > maxWidth ? size * (maxWidth / w) : size;
@@ -171,8 +171,8 @@ function drawLabel(ctx: Ctx, r: Recipe, s: Story, t: number) {
 }
 
 /** The end card: logo, a big line and a small line, rising in one after another. */
-function drawCard(ctx: Ctx, r: Recipe, s: Story, local: number, logo: CanvasImageSource | null, logoText: string) {
-  const { W, H } = layout(r);
+export function drawCard(ctx: Ctx, size: { W: number; H: number }, s: Story, local: number, logo: CanvasImageSource | null, logoText: string) {
+  const { W, H } = size;
   const unit = Math.min(W, H);
   ctx.fillStyle = s.colours.bg;
   ctx.fillRect(0, 0, W, H);
@@ -236,7 +236,7 @@ export function drawScene(ctx: Ctx, r: Recipe, t: number, frames: Frames, extras
   }
   if (cardP > 0) {
     ctx.save(); ctx.globalAlpha = easeOut(cardP);
-    drawCard(ctx, r, s, t - tl.cardStart, extras.logo ?? null, extras.logoText || 'Fastoosh');
+    drawCard(ctx, { W, H }, s, t - tl.cardStart, extras.logo ?? null, extras.logoText || 'Fastoosh');
     ctx.restore();
   }
   if (s.loop && extras.first) {

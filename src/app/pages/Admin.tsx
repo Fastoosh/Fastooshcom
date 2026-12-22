@@ -22,6 +22,7 @@ import { invalidateSiteSettingsCache } from '../components/shared/SeoHead';
 import { bustApiCache } from '../utils/api';
 import { StyleTab } from '../components/admin/StyleTab';
 import { SocialVideoTab } from '../components/admin/social/SocialVideoTab';
+import { ShowreelTab } from '../components/admin/showreel/ShowreelTab';
 import { TranslationTab } from '../components/admin/TranslationTab';
 import { VisitorsTab } from '../components/admin/VisitorsTab';
 import { ResetTab } from '../components/admin/ResetTab';
@@ -1113,6 +1114,11 @@ export function Admin() {
           {/* SOCIAL VIDEO TAB */}
           <TabsContent value="social">
             <SocialVideoTab projects={projects} />
+          </TabsContent>
+
+          {/* SHOWREEL TAB */}
+          <TabsContent value="showreel">
+            <ShowreelTab projects={projects} />
           </TabsContent>
 
           {/* STYLE TAB */}
