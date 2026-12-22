@@ -6,7 +6,12 @@ import { NeonButton } from "../components/shared/NeonButton";
 import { SeoHead } from "../components/shared/SeoHead";
 import { usePageOverrides } from "../utils/pageContent";
 import { useTranslation } from "react-i18next";
-import { loadShowcaseProjects } from "../utils/showcaseProjects";
+import { loadShowcaseProjects, translateProjects } from "../utils/showcaseProjects";
+
+/** The copy of the projects saved when the site was published (scripts/prerender.mjs). */
+const saved = (file: string) => fetch(`/snapshot/${file}`).then(r => r.json());
+/** Keeps the current value when the new one says the same, so the tiles do not redraw. */
+const unlessSame = <T,>(next: T) => (old: T) => (JSON.stringify(old) === JSON.stringify(next) ? old : next);
 
 export function Projects() {
   const { t, i18n } = useTranslation();
@@ -17,20 +22,33 @@ export function Projects() {
   const [categoryLabels, setCategoryLabels] = useState<Record<string, string>>({});
 
   const loadProjects = async (lang: string, isCurrent = () => true) => {
+    let ok = false;
     try {
       const result = await loadShowcaseProjects(lang);
-      if (!isCurrent()) return;
-      if (result.projects.length) setProjects(result.projects);
-      setCategoryLabels(result.categoryLabels);
+      if (!isCurrent()) return false;
+      if (result.projects.length) { setProjects(unlessSame(result.projects)); ok = true; }
+      setCategoryLabels(unlessSame(result.categoryLabels));
     } catch (error) {
       console.error('Error loading projects:', error);
     }
     if (isCurrent()) setLoading(false);
+    return ok;
   };
-  // On arrival and whenever the language changes.
+  // On arrival and whenever the language changes: the saved copy shows at
+  // once, then the server's answer (which can take a few seconds) replaces it.
   useEffect(() => {
-    let live = true;
-    loadProjects(i18n.language, () => live);
+    let live = true, fresh = false;
+    const lang = i18n.language;
+    Promise.all([saved('home.json'), lang === 'en' ? {} : saved(`home-${lang}.json`)])
+      .then(([base, trans]: [any, any]) => {
+        if (!live || fresh || !Array.isArray(base?.projects) || !base.projects.length) return;
+        const data = translateProjects(base.projects, trans.projects ?? {}, trans.categories ?? {});
+        setProjects(unlessSame(data.projects));
+        setCategoryLabels(unlessSame(data.categoryLabels));
+        setLoading(false);
+      })
+      .catch(() => { /* no saved copy: the server's answer is enough */ });
+    loadProjects(lang, () => live).then(ok => { if (ok) fresh = true; });
     return () => { live = false; };
   }, [i18n.language]);
 

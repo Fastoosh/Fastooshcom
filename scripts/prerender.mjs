@@ -455,6 +455,8 @@ async function main() {
     title: 'Projects — Motion Design & Video Work | Fastoosh',
     description: clip(`Selected motion design, event and brand video projects by Fastoosh for ${projects.map(p => p.client).filter(Boolean).slice(0, 6).join(', ')} and more.`, 160),
     image: DEFAULT_IMAGE, canonical: url('/projects'),
+    // The page shows the projects saved with the home page at once (Projects.tsx).
+    preload: [{ as: 'fetch', href: '/snapshot/home.json' }],
     jsonLd: [{
       '@context': 'https://schema.org', '@type': 'CollectionPage', name: 'Fastoosh projects', url: url('/projects'),
       mainEntity: { '@type': 'ItemList', itemListElement: projects.map((p, i) => ({ '@type': 'ListItem', position: i + 1, url: url(`/projects/${p.slug}`), name: p.title })) },
