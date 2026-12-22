@@ -165,6 +165,15 @@ function Player({ reel, time, onTime, playing, onPlaying, extras, look, track }:
 
 export function ShowreelTab({ projects }: { projects: Project[] }) {
   const usable = useMemo(() => projects.filter(p => !p.hidden && videosOf(p).length), [projects]);
+  // Which projects the list shows: by year and by category.
+  const [year, setYear] = useState('all');
+  const [kind, setKind] = useState('all');
+  const kindsOf = (p: Project) => (p.categories?.length ? p.categories : [p.category]).filter(Boolean);
+  const years = useMemo(() => [...new Set(usable.map(p => p.year).filter((y): y is number => !!y))].sort((a, b) => b - a), [usable]);
+  const kinds = useMemo(() => [...new Set(usable.flatMap(kindsOf))].sort(), [usable]);
+  const shown = useMemo(() => usable.filter(p =>
+    (year === 'all' || (year === 'none' ? !p.year : String(p.year) === year)) &&
+    (kind === 'all' || kindsOf(p).includes(kind))), [usable, year, kind]);
   /** Every film's name: the project, and which of its videos. */
   const names = useMemo(() => {
     const m = new Map<string, string>();
@@ -511,13 +520,34 @@ export function ShowreelTab({ projects }: { projects: Project[] }) {
           </Panel>
 
           <Panel title="2. Films" note="Tick a project for its main video; open it to choose its other films.">
+            <div className="flex flex-wrap gap-2">
+              <select value={year} onChange={e => setYear(e.target.value)} aria-label="Year" className={field}>
+                <option value="all">All years</option>
+                {years.map(y => <option key={y} value={String(y)}>{y}</option>)}
+                {usable.some(p => !p.year) && <option value="none">No year</option>}
+              </select>
+              <select value={kind} onChange={e => setKind(e.target.value)} aria-label="Category" className={field}>
+                <option value="all">All categories</option>
+                {kinds.map(k => <option key={k} value={k}>{k}</option>)}
+              </select>
+            </div>
+            {(() => {
+              const inList = new Set(shown.flatMap(videosOf));
+              const outside = reel.films.filter(v => !inList.has(v)).length;
+              return outside > 0 && (year !== 'all' || kind !== 'all') && (
+                <p className="text-[11px] text-amber-200/80">{outside} chosen {outside === 1 ? 'film is' : 'films are'} from projects not in this list.{' '}
+                  <button type="button" onClick={() => change(r => ({ ...r, films: r.films.filter(v => inList.has(v)) }))} className="underline hover:text-amber-100">Remove {outside === 1 ? 'it' : 'them'}</button>
+                </p>
+              );
+            })()}
             <div className="flex flex-wrap gap-2 text-xs">
-              <button type="button" onClick={() => change(r => ({ ...r, films: [...new Set([...r.films, ...usable.map(p => videosOf(p)[0])])] }))} className="text-xs text-violet-300 hover:text-violet-200">Main video of every project</button>
+              <button type="button" disabled={!shown.length} onClick={() => change(r => ({ ...r, films: [...new Set([...r.films, ...shown.map(p => videosOf(p)[0])])] }))} className="text-xs text-violet-300 hover:text-violet-200 disabled:opacity-40">{shown.length === usable.length ? 'Main video of every project' : `Main video of these ${shown.length} projects`}</button>
               <button type="button" onClick={() => change(r => ({ ...r, films: [] }))} className="text-xs text-white/50 hover:text-white">Clear</button>
               <span className="text-white/50 ml-auto">{reel.films.length} films chosen</span>
             </div>
             <div className="max-h-80 overflow-y-auto pr-1 space-y-1">
-              {usable.map(p => {
+              {!shown.length && <p className="text-xs text-white/50 px-2 py-1.5">No project matches.</p>}
+              {shown.map(p => {
                 const vs = videosOf(p), count = vs.filter(v => reel.films.includes(v)).length;
                 return (
                   <div key={p.id} className="rounded-lg bg-white/[0.03]">
@@ -526,6 +556,7 @@ export function ShowreelTab({ projects }: { projects: Project[] }) {
                       <button type="button" onClick={() => setOpen(open === p.id ? null : p.id)} className="flex-1 flex items-center gap-1 text-left text-xs text-white/85 min-w-0">
                         {open === p.id ? <ChevronDown className="w-3.5 h-3.5 flex-none" /> : <ChevronRight className="w-3.5 h-3.5 flex-none" />}
                         <span className="truncate">{p.title}</span>
+                        {p.year ? <span className="flex-none text-white/35">{p.year}</span> : null}
                         <span className="ml-auto flex-none text-white/40">{count ? `${count} of ` : ''}{vs.length}</span>
                       </button>
                     </div>
