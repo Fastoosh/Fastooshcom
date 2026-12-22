@@ -21,6 +21,7 @@ import { DashboardTab } from '../components/admin/DashboardTab';
 import { invalidateSiteSettingsCache } from '../components/shared/SeoHead';
 import { bustApiCache } from '../utils/api';
 import { StyleTab } from '../components/admin/StyleTab';
+import { SocialVideoTab } from '../components/admin/social/SocialVideoTab';
 import { TranslationTab } from '../components/admin/TranslationTab';
 import { VisitorsTab } from '../components/admin/VisitorsTab';
 import { ResetTab } from '../components/admin/ResetTab';
@@ -1105,6 +1106,11 @@ export function Admin() {
               </div>
               <SeoTab />
             </GlassCard>
+          </TabsContent>
+
+          {/* SOCIAL VIDEO TAB */}
+          <TabsContent value="social">
+            <SocialVideoTab projects={projects} />
           </TabsContent>
 
           {/* STYLE TAB */}

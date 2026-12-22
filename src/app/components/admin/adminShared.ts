@@ -1,7 +1,7 @@
 // Types and helpers shared by the admin screens — split out of pages/Admin.tsx.
 import { type StudioProfile } from './StudioProfileEditor';
 import {
-  LayoutDashboard, Clapperboard, Wrench, Users, House, FileText, Star, Puzzle,
+  LayoutDashboard, Clapperboard, Film, Wrench, Users, House, FileText, Star, Puzzle,
   Inbox, ChartColumn, Target, KeyRound, Megaphone,
   Image as ImageIcon, Search, Palette, Languages, BookOpen, Settings as SettingsIcon, Scale, History, TriangleAlert,
   type LucideIcon,
@@ -150,6 +150,7 @@ export const ADMIN_NAV: { label: string; items: AdminNavItem[] }[] = [
   { label: 'Content', items: [
     { value: 'dashboard',  label: 'Dashboard',  icon: LayoutDashboard },
     { value: 'projects',   label: 'Projects',   icon: Clapperboard },
+    { value: 'social',     label: 'Social video', icon: Film },
     { value: 'tools',      label: 'Tools',      icon: Wrench },
     { value: 'team',       label: 'Team',       icon: Users },
     { value: 'home',       label: 'Home',       icon: House },
