@@ -2,7 +2,7 @@ import { useRef } from 'react';
 import { Link } from 'react-router';
 import { ArrowRight, ArrowUpRight, Check } from 'lucide-react';
 import { motion, useScroll, useTransform, type MotionValue } from 'motion/react';
-import { useInView, useMedia } from './hooks';
+import { motionFlags, useInView, useMedia } from './hooks';
 import { fill, useTexts } from './texts';
 
 const SITES = [
@@ -34,10 +34,10 @@ export function WebDesign() {
   const t = useTexts().web;
   const ref = useRef<HTMLElement>(null);
   const inView = useInView(ref);
-  const still = useMedia('(prefers-reduced-motion: reduce), (max-width: 899px)');
+  const still = useMedia('(prefers-reduced-motion: reduce), (max-width: 899px)') || motionFlags.still;
   const { scrollYProgress } = useScroll({ target: ref, offset: ['start end', 'end start'] });
   return (
-    <section ref={ref} className="hn-web" data-head="#17152b" data-live={inView}>
+    <section ref={ref} className="hn-web" data-head="#17152b" data-sec="web" data-live={inView}>
       <div className="hn-split">
         <h2 className="hn-display">{t.title}</h2>
         <p>{t.text}</p>
@@ -58,7 +58,7 @@ export function Tools() {
   const inView = useInView(ref, '-10% 0px');
   const see = <span className="hn-link">{t.see}<ArrowRight className="rtl:rotate-180" aria-hidden="true" /></span>;
   return (
-    <section ref={ref} className="hn-tools" data-head="#1e1a5a" data-live={inView}>
+    <section ref={ref} className="hn-tools" data-head="#1e1a5a" data-sec="tools" data-live={inView}>
       <div className="hn-split">
         <h2 className="hn-display">{t.title}</h2>
         <p>{t.text}</p>

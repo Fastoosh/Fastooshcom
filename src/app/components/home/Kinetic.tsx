@@ -1,10 +1,8 @@
 // A heading whose letters widen near the pointer, and in a wave when it arrives
 // on screen. Arabic letters join, so there the whole word gets lighter instead.
 import { useEffect, useRef } from 'react';
-import { prefersReduced } from './hooks';
-
-const REST = 80, WIDE = 125;        // Archivo width axis
-const AR_REST = 800, AR_NEAR = 350; // Cairo weight axis
+import { motionFlags, prefersReduced } from './hooks';
+import { arabicFont, displayFont, useHomeStyle } from './homeStyle';
 
 export function Kinetic({ lines, as: Tag = 'h2', className = '', style }: {
   lines: string[]; as?: 'h1' | 'h2' | 'h3'; className?: string; style?: React.CSSProperties;
@@ -13,10 +11,15 @@ export function Kinetic({ lines, as: Tag = 'h2', className = '', style }: {
   const arabic = /[\u0600-\u06ff]/.test(lines.join(''));
   const ref = useRef<HTMLHeadingElement>(null);
   const key = lines.join('|');
+  // The font chosen in Admin → Style: its width axis, or its weight, moves.
+  const homeStyle = useHomeStyle();
+  const font = arabic ? arabicFont(homeStyle) : displayFont(homeStyle);
+  const { axis, rest: REST, near: NEAR } = font;
 
   useEffect(() => {
     const el = ref.current;
-    if (!el || prefersReduced()) return;
+    if (!el || prefersReduced() || !motionFlags.headings) return;
+    const waveMs = 1100 / motionFlags.speed;
     const parts = [...el.querySelectorAll<HTMLElement>('[data-k]')];
     const now = parts.map(() => 0);
     let at: { x: number; y: number }[] = [];
@@ -37,7 +40,7 @@ export function Kinetic({ lines, as: Tag = 'h2', className = '', style }: {
       const r = el.getBoundingClientRect();
       const px = pointer && { x: pointer.x - r.left, y: pointer.y - r.top };
       let moving = false;
-      const waveX = wave < 0 ? null : ((t - wave) / 1100) * (box.width + box.em * 3) - box.em * 1.5;
+      const waveX = wave < 0 ? null : ((t - wave) / waveMs) * (box.width + box.em * 3) - box.em * 1.5;
       if (waveX !== null && waveX > box.width + box.em * 1.5) wave = -1;
       parts.forEach((p, i) => {
         let target = 0;
@@ -50,8 +53,9 @@ export function Kinetic({ lines, as: Tag = 'h2', className = '', style }: {
         const next = now[i] + (target - now[i]) * 0.16;
         if (Math.abs(target - next) > 0.004) moving = true;
         now[i] = Math.abs(next) < 0.004 ? 0 : next;
-        if (arabic) p.style.fontWeight = String(Math.round(AR_REST + (AR_NEAR - AR_REST) * now[i]));
-        else p.style.fontVariationSettings = `'wdth' ${(REST + (WIDE - REST) * now[i]).toFixed(1)}`;
+        const v = REST + (NEAR - REST) * now[i];
+        if (axis === 'wght') p.style.fontWeight = now[i] ? String(Math.round(v)) : '';
+        else p.style.fontVariationSettings = now[i] ? `'wdth' ${v.toFixed(1)}` : '';
       });
       if ((moving || wave >= 0) && visible) frame = requestAnimationFrame(tick);
     };
@@ -77,7 +81,7 @@ export function Kinetic({ lines, as: Tag = 'h2', className = '', style }: {
     io.observe(el);
     window.addEventListener('pointermove', move, { passive: true });
     return () => { io.disconnect(); ro.disconnect(); cancelAnimationFrame(frame); window.removeEventListener('pointermove', move); };
-  }, [key, arabic]);
+  }, [key, arabic, axis, REST, NEAR]);
 
   return (
     <Tag ref={ref} dir={arabic ? undefined : 'ltr'} className={`hn-display ${className}`} style={style}>

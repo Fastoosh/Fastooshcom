@@ -23,6 +23,7 @@ import {
   getContrastRatio,
 } from '../../context/StyleContext';
 import { useLogo } from '../../context/LogoContext';
+import { HomeStyleEditor } from './HomeStyleEditor';
 
 const API_BASE = `https://${projectId}.supabase.co/functions/v1/make-server-e07959ec`;
 
@@ -1055,7 +1056,31 @@ function BrandingCard() {
 }
 
 /* ── main component ───────────────────────────────────── */
+/** Two parts: the home page has its own design and its own settings. */
 export function StyleTab() {
+  const [part, setPart] = useState<'home' | 'site'>('home');
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+        <div>
+          <h2 className="text-2xl font-bold text-white">Style</h2>
+          <p className="text-white/40 text-sm mt-0.5">The home page has its own design. The other part covers the header, the footer and every other page.</p>
+        </div>
+        <div className="inline-flex rounded-xl bg-white/5 border border-white/10 p-1" role="tablist">
+          {([['home', 'Home page'], ['site', 'Rest of the site']] as const).map(([k, label]) => (
+            <button key={k} type="button" role="tab" aria-selected={part === k} onClick={() => setPart(k)}
+              className={`px-4 py-1.5 rounded-lg text-sm font-medium transition-colors ${part === k ? 'bg-violet-600 text-white' : 'text-white/60 hover:text-white'}`}>
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+      {part === 'home' ? <HomeStyleEditor /> : <SiteStyleTab />}
+    </div>
+  );
+}
+
+function SiteStyleTab() {
   const { setSiteStyle }    = useSiteStyle();
   const { resetLogoHeight } = useLogo();
 
@@ -1185,9 +1210,9 @@ export function StyleTab() {
       {/* ── Header bar ──────────────────────────────────────── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h2 className="text-2xl font-bold text-white">Style</h2>
+          <h3 className="text-lg font-semibold text-white">Rest of the site</h3>
           <p className="text-white/40 text-sm mt-0.5">
-            Customize colours, gradients and typography — changes apply site-wide instantly.
+            Colours, gradients and fonts of the header, the footer and every page except the home page.
           </p>
         </div>
         <div className="flex items-center gap-2 flex-shrink-0">

@@ -104,7 +104,7 @@ export function MotionSystem() {
   const [x1, y1, x2, y2] = curve;
 
   return (
-    <section ref={section} className="hn-system" data-head="#1e1a5a">
+    <section ref={section} className="hn-system" data-head="#1e1a5a" data-sec="system">
       <div className="hn-split">
         <h2 className="hn-display">{t.title}</h2>
         <p>{t.text}</p>

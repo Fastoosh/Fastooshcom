@@ -2,11 +2,13 @@ import { useEffect, useState, type RefObject } from 'react';
 
 const media = (q: string) => window.matchMedia(q).matches;
 
-export const prefersReduced = () => media('(prefers-reduced-motion: reduce)');
+/** Set from Admin → Style before the sections draw; they redraw when it changes. */
+export const motionFlags = { still: false, films: true, headings: true, speed: 1 };
+export const prefersReduced = () => motionFlags.still || media('(prefers-reduced-motion: reduce)');
 export const hasMouse = () => media('(hover: hover) and (pointer: fine)');
 export const savesData = () => !!(navigator as any).connection?.saveData;
 /** Films may start by themselves. */
-export const canAutoplay = () => !prefersReduced() && !savesData();
+export const canAutoplay = () => motionFlags.films && !prefersReduced() && !savesData();
 
 export function useMedia(query: string) {
   const [matches, setMatches] = useState(() => media(query));
@@ -18,6 +20,11 @@ export function useMedia(query: string) {
     return () => m.removeEventListener('change', update);
   }, [query]);
   return matches;
+}
+
+/** The visitor's reduced-motion setting, or animations turned off in the admin. */
+export function useReduced() {
+  return useMedia('(prefers-reduced-motion: reduce)') || motionFlags.still;
 }
 
 export function useInView(ref: RefObject<Element | null>, rootMargin = '0px', once = false) {

@@ -10,7 +10,7 @@ import { getBunnyAutoThumbnailUrl, getBunnyVideoGuid } from '../../utils/videoPr
 import { Showreel } from '../home/Showreel';
 import { Film } from './Film';
 import { Kinetic } from './Kinetic';
-import { useMedia } from './hooks';
+import { useMedia, useReduced } from './hooks';
 import { useTexts } from './texts';
 
 export function Hero({ reelUrl, reelCover }: { reelUrl?: string; reelCover?: string }) {
@@ -18,7 +18,7 @@ export function Hero({ reelUrl, reelCover }: { reelUrl?: string; reelCover?: str
   const { t: site, i18n } = useTranslation();
   const rtl = i18n.language === 'ar';
   const roomy = useMedia('(min-width: 900px) and (min-height: 560px) and (orientation: landscape)');
-  const reduced = useMedia('(prefers-reduced-motion: reduce)');
+  const reduced = useReduced();
   const pinned = roomy && !reduced;
   const section = useRef<HTMLElement>(null);
   const stage = useRef<HTMLDivElement>(null);
@@ -59,7 +59,7 @@ export function Hero({ reelUrl, reelCover }: { reelUrl?: string; reelCover?: str
   );
 
   return (
-    <section ref={section} className={`hn-hero ${pinned ? 'is-pinned' : ''}`} data-head="#1e1a5a">
+    <section ref={section} className={`hn-hero ${pinned ? 'is-pinned' : ''}`} data-head="#1e1a5a" data-sec="hero">
       <div ref={stage} className="hn-hero-stage">
         <motion.div ref={text} className="hn-hero-title" style={pinned ? { y: rise } : undefined}>
           <Kinetic as="h1" lines={t.lines} />

@@ -1,6 +1,6 @@
 // The home page. Texts: Admin → Page Text → Home. Showreel, steps and times:
 // Admin → Home. Featured projects: Admin → Projects.
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { publicAnonKey } from '/utils/supabase/info';
@@ -22,9 +22,9 @@ import { Tools, WebDesign } from '../components/home/WebAndTools';
 import { Work } from '../components/home/Work';
 import { Years } from '../components/home/Years';
 import { homeTexts, TextsContext } from '../components/home/texts';
+import { motionFlags } from '../components/home/hooks';
+import { fontLinks, HomeStyleContext, motionOf, styleVars, type HomeStyle } from '../components/home/homeStyle';
 import '../components/home/home.css';
-
-const FONT = 'https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap';
 
 /** The server can need a few seconds to wake up, so try again. */
 async function load(path: string) {
@@ -40,11 +40,52 @@ async function load(path: string) {
   }
 }
 
-interface Snapshot { content: Partial<HomeContent>; texts: PageOverrides; projects: ShowcaseProject[] }
+interface Snapshot { content: Partial<HomeContent>; texts: PageOverrides; projects: ShowcaseProject[]; style?: HomeStyle }
 const saved = (file: string) => fetch(`/snapshot/${file}`).then(r => r.json());
 
 /** Keeps the current object when the new one says the same, so the page does not redraw. */
 const unlessSame = <T,>(next: T) => (old: T) => (JSON.stringify(old) === JSON.stringify(next) ? old : next);
+
+const STYLE_KEY = 'fastoosh_home_style';
+const isPreview = () => new URLSearchParams(window.location.search).has('hnPreview');
+
+/** Admin → Style → Home page. The last one seen is kept, so a return visit
+ *  draws in the right colours at once. In the admin's preview, the draft the
+ *  editor sends replaces it. */
+function useHomeStyleSetting(fromSnapshot: HomeStyle | undefined) {
+  const [style, setStyle] = useState<HomeStyle>(() => {
+    try { return JSON.parse(localStorage.getItem(STYLE_KEY) || '{}'); } catch { return {}; }
+  });
+  const [draft, setDraft] = useState<HomeStyle | null>(null);
+  const fresh = useRef(false);
+  const keep = (s: unknown) => {
+    if (!s || typeof s !== 'object') s = {};
+    setStyle(unlessSame(s as HomeStyle));
+    try { localStorage.setItem(STYLE_KEY, JSON.stringify(s)); } catch { /* private mode */ }
+  };
+  // The server's answer is newer than the copy saved when the site was published.
+  useEffect(() => { if (fromSnapshot && !fresh.current) keep(fromSnapshot); }, [fromSnapshot]);
+  useEffect(() => {
+    let live = true;
+    load('/settings').then(s => { if (live && s) { fresh.current = true; keep(s.homeStyle); } }).catch(() => { /* the saved one stays */ });
+    return () => { live = false; };
+  }, []);
+  useEffect(() => {
+    if (!isPreview()) return;
+    const hear = (e: MessageEvent) => {
+      if (e.origin !== window.location.origin || !e.data || typeof e.data !== 'object') return;
+      if (e.data.type === 'hn-style') setDraft(unlessSame(e.data.style as HomeStyle));
+      if (e.data.type === 'hn-goto') {
+        const el = document.querySelector<HTMLElement>(`[data-sec="${String(e.data.section)}"]`);
+        if (el) window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 40, behavior: 'instant' as ScrollBehavior });
+      }
+    };
+    window.addEventListener('message', hear);
+    window.parent?.postMessage({ type: 'hn-ready' }, window.location.origin);
+    return () => window.removeEventListener('message', hear);
+  }, []);
+  return draft ?? style;
+}
 
 /** Shows the copy saved when the site was published at once, then the current
  *  content from the server over it. */
@@ -52,6 +93,7 @@ function useHomeData(lang: string) {
   const [content, setContent] = useState<HomeContent>(DEFAULT_HOME_CONTENT);
   const [work, setWork] = useState<ShowcaseData>({ projects: [], categoryLabels: {} });
   const [savedTexts, setSavedTexts] = useState<PageOverrides | null>(null);
+  const [savedStyle, setSavedStyle] = useState<HomeStyle | undefined>();
   useEffect(() => {
     let live = true, freshContent = false, freshWork = false;
     const merge = (data: Partial<HomeContent> | null, trans: object) =>
@@ -60,6 +102,7 @@ function useHomeData(lang: string) {
       .then(([base, trans]: [Snapshot, any]) => {
         if (!live) return;
         setSavedTexts(base.texts);
+        if (base.style) setSavedStyle(base.style);
         if (!freshContent) setContent(merge(base.content, trans.home ?? {}));
         if (!freshWork) setWork(translateProjects(base.projects, trans.projects ?? {}, trans.categories ?? {}));
       })
@@ -72,16 +115,25 @@ function useHomeData(lang: string) {
       .catch(e => console.error('Projects:', e));
     return () => { live = false; };
   }, [lang]);
-  return { content, work, savedTexts };
+  return { content, work, savedTexts, savedStyle };
 }
 
-/** Loads the display font and gives the header the colour of the section under it. */
-function usePageFrame() {
+/** Loads the fonts chosen in Admin → Style. */
+function useFonts(urls: string[]) {
+  const key = urls.join(' ');
+  useEffect(() => {
+    for (const href of key.split(' ')) {
+      if (!document.querySelector(`link[href="${href}"]`)) {
+        document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href }));
+      }
+    }
+  }, [key]);
+}
+
+/** Gives the header the colour of the section under it. */
+function usePageFrame(styleKey: string) {
   useEffect(() => {
     const root = document.documentElement;
-    if (!document.querySelector(`link[href="${FONT}"]`)) {
-      document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: FONT }));
-    }
     root.classList.add('hn-page');
     const header = document.querySelector<HTMLElement>('#fastoosh-site header');
     let raf = 0;
@@ -89,11 +141,14 @@ function usePageFrame() {
       raf = 0;
       const h = header?.offsetHeight ?? 64;
       root.style.setProperty('--hn-top', `${h}px`);
-      let colour = '#1e1a5a';
+      let under: HTMLElement | null = null;
       for (const s of document.querySelectorAll<HTMLElement>('[data-head]')) {
-        if (s.getBoundingClientRect().top <= h + 24) colour = s.dataset.head!;
+        if (s.getBoundingClientRect().top <= h + 24) under = s;
       }
-      root.style.setProperty('--hn-head', colour);
+      // Sections give their colour as --head (Admin → Style can change it).
+      const colour = under ? getComputedStyle(under).getPropertyValue('--head').trim() || under.dataset.head! : '';
+      const page = document.querySelector<HTMLElement>('.hn');
+      root.style.setProperty('--hn-head', colour || (page && getComputedStyle(page).getPropertyValue('--hero-head').trim()) || '#1e1a5a');
     };
     const ask = () => { if (!raf) raf = requestAnimationFrame(apply); };
     apply();
@@ -107,19 +162,27 @@ function usePageFrame() {
       root.style.removeProperty('--hn-top');
       root.style.removeProperty('--hn-head');
     };
-  }, []);
+  }, [styleKey]);
 }
 
 export function Home() {
   const { i18n } = useTranslation();
   const creditFor = useCredit();
-  const { content, work, savedTexts } = useHomeData(i18n.language);
+  const { content, work, savedTexts, savedStyle } = useHomeData(i18n.language);
+  const homeStyle = useHomeStyleSetting(savedStyle);
+  const styleKey = JSON.stringify(homeStyle);
+  const vars = useMemo(() => styleVars(homeStyle), [styleKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Read by the sections while they draw; they draw again (key) when it changes.
+  const motion = motionOf(homeStyle);
+  Object.assign(motionFlags, motion);
+  const motionKey = `${motion.still}${motion.films}${motion.headings}${motion.speed}`;
+  useFonts(fontLinks(homeStyle, i18n.language === 'ar'));
   const { overrides, loaded } = usePageOverrides('home');
   const edits = loaded ? overrides : savedTexts ?? overrides;
   const t = useMemo(() => homeTexts(i18n.language, edits), [i18n.language, edits]);
   const [free, setFree] = useState<any>(null);
   const [player, setPlayer] = useState<{ list: ShowcaseProject[]; index: number } | null>(null);
-  usePageFrame();
+  usePageFrame(styleKey);
 
   useEffect(() => {
     let live = true;
@@ -129,7 +192,8 @@ export function Home() {
 
   return (
     <TextsContext.Provider value={t}>
-    <div className="hn">
+    <HomeStyleContext.Provider value={homeStyle}>
+    <div className={`hn ${motion.still ? 'is-still' : ''}`} style={vars as React.CSSProperties} key={motionKey}>
       <SeoHead pageKey="home" fallback={{
         title: 'Fastoosh | Motion Design Studio & After Effects Tools',
         description: 'Motion design, interface animation, websites and After Effects tools. Ten years of experience, working remotely with teams everywhere.',
@@ -141,7 +205,7 @@ export function Home() {
       <WebDesign />
       <Tools />
       <Years />
-      <section className="hn-process" data-head="#17152b">
+      <section className="hn-process" data-head="#17152b" data-sec="process">
         <div>
           <h2 className="hn-display">{t.process.title}</h2>
           <ol>{content.processSteps.map(s => <li key={s.number}><b>{s.title}</b><span>{s.description}</span></li>)}</ol>
@@ -152,7 +216,7 @@ export function Home() {
           {content.turnaroundNote && <p>{content.turnaroundNote}</p>}
         </div>
       </section>
-      <section className="hn-end" data-head="#1e1a5a">
+      <section className="hn-end" data-head="#1e1a5a" data-sec="end">
         <Kinetic lines={t.end.lines} />
         <p>{content.ctaSubtitle}</p>
         <div className="hn-actions">
@@ -166,6 +230,7 @@ export function Home() {
       )}
       <Cursor />
     </div>
+    </HomeStyleContext.Provider>
     </TextsContext.Provider>
   );
 }

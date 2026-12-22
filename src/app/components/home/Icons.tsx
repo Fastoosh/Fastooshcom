@@ -66,7 +66,7 @@ function IconGrid({ guids }: { guids: string[] }) {
   }, [mouse]);
 
   return (
-    <section className="hn-icons" data-head="#17152b">
+    <section className="hn-icons" data-head="#17152b" data-sec="icons">
       <div className="hn-split">
         <h2 className="hn-display">{t.title}</h2>
         <p>{t.text} {mouse ? t.hintMouse : t.hintTouch}</p>

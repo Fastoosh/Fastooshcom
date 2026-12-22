@@ -10,8 +10,9 @@ import { firstSentence, pageOf, useCredit, type ShowcaseProject } from '../proje
 import { usePreviewTrigger, VideoPreview } from '../projects/VideoPreview';
 import { Film } from './Film';
 import { Kinetic } from './Kinetic';
-import { prefersReduced, useMedia } from './hooks';
+import { prefersReduced, useMedia, useReduced } from './hooks';
 import { fill, useTexts } from './texts';
+import { coverLook, type AutoLook } from './homeStyle';
 
 interface Look {
   layout: 'corner' | 'full' | 'centre' | 'side' | 'card';
@@ -21,7 +22,8 @@ interface Look {
   from?: number;
 }
 
-// Colours measured in each film. Any other featured project gets a framed card.
+// Colours measured in each film. Any other featured project gets a framed card
+// in the colour of its cover's edges (see useCoverLooks).
 const LOOKS: Record<string, Look> = {
   'cdm':              { layout: 'corner', bg: '#f89f17', ink: '#1d1204', head: '#4a2500', spill: true, from: 0.2 },
   'general-electric': { layout: 'full',   bg: '#07090b', ink: '#ffffff', head: '#07090b' },
@@ -42,7 +44,7 @@ function Chapter({ project, look, meta, covered, ready, onOpen }: { project: Sho
   const len = Math.max(...name.split(' ').map(w => w.length), Math.ceil(name.length / 2));
   return (
     <article ref={ref} className={`hn-chapter is-${look.layout}`} data-head={look.head}
-      style={{ background: look.bg, color: look.ink, '--len': len } as React.CSSProperties}>
+      style={{ background: look.bg, color: look.ink, '--head': look.head, '--len': len } as React.CSSProperties}>
       <div className="hn-chapter-title">
         <Kinetic as="h3" lines={[name]} />
         {rest.length > 0 && <p className="hn-chapter-tail">{rest.join(' - ')}</p>}
@@ -180,6 +182,20 @@ function useStack(section: React.RefObject<HTMLElement | null>, count: number, o
   return { front, go };
 }
 
+/** Colours read from the covers of featured projects that have no measured look. */
+function useCoverLooks(projects: ShowcaseProject[]) {
+  const [looks, setLooks] = useState<Record<string, AutoLook>>({});
+  const urls = projects.filter(p => !LOOKS[p.slug ?? ''] && p.imageUrl).map(p => p.imageUrl!).join('\n');
+  useEffect(() => {
+    let live = true;
+    for (const url of urls ? urls.split('\n') : []) {
+      coverLook(url).then(look => { if (live && look) setLooks(old => (old[url] ? old : { ...old, [url]: look })); });
+    }
+    return () => { live = false; };
+  }, [urls]);
+  return looks;
+}
+
 export function Work({ projects, categoryLabel, onOpen }: {
   projects: ShowcaseProject[];
   categoryLabel: (c: string) => string;
@@ -196,13 +212,20 @@ export function Work({ projects, categoryLabel, onOpen }: {
   let card = 0;
   const list = useRef<HTMLElement>(null);
   const roomy = useMedia('(min-width: 900px) and (min-height: 560px)');
-  const reduced = useMedia('(prefers-reduced-motion: reduce)');
+  const reduced = useReduced();
   const stacked = roomy && !reduced;
   const { front, go } = useStack(list, chapters.length, stacked);
+  const coverLooks = useCoverLooks(chapters);
+  const lookOf = (p: ShowcaseProject): Look => {
+    if (LOOKS[p.slug ?? '']) return LOOKS[p.slug ?? ''];
+    const auto = p.imageUrl ? coverLooks[p.imageUrl] : undefined;
+    const fallback = CARDS[card++ % CARDS.length];
+    return auto ? { layout: 'card', ...auto } : fallback;
+  };
 
   return (
     <>
-      <section ref={list} id="work" className={`hn-chapters ${stacked ? 'is-stacked' : ''}`}
+      <section ref={list} id="work" data-sec="work" className={`hn-chapters ${stacked ? 'is-stacked' : ''}`}
         style={stacked ? { '--screens': 1 + Math.max(0, chapters.length - 1) * STEP } as React.CSSProperties : undefined}>
         <div className="hn-chapters-stage" onFocus={e => {
           // Tabbing with the keyboard brings the project that has the focus on screen.
@@ -213,13 +236,13 @@ export function Work({ projects, categoryLabel, onOpen }: {
         <h2 className="sr-only">{t.title}</h2>
         {chapters.length === 0 && <div className="hn-chapter is-waiting" data-head="#4a2500" />}
         {chapters.map((p, i) => (
-          <Chapter key={p.id + i18n.language} project={p} look={LOOKS[p.slug ?? ''] ?? CARDS[card++ % CARDS.length]}
+          <Chapter key={p.id + i18n.language} project={p} look={lookOf(p)}
             meta={[creditFor(p), categoriesOf(p).map(categoryLabel).join(', ')].filter(Boolean).join(' · ')}
             covered={stacked && i < front} ready={stacked && i <= front + 1} onOpen={() => onOpen(chapters, i)} />
         ))}
         </div>
       </section>
-      <section className="hn-more" data-head="#15131f">
+      <section className="hn-more" data-head="#15131f" data-sec="more">
         <div className="hn-more-head">
           <h2 className="hn-display">{t.more}</h2>
           <Link to="/projects" className="hn-link">{fill(t.all, { n: projects.length || '' })}<ArrowRight className="rtl:rotate-180" aria-hidden="true" /></Link>

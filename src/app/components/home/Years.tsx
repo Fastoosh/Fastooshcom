@@ -53,7 +53,7 @@ export function Years() {
   const year = Math.min(LAST - 1, FIRST + Math.floor(time * SPAN));
 
   return (
-    <section ref={section} className="hn-years" data-head="#15131f">
+    <section ref={section} className="hn-years" data-head="#15131f" data-sec="years">
       <div ref={run} className="hn-years-run">
         <div className="hn-years-stage">
           <div className="hn-years-head">

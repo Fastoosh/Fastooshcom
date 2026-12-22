@@ -255,16 +255,18 @@ async function writeToolsSnapshot(tools, statuses) {
 }
 
 /** Home page: its content, texts and projects, plus one file per translation. */
-async function writeHomeSnapshot(home, texts, projects) {
+async function writeHomeSnapshot(home, texts, projects, style) {
   mkdirSync(join(DIST, 'snapshot'), { recursive: true });
   const { showreelUrl, showreelThumbnail, showreelAutoplay, processSteps, turnaroundRows, turnaroundNote, ctaSubtitle } = home || {};
   const save = (file, data) => writeFileSync(join(DIST, 'snapshot', file), JSON.stringify(data));
-  save('home.json', { content: { showreelUrl, showreelThumbnail, showreelAutoplay, processSteps, turnaroundRows, turnaroundNote, ctaSubtitle }, texts, projects });
+  save('home.json', { content: { showreelUrl, showreelThumbnail, showreelAutoplay, processSteps, turnaroundRows, turnaroundNote, ctaSubtitle }, texts, projects, style: style && typeof style === 'object' ? style : {} });
   await Promise.all(['fr', 'ar'].map(async l => {
     const [h, p, c] = await Promise.all(['home', 'projects', 'categories'].map(type => api(`/translations/${l}/${type}`).catch(() => null)));
     save(`home-${l}.json`, { home: h || {}, projects: p || {}, categories: c || {} });
   }));
-  return [{ as: 'fetch', href: '/snapshot/home.json' }, { as: 'style', href: HOME_FONT }];
+  // Another display font chosen in Admin → Style: the page loads it itself.
+  const ownFont = style?.fonts?.display && style.fonts.display !== 'Archivo';
+  return [{ as: 'fetch', href: '/snapshot/home.json' }, ...(ownFont ? [] : [{ as: 'style', href: HOME_FONT }])];
 }
 
 // ── main ─────────────────────────────────────────────────────────────────────
@@ -432,7 +434,7 @@ async function main() {
     pages.push({ route: '/', key: 'home', page: {
       title: 'Fastoosh | Motion Design Studio & After Effects Tools',
       description: clip(homeIntro, 160), light: true,
-      preload: await writeHomeSnapshot(home, settings?.homePageContent || {}, projectsRaw),
+      preload: await writeHomeSnapshot(home, settings?.homePageContent || {}, projectsRaw, settings?.homeStyle),
       image: DEFAULT_IMAGE, canonical: url('/'), video: showreel?.embed,
       jsonLd: [
         { '@context': 'https://schema.org', ...ORG },
