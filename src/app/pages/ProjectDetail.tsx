@@ -461,13 +461,47 @@ export function ProjectDetail() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { loadProject(); }, [slug, i18n.language]);
 
+  const loadId = useRef(0);
+  /** The project as the page shows it, translated, from the server or the saved copy. */
+  const showProject = (data: any, trans: any, categoryTrans: any, lang: string) => {
+    let projectData = { ...data, thumbnail: data.imageUrl, images: data.screenshots || [] };
+    if (lang !== 'en' && trans?.[projectData.id]) {
+      projectData = deepMergeTranslations(projectData, trans[projectData.id]) as typeof projectData;
+    }
+    // Like on the Projects page: categories are translated from one shared
+    // list, and client names stay as they are.
+    const { category, categories, client } = data;
+    const labels = categoryTrans?.projectCategories ?? {};
+    const next = { ...projectData, category, categories, client };
+    setCategoryLabels(old => (JSON.stringify(old) === JSON.stringify(labels) ? old : labels));
+    setProject((old: any) => (JSON.stringify(old) === JSON.stringify(next) ? old : next));
+  };
+
   const loadProject = async () => {
     if (!slug) { setLoading(false); return; }
     const lang = i18n.language; // capture at call time
+    const id = ++loadId.current;
+    const preview = new URLSearchParams(window.location.search).get('preview') === '1';
 
     setLoading(true);
     setError(null);
     setNotFound(false);
+
+    // The copy saved when the site was published shows at once; the server's
+    // answer (which can take a few seconds) then replaces it.
+    let fresh = false, shown = false;
+    if (!preview) {
+      Promise.all([
+        fetch('/snapshot/home.json').then(r => r.json()),
+        lang !== 'en' ? fetch(`/snapshot/home-${lang}.json`).then(r => r.json()) : {},
+      ]).then(([base, extra]: [any, any]) => {
+        const found = Array.isArray(base?.projects) && base.projects.find((p: any) => p.slug === slug || p.id === slug);
+        if (!found || fresh || id !== loadId.current) return;
+        showProject(found, extra.projects ?? {}, extra.categories ?? {}, lang);
+        shown = true;
+        setLoading(false);
+      }).catch(() => { /* no saved copy: wait for the server */ });
+    }
 
     try {
       // Fetch project + translations in parallel — merge before setState
@@ -477,33 +511,21 @@ export function ProjectDetail() {
         lang !== 'en' ? fetchTranslations(lang, 'categories') : Promise.resolve({}),
       ]);
 
+      if (id !== loadId.current) return;
+      fresh = true;
       if (response.success && response.data) {
-        let projectData = {
-          ...response.data,
-          thumbnail: response.data.imageUrl,
-          images: response.data.screenshots || [],
-        };
-
-        // Merge translations before first setState so UI never shows English
-        if (lang !== 'en' && Object.keys(trans).length > 0 && trans[projectData.id]) {
-          projectData = deepMergeTranslations(projectData, trans[projectData.id]) as typeof projectData;
-        }
-
-        // Like on the Projects page: categories are translated from one shared
-        // list, and client names stay as they are.
-        const { category, categories, client } = response.data;
-        setCategoryLabels((categoryTrans as any).projectCategories ?? {});
-        setProject({ ...projectData, category, categories, client });
+        showProject(response.data, trans, categoryTrans, lang);
       } else if (response.error?.startsWith('HTTP 404')) {
         setNotFound(true); // deleted, hidden or mistyped: never show the sample project
-      } else {
+      } else if (!shown) {
         setError('Project not found');
       }
     } catch (err) {
       console.error('Error loading project:', err);
-      setError(`Failed to load project: ${err}`);
+      // The saved copy stays on screen if it is there.
+      if (!shown && id === loadId.current) setError(`Failed to load project: ${err}`);
     } finally {
-      setLoading(false);
+      if (id === loadId.current) setLoading(false);
     }
   };
 

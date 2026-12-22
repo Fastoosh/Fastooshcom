@@ -494,6 +494,8 @@ async function main() {
       crumbs([['Home', '/'], ['Projects', '/projects'], [p.title, `/projects/${p.slug}`]]),
     ];
     pages.push({ route: `/projects/${p.slug}`, key: `project--${p.slug}`, page: {
+      // The page shows this project from the home page's saved copy at once (ProjectDetail.tsx).
+      preload: [{ as: 'fetch', href: '/snapshot/home.json' }],
       // Short titles (e.g. "Careem") get the client and/or category for context.
       title: (() => {
         const forClient = p.client && !p.title.toLowerCase().includes(String(p.client).toLowerCase()) ? ` for ${p.client}` : '';
@@ -578,6 +580,8 @@ async function main() {
       crumbs([['Home', '/'], ['Tools', '/tools'], [t.name, `/tools/${t.slug}`]]),
     ];
     pages.push({ route: `/tools/${t.slug}`, key: `tool--${t.slug}`, page: {
+      // The page shows the tool from the saved list at once (ToolDetail.tsx).
+      preload: [{ as: 'fetch', href: '/snapshot/tools.json' }],
       title: `${t.name}${t.tagline ? ` — ${t.tagline}` : ''} | Fastoosh`.slice(0, 90),
       description: desc, image, canonical: url(`/tools/${t.slug}`), ogType: 'product', jsonLd: ld,
       body: `<p><a href="/tools" style="color:#a1a1aa">← All tools</a></p>

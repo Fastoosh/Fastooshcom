@@ -1690,30 +1690,20 @@ export function ToolDetail() {
   // Track the last slug we fired tool_view for, so re-running on language
   // change doesn't double-count page views or re-fetch reviews unnecessarily.
   const lastTrackedSlug = useRef<string | null>(null);
+  const lastExtrasSlug = useRef<string | null>(null);
+  const loadId = useRef(0);
 
-  const loadTool = async () => {
-    const lang = i18n.language; // capture at call time — effect re-runs on change
-    try {
-      setLoading(true);
-      setError(null);
-
-      // All four requests run in parallel; api.getTools / api.getSettings are
-      // read-through cached so repeat visits are instant (< 1 ms cache hit).
-      const [result, settingsData, trans, categoryTrans] = await Promise.all([
-        api.getTools(),
-        api.getSettings(),
-        lang !== 'en' ? fetchTranslations(lang, 'tools')      : Promise.resolve({}),
-        lang !== 'en' ? fetchTranslations(lang, 'categories') : Promise.resolve({}),
-      ]);
-
-      if (settingsData?.data?.toolStatuses?.length) {
-        setStatuses(settingsData.data.toolStatuses);
-      }
-      if (!result.success) throw new Error('Network error — could not reach server');
-      if (result.success && result.data) {
-        let found = result.data.find((t: Tool) => t.slug === slug)
-          || result.data.find((t: Tool) => t.id === slug);
-        if (found) {
+  /** Shows the tool from a list (the server's, or the copy saved when the site
+   *  was published). False when the tool is not in it. */
+  const showTool = (lang: string, list: Tool[] | undefined, toolStatuses: any, trans: any, categoryTrans: any): boolean => {
+      if (toolStatuses?.length) setStatuses(old => (JSON.stringify(old) === JSON.stringify(toolStatuses) ? old : toolStatuses));
+      if (!Array.isArray(list)) return false;
+      const keep = (next: Tool) => setTool(old => (JSON.stringify(old) === JSON.stringify(next) ? old : next));
+      {
+        let found = list.find((t: Tool) => t.slug === slug)
+          || list.find((t: Tool) => t.id === slug);
+        if (!found) return false;
+        {
           if (!found.versions && (found as any).toolVersions)
             found = { ...found, versions: (found as any).toolVersions };
           // Preserve original versionType before any translation overrides
@@ -1744,17 +1734,14 @@ export function ToolDetail() {
                 };
               });
             }
-            setTool(merged);
+            keep(merged);
           } else {
-            setTool(found);
+            keep(found);
           }
 
           // CMS status-badge translations
-          if (lang !== 'en' && categoryTrans && (categoryTrans as any).toolStatuses) {
-            setCmsStatusTrans((categoryTrans as any).toolStatuses as Record<string, string>);
-          } else {
-            setCmsStatusTrans({});
-          }
+          const statusTrans = lang !== 'en' && categoryTrans?.toolStatuses ? categoryTrans.toolStatuses as Record<string, string> : {};
+          setCmsStatusTrans(old => (JSON.stringify(old) === JSON.stringify(statusTrans) ? old : statusTrans));
 
           // Track view + fetch reviews only when the slug genuinely changes
           if (lastTrackedSlug.current !== (found.slug ?? slug)) {
@@ -1767,7 +1754,8 @@ export function ToolDetail() {
 
           // Check if this tool has an uploaded user guide (fire-and-forget, non-blocking)
           const guideSlug = found.slug ?? slug;
-          if (guideSlug) {
+          if (guideSlug && lastExtrasSlug.current !== guideSlug) {
+            lastExtrasSlug.current = guideSlug;
             fetch(`${API_BASE}/tools/${encodeURIComponent(guideSlug)}/guide-exists`, {
               headers: { Authorization: `Bearer ${publicAnonKey}` },
             })
@@ -1782,30 +1770,63 @@ export function ToolDetail() {
               .then(r => r.json())
               .then(d => { if (d.success) setChangelog(d.data || []); })
               .catch(() => setChangelog([]));
-          }
 
-          // Fetch version purchase counts for "Most Popular" badge (fire-and-forget)
-          fetch(`${API_BASE}/tools/${encodeURIComponent(found.id)}/version-stats`, {
-            headers: { Authorization: `Bearer ${publicAnonKey}` },
-          })
-            .then(r => r.json())
-            .then(d => {
-              if (d.success && d.data) {
-                setVersionPurchaseCounts(d.data);
-              }
+            // Fetch version purchase counts for "Most Popular" badge (fire-and-forget)
+            fetch(`${API_BASE}/tools/${encodeURIComponent(found.id)}/version-stats`, {
+              headers: { Authorization: `Bearer ${publicAnonKey}` },
             })
-            .catch(() => setVersionPurchaseCounts({}));
-        } else {
-          setError('Tool not found');
+              .then(r => r.json())
+              .then(d => {
+                if (d.success && d.data) {
+                  setVersionPurchaseCounts(d.data);
+                }
+              })
+              .catch(() => setVersionPurchaseCounts({}));
+          }
         }
-      } else {
-        setError('Failed to load tool');
+      }
+      return true;
+  };
+
+  const loadTool = async () => {
+    const lang = i18n.language; // capture at call time — effect re-runs on change
+    const id = ++loadId.current;
+    let fresh = false, shown = false;
+    setLoading(true);
+    setError(null);
+
+    // The copy saved when the site was published shows at once; the server's
+    // answer (which can take a few seconds) then replaces it.
+    fetch('/snapshot/tools.json').then(r => r.json()).then((snap: any) => {
+      if (fresh || id !== loadId.current || !Array.isArray(snap?.tools)) return;
+      if (showTool(lang, snap.tools, snap.statuses, snap.langs?.[lang]?.tools || {}, snap.langs?.[lang]?.categories || {})) {
+        shown = true;
+        setLoading(false);
+      }
+    }).catch(() => { /* no saved copy: wait for the server */ });
+
+    try {
+      // All four requests run in parallel; api.getTools / api.getSettings are
+      // read-through cached so repeat visits are instant (< 1 ms cache hit).
+      const [result, settingsData, trans, categoryTrans] = await Promise.all([
+        api.getTools(),
+        api.getSettings(),
+        lang !== 'en' ? fetchTranslations(lang, 'tools')      : Promise.resolve({}),
+        lang !== 'en' ? fetchTranslations(lang, 'categories') : Promise.resolve({}),
+      ]);
+      if (id !== loadId.current) return;
+      if (!result.success || !result.data) throw new Error('Network error — could not reach server');
+      fresh = true;
+      if (!showTool(lang, result.data, settingsData?.data?.toolStatuses, trans, categoryTrans)) {
+        setTool(null);
+        setError('Tool not found');
       }
     } catch (err) {
       console.error(err);
-      setError('Failed to load tool');
+      // The saved copy stays on screen if it is there.
+      if (!shown && id === loadId.current) setError('Failed to load tool');
     } finally {
-      setLoading(false);
+      if (id === loadId.current) setLoading(false);
     }
   };
 
