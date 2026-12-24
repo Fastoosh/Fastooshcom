@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { projectId, publicAnonKey } from '/utils/supabase/info';
 import { ScrollingGradientBackground } from '../components/shared/ScrollingGradientBackground';
+import { InteractiveGuide, isInteractiveGuide } from '../components/tools/InteractiveGuide';
 
 const API_BASE = `https://${projectId}.supabase.co/functions/v1/make-server-e07959ec`;
 
@@ -435,7 +436,7 @@ export function ToolGuide() {
 
   // ── Process raw HTML ──────────────────────────────────────────────────────
   useEffect(() => {
-    if (!rawHtml) return;
+    if (!rawHtml || isInteractiveGuide(rawHtml)) return;
     const { processedHtml: ph, roots: r } = processGuideHtml(rawHtml);
     setProcessedHtml(ph);
     setRoots(r);
@@ -575,6 +576,10 @@ export function ToolGuide() {
   );
 
   // ── Render ────────────────────────────────────────────────────────────────
+  if (!loading && !error && slug && rawHtml && isInteractiveGuide(rawHtml)) {
+    return <InteractiveGuide html={rawHtml} slug={slug} name={tool?.name ?? slug} />;
+  }
+
   return (
     <div className="min-h-screen relative">
       <ScrollingGradientBackground />
