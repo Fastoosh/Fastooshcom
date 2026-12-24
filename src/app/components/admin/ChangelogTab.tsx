@@ -119,6 +119,24 @@ export function ChangelogTab({ toolSlug, toolId }: Props) {
   const updateChange = (i: number, field: keyof ChangeEntry, value: string) =>
     setForm(f => ({ ...f, changes: f.changes.map((c, idx) => idx === i ? { ...c, [field]: value } : c) }));
 
+  // Pasting a list creates one change per line (same type), without the bullets.
+  const pasteChanges = (i: number, e: React.ClipboardEvent<HTMLInputElement>) => {
+    const lines = e.clipboardData.getData('text/plain')
+      .split(/\r?\n/)
+      .map(l => l.replace(/^\s*(?:[-*•–]\s+|\d+[.)]\s+)/, '').trim())
+      .filter(Boolean);
+    if (lines.length < 2) return; // a single line pastes as usual
+    e.preventDefault();
+    const { value, selectionStart, selectionEnd } = e.currentTarget;
+    const kept = (value.slice(0, selectionStart ?? 0) + value.slice(selectionEnd ?? value.length)).trim();
+    setForm(f => {
+      const type = f.changes[i].type;
+      const rows = lines.map(description => ({ type, description }));
+      const current = kept ? [{ type, description: kept }] : [];
+      return { ...f, changes: [...f.changes.slice(0, i), ...current, ...rows, ...f.changes.slice(i + 1)] };
+    });
+  };
+
   const saveEntry = async () => {
     if (!form.version.trim()) { setMsg({ type: 'err', text: 'Version is required (e.g. 1.2.0)' }); return; }
     if (!form.releaseDate)     { setMsg({ type: 'err', text: 'Release date is required' }); return; }
@@ -302,9 +320,10 @@ export function ChangelogTab({ toolSlug, toolId }: Props) {
                     </select>
                     <input
                       type="text"
-                      placeholder="Describe the change…"
+                      placeholder="Describe the change, or paste a list (one per line)"
                       value={change.description}
                       onChange={e => updateChange(i, 'description', e.target.value)}
+                      onPaste={e => pasteChanges(i, e)}
                       className="flex-1 px-3 py-1.5 bg-black/40 border border-white/12 rounded-lg text-white text-xs
                         placeholder:text-white/20 focus:outline-none focus:border-purple-400/40 transition-colors"
                     />
