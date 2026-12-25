@@ -5,10 +5,11 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
-  X, Search, Mail, Copy, Check, Download, ShoppingBag, KeyRound, MessageSquare, Wrench, Star,
+  X, Search, Mail, Copy, Check, Download, ShoppingBag, KeyRound, MessageSquare, Wrench, Star, Undo2,
   Globe, UserPlus, Monitor, Smartphone, Tablet, ExternalLink, Loader2, AlertCircle, Inbox as InboxIcon,
 } from 'lucide-react';
 import { projectId, publicAnonKey } from '/utils/supabase/info';
+import { REFUND_LABEL, REFUND_STYLE, cash, refundAmount, type RefundInfo } from './licenseTable';
 import { sourceLabel, type Attribution } from '../../utils/attribution';
 
 const API_BASE = `https://${projectId}.supabase.co/functions/v1/make-server-e07959ec`;
@@ -42,7 +43,9 @@ type Person = {
   account: { createdAt: string; lastSignInAt: string | null; confirmed: boolean } | null;
   firstSource: Attribution | null;
   downloads: { toolName: string; toolSlug: string; createdAt: string | null; verified: boolean }[] | null;
-  purchases: { productName: string; variant: string; amount: number; refunded: boolean; createdAt: string; url: string }[] | null;
+  purchases: { productName: string; variant: string; amount: number; refunded: boolean; createdAt: string; url: string;
+    /** Missing until the server is updated. */
+    refund?: (RefundInfo & { at: string | null; exact: boolean }) | null }[] | null;
   licenses: { licenseKey: string; productName: string; planTier: string; type: string; status: string; machineLimit: number; expiresAt: string | null; createdAt: string;
     machines: { name: string; os: string; appVersion: string; lastSeenAt: string; activatedAt: string }[] }[] | null;
   messages: { kvKey: string; type: string; createdAt: string | null; read: boolean; message: string; projectType: string; budget: string; toolName: string; inquiryType: string }[] | null;
@@ -102,7 +105,8 @@ export function PersonPanel({ onOpenInbox }: { onOpenInbox: () => void }) {
     const t: TimelineItem[] = [];
     if (data.account) t.push({ at: data.account.createdAt, icon: UserPlus, color: 'text-sky-300', text: 'Created an account' });
     for (const d of data.downloads ?? []) if (d.createdAt) t.push({ at: d.createdAt, icon: Download, color: 'text-emerald-300', text: `Downloaded ${d.toolName}`, sub: d.verified ? undefined : 'email not confirmed' });
-    for (const p of data.purchases ?? []) t.push({ at: p.createdAt, icon: ShoppingBag, color: 'text-amber-300', text: `Bought ${p.productName}${p.variant ? ` (${p.variant})` : ''} · ${money(p.amount)}`, sub: p.refunded ? 'refunded' : undefined });
+    for (const p of data.purchases ?? []) t.push({ at: p.createdAt, icon: ShoppingBag, color: 'text-amber-300', text: `Bought ${p.productName}${p.variant ? ` (${p.variant})` : ''} · ${money(p.amount)}`, sub: p.refunded && !p.refund ? 'refunded' : undefined });
+    for (const p of data.purchases ?? []) if (p.refund?.at) t.push({ at: p.refund.at, icon: Undo2, color: 'text-red-300', text: `${REFUND_LABEL[p.refund.kind]}: ${p.productName} · ${refundAmount(p.refund)}`, sub: p.refund.exact ? undefined : 'date first seen' });
     for (const l of data.licenses ?? []) t.push({ at: l.createdAt, icon: KeyRound, color: 'text-violet-300', text: `License: ${l.productName} ${l.planTier}`, sub: l.status !== 'active' ? l.status : undefined });
     for (const m of data.messages ?? []) if (m.createdAt) t.push({ at: m.createdAt, icon: MessageSquare, color: 'text-pink-300', text: m.type === 'contact' ? `Project enquiry${m.projectType ? `: ${m.projectType}` : ''}` : `Support${m.toolName ? `: ${m.toolName}` : ''}`, sub: m.message.slice(0, 90) });
     for (const r of data.toolRequests ?? []) if (r.createdAt) t.push({ at: r.createdAt, icon: Wrench, color: 'text-orange-300', text: 'Asked for a custom tool', sub: r.automate.slice(0, 90) });
@@ -111,7 +115,9 @@ export function PersonPanel({ onOpenInbox }: { onOpenInbox: () => void }) {
     return t.filter(x => x.at).sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
   }, [data]);
 
-  const spent = (data?.purchases ?? []).filter(p => !p.refunded).reduce((n, p) => n + p.amount, 0);
+  // What they really paid: a full refund counts for nothing, a partial one for the rest.
+  const spent = (data?.purchases ?? []).reduce((n, p) => n + (p.refunded ? 0 : p.amount - (p.refund?.kind === 'partial' ? p.refund.amount ?? 0 : 0)), 0);
+  const refunds = (data?.purchases ?? []).flatMap(p => p.refund ? [{ ...p, refund: p.refund }] : []);
   const source = data?.firstSource ? sourceLabel(data.firstSource) : '';
 
   const copy = async () => {
@@ -169,7 +175,7 @@ export function PersonPanel({ onOpenInbox }: { onOpenInbox: () => void }) {
                   {[
                     ['Visits', data.visits ? String(data.visits.count) : '—', data.visits ? fmtDur(data.visits.totalDuration) + ' on site' : ''],
                     ['Downloads', data.downloads ? String(data.downloads.length) : '—', ''],
-                    ['Spent', data.purchases ? money(spent) : '—', data.purchases ? `${data.purchases.length} order${data.purchases.length === 1 ? '' : 's'}` : ''],
+                    ['Spent', data.purchases ? money(spent) : '—', data.purchases ? `${data.purchases.length} order${data.purchases.length === 1 ? '' : 's'}${refunds.length ? ` · ${refunds.length} refund${refunds.length === 1 ? '' : 's'}` : ''}` : ''],
                     ['Licenses', data.licenses ? String(data.licenses.length) : '—', ''],
                     ['Messages', data.messages ? String(data.messages.length + (data.toolRequests?.length ?? 0)) : '—', ''],
                     ['Reviews', data.reviews ? String(data.reviews.length) : '—', ''],
@@ -209,6 +215,24 @@ export function PersonPanel({ onOpenInbox }: { onOpenInbox: () => void }) {
                         <span className="text-white/80">{p.productName}{p.variant ? <span className="text-white/40"> · {p.variant}</span> : null}</span>
                         <span className="flex items-center gap-2 text-xs text-white/50">
                           <span className={p.refunded ? 'line-through text-red-300/70' : 'text-amber-200'}>{money(p.amount)}</span>{fmtDate(p.createdAt)}<ExternalLink className="w-3 h-3" />
+                        </span>
+                      </a>
+                    ))}
+                  </Section>
+                )}
+
+                {/* Refunds */}
+                {refunds.length > 0 && (
+                  <Section title="Refunds" icon={Undo2}>
+                    {refunds.map((p, i) => (
+                      <a key={i} href={p.url} target="_blank" rel="noreferrer" className="block rounded-lg bg-white/[0.03] border border-white/8 p-3 text-sm hover:bg-white/[0.06]">
+                        <span className="flex items-center justify-between gap-2">
+                          <span className="text-white/80">{p.productName}{p.variant ? <span className="text-white/40"> · {p.variant}</span> : null}</span>
+                          <span className={`shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide border ${REFUND_STYLE[p.refund.kind]}`}>{REFUND_LABEL[p.refund.kind]}</span>
+                        </span>
+                        <span className="mt-1 flex items-center gap-1.5 text-xs text-white/50">
+                          {cash(p.refund.amount, p.refund.currency)} returned of {cash(p.refund.paid, p.refund.currency)}{p.refund.at && <> · {p.refund.exact ? '' : 'first seen '}{fmtDate(p.refund.at)}</>}
+                          <ExternalLink className="w-3 h-3" />
                         </span>
                       </a>
                     ))}

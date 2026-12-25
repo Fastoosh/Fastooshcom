@@ -6,12 +6,14 @@ import { Input } from '../ui/input';
 import { AdminSelect } from './AdminSelect';
 import {
   RefreshCw, Search, Plus, X, Mail, Ban, RotateCcw, KeyRound,
-  Infinity as InfinityIcon, Clock, Monitor, Copy, Check, Minus, Pencil, ChevronUp, ChevronDown,
+  Infinity as InfinityIcon, Clock, Monitor, Copy, Check, Minus, Pencil,
 } from 'lucide-react';
 import { projectId, publicAnonKey } from '/utils/supabase/info';
 import { PersonLink } from './PersonPanel';
 import { downloadCSV } from './adminShared';
 import { RefundsCard } from './RefundsCard';
+import { RefundsTable, type Refund } from './RefundsTable';
+import { DATE_CHOICES, STATUS_STYLES, SortHeader, choices, refundAmount, REFUND_LABEL, type Sort } from './licenseTable';
 import { Download } from 'lucide-react';
 
 const API_BASE = `https://${projectId}.supabase.co/functions/v1/make-server-e07959ec`;
@@ -42,13 +44,6 @@ function getAuthHeaders() {
   };
 }
 
-const STATUS_STYLES: Record<string, string> = {
-  active:   'bg-emerald-500/15 text-emerald-300 border-emerald-500/25',
-  revoked:  'bg-red-500/15 text-red-300 border-red-500/25',
-  expired:  'bg-white/8 text-white/40 border-white/15',
-  past_due: 'bg-amber-500/15 text-amber-300 border-amber-500/25',
-};
-
 function fmtDate(d: string | null): string {
   if (!d) return '—';
   return new Date(d).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
@@ -68,13 +63,6 @@ const sortValue: Record<SortKey, (l: License) => string | number> = {
   expires:  l => (l.expires_at && l.type !== 'lifetime' ? Date.parse(l.expires_at) : Infinity), // lifetime never expires
 };
 
-/** "All …" plus every value found in the list (and the chosen one, if it's no longer there). */
-function choices(all: string, values: string[], chosen: string) {
-  const found = new Set(values.filter(Boolean));
-  if (chosen !== 'all') found.add(chosen);
-  return [{ value: 'all', label: all }, ...[...found].sort().map(v => ({ value: v, label: v.charAt(0).toUpperCase() + v.slice(1) }))];
-}
-
 export function LicensesTab() {
   const [licenses, setLicenses] = useState<License[]>([]);
   const [loading, setLoading] = useState(true);
@@ -90,11 +78,15 @@ export function LicensesTab() {
   const [typeFilter, setTypeFilter] = useState('all');
   const [filters, setFilters] = useState(NO_FILTERS);
   const setFilter = (k: keyof typeof NO_FILTERS) => (v: string) => setFilters(p => ({ ...p, [k]: v }));
-  const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 'created', dir: -1 });
+  const [sort, setSort] = useState<Sort<SortKey>>({ key: 'created', dir: -1 });
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [showCreate, setShowCreate] = useState(false);
   const [toast, setToast] = useState<{ kind: 'ok' | 'err'; msg: string } | null>(null);
+
+  const [view, setView] = useState<'licenses' | 'refunds'>('licenses');
+  const [refunds, setRefunds] = useState<{ list: Refund[]; sales: number; loading: boolean; error: string }>({ list: [], sales: 0, loading: true, error: '' });
+  const [tools, setTools] = useState<string[]>([]);
 
   const flash = (kind: 'ok' | 'err', msg: string) => {
     setToast({ kind, msg });
@@ -106,7 +98,8 @@ export function LicensesTab() {
     setError('');
     try {
       const params = new URLSearchParams();
-      if (statusFilter !== 'all') params.set('status', statusFilter);
+      // "refund:…" is not a status the server knows: those are filtered in the page.
+      if (statusFilter !== 'all' && !statusFilter.startsWith('refund:')) params.set('status', statusFilter);
       if (typeFilter !== 'all') params.set('type', typeFilter);
       const res = await fetch(`${API_BASE}/admin/licenses?${params}`, { headers: getAuthHeaders() });
       const data = await res.json();
@@ -121,6 +114,27 @@ export function LicensesTab() {
 
   useEffect(() => { load(); }, [load]);
 
+  const loadRefunds = useCallback(async (fresh = false) => {
+    setRefunds(r => ({ ...r, loading: true, error: '' }));
+    try {
+      const res = await fetch(`${API_BASE}/admin/refunds/list${fresh ? '?fresh=1' : ''}`, { headers: getAuthHeaders(), cache: 'no-store' });
+      const json = await res.json().catch(() => null);
+      if (!json?.success) throw new Error(json?.error || (res.status === 404 ? 'The server needs its update before refunds can be listed here.' : 'The refunds could not be loaded. Try again.'));
+      setRefunds({ list: json.data?.refunds ?? [], sales: json.data?.sales ?? 0, loading: false, error: '' });
+    } catch (e: any) {
+      setRefunds(r => ({ ...r, loading: false, error: e.message }));
+    }
+  }, []);
+  useEffect(() => { loadRefunds(); }, [loadRefunds]);
+
+  // Every tool on the site can be picked in the filters, even before its first sale.
+  useEffect(() => {
+    fetch(`${API_BASE}/tools`, { headers: getAuthHeaders() }).then(r => r.json())
+      .then(d => setTools((d.data ?? []).map((t: any) => t.name).filter(Boolean))).catch(() => {});
+  }, []);
+
+  const refundByKey = useMemo(() => new Map(refunds.list.filter(r => r.license_key).map(r => [r.license_key!, r])), [refunds.list]);
+
   // Client-side search by email or key (server already filtered status/type).
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -129,6 +143,7 @@ export function LicensesTab() {
     const by = sortValue[sort.key];
     return licenses.filter(l =>
       (!q || l.email?.toLowerCase().includes(q) || l.license_key.toLowerCase().includes(q) || l.customer_name?.toLowerCase().includes(q)) &&
+      (!statusFilter.startsWith('refund:') || refundByKey.get(l.license_key)?.kind === statusFilter.slice(7)) &&
       (filters.product === 'all' || l.product_name === filters.product) &&
       (filters.plan === 'all' || l.plan_tier === filters.plan) &&
       (filters.source === 'all' || l.provider === filters.source) &&
@@ -141,7 +156,7 @@ export function LicensesTab() {
       const x = by(a), y = by(b);
       return x === y ? 0 : (x < y ? -1 : 1) * sort.dir;
     });
-  }, [licenses, search, filters, sort]);
+  }, [licenses, search, filters, sort, statusFilter, refundByKey]);
 
   const filtering = !!search.trim() || statusFilter !== 'all' || typeFilter !== 'all' || Object.values(filters).some(v => v !== 'all');
   const clearFilters = () => { setSearch(''); setStatusFilter('all'); setTypeFilter('all'); setFilters(NO_FILTERS); };
@@ -192,13 +207,14 @@ export function LicensesTab() {
             <h2 className="text-2xl font-bold text-white">Licenses</h2>
             <p className="text-white/40 text-sm mt-0.5">Manage FSTH licenses across all products</p>
           </div>
-          <div className="flex gap-2">
+          {view === 'licenses' && <div className="flex gap-2">
             <Button onClick={() => setShowCreate(true)} className="cursor-pointer bg-violet-600 hover:bg-violet-500 text-white">
               <Plus className="w-4 h-4 mr-1.5" /> Create License
             </Button>
             <Button onClick={() => downloadCSV('licenses',
-                ['Email', 'Name', 'Product', 'Plan', 'Type', 'Status', 'Machines used', 'Machine limit', 'License key', 'Provider', 'Created', 'Expires'],
-                filtered.map(l => [l.email, l.customer_name, l.product_name, l.plan_tier, l.type, l.status, l.machines_used, l.machine_limit, l.license_key, l.provider, l.created_at, l.expires_at]))}
+                ['Email', 'Name', 'Product', 'Plan', 'Type', 'Status', 'Machines used', 'Machine limit', 'License key', 'Provider', 'Created', 'Expires', 'Refund', 'Refunded amount'],
+                filtered.map(l => [l.email, l.customer_name, l.product_name, l.plan_tier, l.type, l.status, l.machines_used, l.machine_limit, l.license_key, l.provider, l.created_at, l.expires_at,
+                  refundByKey.has(l.license_key) ? REFUND_LABEL[refundByKey.get(l.license_key)!.kind] : '', refundByKey.get(l.license_key)?.amount ?? '']))}
               disabled={!filtered.length} variant="outline" title="Download the licenses shown as a CSV file"
               className="cursor-pointer bg-white/5 border-white/15 text-white/70 hover:bg-white/10">
               <Download className="w-4 h-4 mr-1.5" /> CSV
@@ -206,10 +222,19 @@ export function LicensesTab() {
             <Button onClick={load} variant="outline" className="cursor-pointer bg-white/5 border-white/15 text-white/70 hover:bg-white/10">
               <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
             </Button>
-          </div>
+          </div>}
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div role="tablist" aria-label="Licenses and refunds" className="inline-flex gap-1 p-1 rounded-xl bg-white/4 border border-white/8">
+          {([['licenses', 'Licenses', null], ['refunds', 'Refunds', refunds.list.length]] as const).map(([v, label, n]) => (
+            <button key={v} type="button" role="tab" aria-selected={view === v} onClick={() => setView(v)}
+              className={`cursor-pointer px-4 py-1.5 rounded-lg text-sm font-medium transition-colors ${view === v ? 'bg-violet-600 text-white' : 'text-white/55 hover:text-white hover:bg-white/5'}`}>
+              {label}{!!n && <span className="ml-1.5 text-xs opacity-70">{n}</span>}
+            </button>
+          ))}
+        </div>
+
+        {view === 'licenses' && <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-5">
           {[
             { label: 'Total', value: stats.total, cls: 'text-white' },
             { label: 'Active', value: stats.active, cls: 'text-emerald-300' },
@@ -221,13 +246,16 @@ export function LicensesTab() {
               <p className={`text-2xl font-bold ${s.cls}`}>{s.value}</p>
             </div>
           ))}
-        </div>
+        </div>}
       </GlassCard>
 
-      <RefundsCard apiBase={API_BASE} headers={getAuthHeaders} onCancelled={load} />
+      {view === 'refunds' && <>
+        <RefundsCard apiBase={API_BASE} headers={getAuthHeaders} onChecked={cancelled => { loadRefunds(true); if (cancelled) load(); }} />
+        <RefundsTable refunds={refunds.list} sales={refunds.sales} tools={tools} loading={refunds.loading} error={refunds.error} />
+      </>}
 
       {/* Table */}
-      <GlassCard className="p-0 overflow-hidden">
+      {view === 'licenses' && <GlassCard className="p-0 overflow-hidden">
         {/* Filters */}
         <div className="p-4 border-b border-white/10 space-y-3">
           <div className="relative">
@@ -241,7 +269,7 @@ export function LicensesTab() {
           </div>
           <div className="grid grid-cols-2 md:grid-cols-4 xl:flex gap-2">
             <div className="min-w-0 xl:flex-1 xl:max-w-44" aria-label="Status">
-              <AdminSelect value={statusFilter} onChange={setStatusFilter} options={[ { value: 'all', label: 'All statuses' }, { value: 'active', label: 'Active' }, { value: 'past_due', label: 'Past due' }, { value: 'expired', label: 'Expired' }, { value: 'revoked', label: 'Revoked' } ]} />
+              <AdminSelect value={statusFilter} onChange={setStatusFilter} options={[ { value: 'all', label: 'All statuses' }, { value: 'active', label: 'Active' }, { value: 'past_due', label: 'Past due' }, { value: 'expired', label: 'Expired' }, { value: 'revoked', label: 'Revoked' }, ...(['full', 'partial', 'dispute'] as const).map(k => ({ value: `refund:${k}`, label: REFUND_LABEL[k] })) ]} />
             </div>
             <div className="min-w-0 xl:flex-1 xl:max-w-44" aria-label="Type">
               <AdminSelect value={typeFilter} onChange={setTypeFilter} options={[ { value: 'all', label: 'All types' }, { value: 'lifetime', label: 'Lifetime' }, { value: 'subscription', label: 'Subscription' } ]} />
@@ -250,23 +278,17 @@ export function LicensesTab() {
               <AdminSelect value={filters.machines} onChange={setFilter('machines')} options={[{ value: 'all', label: 'Any machines' }, { value: 'none', label: 'Not activated' }, { value: 'some', label: 'Activated' }, { value: 'full', label: 'Limit reached' }]} />
             </div>
             <div className="min-w-0 xl:flex-1 xl:max-w-44" aria-label="Created">
-              <AdminSelect value={filters.created} onChange={setFilter('created')} options={[{ value: 'all', label: 'Any date' }, { value: '7', label: 'Last 7 days' }, { value: '30', label: 'Last 30 days' }, { value: '90', label: 'Last 90 days' }, { value: '365', label: 'Last 12 months' }]} />
+              <AdminSelect value={filters.created} onChange={setFilter('created')} options={DATE_CHOICES} />
             </div>
-            {choices('All products', licenses.map(l => l.product_name), filters.product).length > 2 && (
-              <div className="min-w-0 xl:flex-1 xl:max-w-44" aria-label="product">
-                <AdminSelect value={filters.product} onChange={setFilter('product')} options={choices('All products', licenses.map(l => l.product_name), filters.product)} />
-              </div>
-            )}
-            {choices('All plans', licenses.map(l => l.plan_tier), filters.plan).length > 2 && (
-              <div className="min-w-0 xl:flex-1 xl:max-w-44" aria-label="plan">
-                <AdminSelect value={filters.plan} onChange={setFilter('plan')} options={choices('All plans', licenses.map(l => l.plan_tier), filters.plan)} />
-              </div>
-            )}
-            {choices('All sources', licenses.map(l => l.provider), filters.source).length > 2 && (
-              <div className="min-w-0 xl:flex-1 xl:max-w-44" aria-label="source">
-                <AdminSelect value={filters.source} onChange={setFilter('source')} options={choices('All sources', licenses.map(l => l.provider), filters.source)} />
-              </div>
-            )}
+            <div className="min-w-0 xl:flex-1 xl:max-w-44" aria-label="Tool">
+              <AdminSelect value={filters.product} onChange={setFilter('product')} options={choices('All tools', [...tools, ...licenses.map(l => l.product_name)], filters.product)} />
+            </div>
+            <div className="min-w-0 xl:flex-1 xl:max-w-44" aria-label="Plan">
+              <AdminSelect value={filters.plan} onChange={setFilter('plan')} options={choices('All plans', licenses.map(l => l.plan_tier), filters.plan)} />
+            </div>
+            <div className="min-w-0 xl:flex-1 xl:max-w-44" aria-label="Source">
+              <AdminSelect value={filters.source} onChange={setFilter('source')} options={choices('All sources', licenses.map(l => l.provider), filters.source)} />
+            </div>
           </div>
           <div className="flex items-center gap-3 min-h-5 text-xs text-white/40">
             {!loading && <span>{filtered.length} {filtered.length === 1 ? 'license' : 'licenses'}{licenses.length >= 500 && ' (from the newest 500)'}</span>}
@@ -289,11 +311,11 @@ export function LicensesTab() {
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-white/10 text-left text-[11px] uppercase tracking-wider text-white/35">
-                  <SortHeader label="License · Created" k="created" sort={sort} onSort={setSort} />
+                  <SortHeader label="License · Created" k="created" sort={sort} onSort={setSort} bigFirst />
                   <SortHeader label="Customer" k="customer" sort={sort} onSort={setSort} />
                   <SortHeader label="Product · Tier" k="product" sort={sort} onSort={setSort} />
                   <SortHeader label="Type" k="type" sort={sort} onSort={setSort} />
-                  <SortHeader label="Machines" k="machines" sort={sort} onSort={setSort} />
+                  <SortHeader label="Machines" k="machines" sort={sort} onSort={setSort} bigFirst />
                   <SortHeader label="Status" k="status" sort={sort} onSort={setSort} />
                   <SortHeader label="Expires" k="expires" sort={sort} onSort={setSort} />
                   <th className="px-4 py-3 font-medium text-right">Actions</th>
@@ -341,6 +363,9 @@ export function LicensesTab() {
                       <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide border ${STATUS_STYLES[l.status] ?? STATUS_STYLES.expired}`}>
                         {l.status.replace('_', ' ')}
                       </span>
+                      {refundByKey.has(l.license_key) && (
+                        <p className="mt-1 text-[11px] text-amber-300/90 whitespace-nowrap">{REFUND_LABEL[refundByKey.get(l.license_key)!.kind]}: {refundAmount(refundByKey.get(l.license_key)!)}</p>
+                      )}
                     </td>
                     <td className="px-4 py-3 text-white/50 text-xs">{l.type === 'lifetime' ? '—' : fmtDate(l.expires_at)}</td>
                     <td className="px-4 py-3">
@@ -377,29 +402,10 @@ export function LicensesTab() {
             </table>
           </div>
         )}
-      </GlassCard>
+      </GlassCard>}
 
       {showCreate && <CreateLicenseModal onClose={() => setShowCreate(false)} onCreated={() => { setShowCreate(false); load(); flash('ok', 'License created'); }} flash={flash} />}
     </div>
-  );
-}
-
-// ── Clickable column title: first click sorts, second click reverses ─────────────
-function SortHeader({ label, k, sort, onSort }: {
-  label: string; k: SortKey; sort: { key: SortKey; dir: 1 | -1 }; onSort: (s: { key: SortKey; dir: 1 | -1 }) => void;
-}) {
-  const on = sort.key === k;
-  // Dates and machine counts start with the biggest, names with A.
-  const first: 1 | -1 = k === 'created' || k === 'machines' ? -1 : 1;
-  const Arrow = on && sort.dir === 1 ? ChevronUp : ChevronDown;
-  return (
-    <th className="px-4 py-3 font-medium" aria-sort={on ? (sort.dir === 1 ? 'ascending' : 'descending') : 'none'}>
-      <button type="button" onClick={() => onSort({ key: k, dir: on ? (sort.dir === 1 ? -1 : 1) : first })}
-        className={`inline-flex items-center gap-1 text-[11px] font-medium uppercase tracking-wider whitespace-nowrap transition-colors hover:text-white/80 ${on ? 'text-white/70' : ''}`}>
-        {label}
-        <Arrow className={`w-3 h-3 ${on ? '' : 'opacity-0'}`} />
-      </button>
-    </th>
   );
 }
 

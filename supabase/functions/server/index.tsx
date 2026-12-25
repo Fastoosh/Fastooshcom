@@ -4306,7 +4306,20 @@ app.delete('/make-server-e07959ec/logo/light', requireAuth, async (c) => {
 const LICENSE_PRODUCT_NAMES: Record<string, string> = {
   fastoosh_data_automator: 'Fastoosh Data Automator',
 };
-const licenseProductName = (id: string) => LICENSE_PRODUCT_NAMES[id] ?? 'Fastoosh';
+// Keys created by hand carry the tool's slug (or id): their names come from the
+// tools table. Call refreshToolNames() before using licenseProductName().
+let toolNames: { at: number; names: Record<string, string> } = { at: 0, names: {} };
+async function refreshToolNames(): Promise<void> {
+  if (Date.now() - toolNames.at < 5 * 60 * 1000) return;
+  try {
+    const { data, error } = await supabase.from('tools').select('id, name, slug');
+    if (error) throw new Error(error.message);
+    const names: Record<string, string> = {};
+    for (const t of data ?? []) if (t.name) { names[t.id] = t.name; if (t.slug) names[t.slug] = t.name; }
+    toolNames = { at: Date.now(), names };
+  } catch (e) { console.log('[licenses] tool names:', String(e)); }
+}
+const licenseProductName = (id: string) => LICENSE_PRODUCT_NAMES[id] ?? toolNames.names[id] ?? 'Fastoosh';
 
 // FSTH-XXXX-XXXX-XXXX-XXXX key generator (Crockford-ish alphabet, no I/O/0/1).
 function generateFsthKey(): string {
@@ -4366,7 +4379,7 @@ app.get("/make-server-e07959ec/admin/licenses", requireAuth, async (c) => {
     if (type)    query = query.eq('type', type);
     if (email)   query = query.ilike('license_customers.email', `%${email}%`);
 
-    const { data, error } = await query;
+    const [{ data, error }] = await Promise.all([query, refreshToolNames()]);
     if (error) return c.json({ success: false, error: error.message }, 500);
 
     const ids = (data ?? []).map((l: any) => l.id);
@@ -4430,6 +4443,7 @@ app.post("/make-server-e07959ec/admin/licenses/revoke", requireAuth, async (c) =
     });
 
     const { data: cust } = await supabase.from('license_customers').select('email').eq('id', license.customer_id).maybeSingle();
+    await refreshToolNames();
     if (cust?.email) await sendLicenseEmail(cust.email, licenseRevokedEmail({ productName: licenseProductName(license.product_id), reason }));
     return c.json({ success: true });
   } catch (e) {
@@ -4462,6 +4476,7 @@ app.post("/make-server-e07959ec/admin/licenses/reissue", requireAuth, async (c) 
     if (!license) return c.json({ success: false, error: 'not_found' }, 404);
     const { data: cust } = await supabase.from('license_customers').select('email').eq('id', license.customer_id).maybeSingle();
     if (!cust?.email) return c.json({ success: false, error: 'no_email' }, 400);
+    await refreshToolNames();
     await sendLicenseEmail(cust.email, licenseDeliveryEmail({
       licenseKey: license.license_key, productName: licenseProductName(license.product_id),
       planTier: license.plan_tier, type: license.type, machineLimit: license.machine_limit,
@@ -4523,6 +4538,7 @@ app.post("/make-server-e07959ec/admin/licenses/create", requireAuth, async (c) =
       license_id: license.id, customer_id: cust.id, event_type: 'license.created',
       provider: 'manual', payload: { tier, type, machine_limit: machineLimit },
     });
+    await refreshToolNames();
     if (sendMail) await sendLicenseEmail(email, licenseDeliveryEmail({ licenseKey, productName: licenseProductName(productId), planTier: tier, type, machineLimit }));
     return c.json({ success: true, license_key: licenseKey, license_id: license.id });
   } catch (e) {
@@ -4580,6 +4596,80 @@ async function gumroadSalesById(ids: string[]): Promise<Map<string, any>> {
   return found;
 }
 
+// Every sale, newest first. Unlike gumroadFetchAllSales it throws instead of
+// returning half a list, so a refund can't be missing without us saying so.
+async function gumroadAllSales(fresh = false): Promise<any[]> {
+  if (!fresh && gumroadSalesCache && Date.now() - gumroadSalesCache.at < GUMROAD_CACHE_MS) return gumroadSalesCache.sales;
+  const sales: any[] = [];
+  let path: string | null = '/v2/sales';
+  for (let page = 0; path && page < 100; page++) {
+    const json: any = await gumroadCall(path);
+    if (!json) break;
+    sales.push(...(json.sales ?? []));
+    path = json.next_page_url ?? null;
+  }
+  if (path) throw new Error('There are too many sales to read them all at once.');
+  gumroadSalesCache = { at: Date.now(), sales };
+  return sales;
+}
+
+type SaleRefund = { kind: 'full' | 'partial' | 'dispute' | 'dispute_won'; paid: number | null; amount: number | null; currency: string };
+
+// What happened to the money of one sale. null = nothing was refunded or disputed.
+function saleRefund(s: any): SaleRefund | null {
+  if (!(Number(s?.price) > 0)) return null;
+  const returned = saleMoneyReturned(s);
+  const kind = returned === 'refund' ? 'full' : returned === 'dispute' ? 'dispute'
+    : s.partially_refunded === true ? 'partial' : s.disputed === true ? 'dispute_won' : null;
+  if (!kind) return null;
+  // Gumroad gives what can still be refunded ("1,234.50"), not what was: subtract.
+  const num = (v: unknown) => { const n = parseFloat(String(v ?? '').replace(/[^\d.]/g, '')); return Number.isFinite(n) ? n : null; };
+  const usd = String(s.currency ?? 'usd').toLowerCase() === 'usd';
+  const paid = usd ? Number(s.price) / 100 : num(s.formatted_display_price);
+  const left = num(s.amount_refundable_in_currency);
+  const back = paid !== null && left !== null ? Math.round((paid - left) * 100) / 100 : null;
+  return {
+    kind, paid, currency: usd ? '$' : (s.currency_symbol || String(s.currency).toUpperCase() + ' '),
+    amount: kind === 'dispute_won' ? 0 : kind === 'partial' ? (back && back > 0 ? back : null) : paid,
+  };
+}
+
+const saleVariant = (s: any): string => typeof s.variants === 'string' ? s.variants.replace(/^\(|\)$/g, '')
+  : (s.variants && typeof s.variants === 'object' ? Object.values(s.variants).join(' / ') : '');
+
+// Gumroad doesn't say WHEN a sale was refunded. Exact when its message reached
+// us; otherwise the day we first noticed it, which is kept so it doesn't move.
+const REFUND_SEEN_KEY = 'refund_check:seen';
+async function refundDates(sales: any[]): Promise<Map<string, { at: string; exact: boolean }>> {
+  const out = new Map<string, { at: string; exact: boolean }>();
+  const refunded = sales.map(s => ({ id: String(s.id), r: saleRefund(s) })).filter(x => x.r) as { id: string; r: SaleRefund }[];
+  if (!refunded.length) return out;
+  const events: any[] = [];
+  for (let i = 0; i < refunded.length; i += 50) {
+    const ids = refunded.slice(i, i + 50).flatMap(x => [x.id, `${x.id}:refund`, `${x.id}:dispute`]);
+    const { data, error } = await supabase.from('license_events').select('event_type, provider_event_id, payload, created_at')
+      .in('provider_event_id', ids).in('event_type', ['webhook.received', 'license.refunded'])
+      .order('created_at', { ascending: false });
+    if (error) throw new Error(error.message);
+    events.push(...(data ?? []));
+  }
+  const seen: Record<string, { at: string; amount: number | null; kind: string }> = (await kv.get(REFUND_SEEN_KEY)) ?? {};
+  let changed = false;
+  for (const { id, r } of refunded) {
+    const names = r.kind === 'dispute' ? ['dispute'] : r.kind === 'dispute_won' ? ['dispute_won', 'dispute'] : ['refund'];
+    const message = events.find(e => e.event_type === 'webhook.received' && e.provider_event_id === id && names.includes(e.payload?.resource_name));
+    if (message) { out.set(id, { at: message.created_at, exact: true }); continue; }
+    const cancelled = events.find(e => e.event_type === 'license.refunded' && e.provider_event_id.startsWith(`${id}:`));
+    if (cancelled) { out.set(id, { at: cancelled.created_at, exact: false }); continue; }
+    if (!seen[id] || seen[id].amount !== r.amount || seen[id].kind !== r.kind) {
+      seen[id] = { at: new Date().toISOString(), amount: r.amount, kind: r.kind }; changed = true;
+    }
+    out.set(id, { at: seen[id].at, exact: false });
+  }
+  if (changed) await kv.set(REFUND_SEEN_KEY, seen);
+  return out;
+}
+
 async function runRefundCheck(trigger: 'weekly' | 'manual') {
   const result = {
     at: new Date().toISOString(), trigger, ok: false, error: null as string | null,
@@ -4600,6 +4690,7 @@ async function runRefundCheck(trigger: 'weekly' | 'manual') {
     const sales = licenses.length
       ? await gumroadSalesById([...new Set(licenses.map(l => String(l.provider_payment_id)))])
       : new Map<string, any>();
+    await refreshToolNames();
 
     for (const license of licenses) {
       const sale = sales.get(license.provider_payment_id);
@@ -4637,6 +4728,8 @@ async function runRefundCheck(trigger: 'weekly' | 'manual') {
       }));
     }
     result.ok = true;
+    // Remember when each refund was first seen (the list shows it). Not worth failing the check.
+    await refundDates([...sales.values()]).catch(e => console.log('[refund check] dates:', String(e)));
   } catch (e) {
     result.error = e instanceof Error ? e.message : String(e);
     console.log('[refund check] Error:', result.error);
@@ -4668,6 +4761,35 @@ app.get("/make-server-e07959ec/admin/refunds/status", requireAuth, async (c) => 
     return c.json({ success: true, data: { last, messagesOn, messagesError, weeklyReady: !!Deno.env.get('CRON_SECRET') } });
   } catch (e) {
     return c.json({ success: false, error: String(e) }, 500);
+  }
+});
+
+// GET /admin/refunds/list?fresh=1 — every refund and dispute, with its key.
+app.get("/make-server-e07959ec/admin/refunds/list", requireAuth, async (c) => {
+  try {
+    const [sales] = await Promise.all([gumroadAllSales(c.req.query('fresh') === '1'), refreshToolNames()]);
+    const refunded = sales.filter(s => saleRefund(s));
+    const dates = await refundDates(refunded);
+    const keys = new Map<string, any>();
+    for (let i = 0; i < refunded.length; i += 100) {
+      const { data, error } = await supabase.from('licenses').select('license_key, status, product_id, provider_payment_id')
+        .eq('provider', 'gumroad').in('provider_payment_id', refunded.slice(i, i + 100).map(s => String(s.id)));
+      if (error) throw new Error(error.message);
+      for (const l of data ?? []) keys.set(l.provider_payment_id, l);
+    }
+    const refunds = refunded.map(s => {
+      const license = keys.get(String(s.id));
+      return {
+        id: s.id, ...saleRefund(s)!, email: s.email || s.purchase_email || '', name: s.full_name || '',
+        product: license ? licenseProductName(license.product_id) : (s.product_name || ''), plan: saleVariant(s),
+        bought_at: s.created_at, refunded_at: dates.get(String(s.id))?.at ?? null, exact: dates.get(String(s.id))?.exact ?? false,
+        license_key: license?.license_key ?? null, license_status: license?.status ?? null,
+        url: `https://app.gumroad.com/sales/${s.id}`,
+      };
+    });
+    return c.json({ success: true, data: { refunds, sales: sales.filter(s => Number(s.price) > 0).length } });
+  } catch (e) {
+    return c.json({ success: false, error: e instanceof Error ? e.message : String(e) }, 502);
   }
 });
 
@@ -5822,7 +5944,7 @@ app.get('/make-server-e07959ec/admin/person', requireAuth, async (c) => {
       safe(kvFetchAll('custom_tool_request:', q => q.ilike('value->>email', pat)), 'tool requests'),
       safe(kvFetchAll('session:', q => q.ilike('value->>userEmail', pat)), 'visits'),
       safe(listAllAuthUsers(), 'users'),
-      safe((async () => { const t = Deno.env.get('GUMROAD_ACCESS_TOKEN'); return t ? gumroadFetchAllSales(t) : []; })(), 'sales'),
+      safe((async () => { const t = Deno.env.get('GUMROAD_ACCESS_TOKEN'); return t ? gumroadAllSales() : []; })(), 'sales'),
       safe((async () => {
         const { data } = await supabase.from('license_customers').select('id, name, country').eq('email', email).maybeSingle();
         return data;
@@ -5830,6 +5952,7 @@ app.get('/make-server-e07959ec/admin/person', requireAuth, async (c) => {
       safe((async () => (await supabase.from('tools').select('id, name, slug')).data ?? [])(), 'tools'),
     ]);
 
+    await refreshToolNames();
     const user = (users ?? []).find((u: any) => (u.email || '').toLowerCase() === email) || null;
 
     // Licenses + their machines
@@ -5866,13 +5989,19 @@ app.get('/make-server-e07959ec/admin/person', requireAuth, async (c) => {
     const visitList = (sessions ?? []).filter((s: any) => (s.userEmail || '').toLowerCase() === email)
       .sort((a: any, b: any) => Date.parse(b.startedAt || '') - Date.parse(a.startedAt || ''));
 
-    const purchases = sales === null ? null : (sales as any[])
-      .filter((s: any) => (s.email || '').toLowerCase() === email)
-      .map((s: any) => ({
-        productName: s.product_name || '', variant: typeof s.variants === 'string' ? s.variants.replace(/^\(|\)$/g, '') : (s.variants && typeof s.variants === 'object' ? Object.values(s.variants).join(' / ') : ''),
-        amount: Number(s.price ?? 0) / 100, refunded: !!(s.refunded || s.chargebacked), createdAt: s.created_at,
-        url: `https://app.gumroad.com/sales/${s.id}`,
-      }))
+    const theirSales = sales === null ? null : (sales as any[]).filter((s: any) => (s.email || '').toLowerCase() === email);
+    const refundedOn = await safe(refundDates(theirSales ?? []), 'refund dates');
+    const purchases = theirSales === null ? null : theirSales
+      .map((s: any) => {
+        const refund = saleRefund(s);
+        const on = refundedOn?.get(String(s.id));
+        return {
+          productName: s.product_name || '', variant: saleVariant(s),
+          amount: Number(s.price ?? 0) / 100, refunded: !!saleMoneyReturned(s), createdAt: s.created_at,
+          refund: refund ? { ...refund, at: on?.at ?? null, exact: on?.exact ?? false } : null,
+          url: `https://app.gumroad.com/sales/${s.id}`,
+        };
+      })
       .sort((a: any, b: any) => Date.parse(b.createdAt || '') - Date.parse(a.createdAt || ''));
 
     const dl = downloads === null ? null : (downloads as any[])

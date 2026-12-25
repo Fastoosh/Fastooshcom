@@ -24,10 +24,11 @@ interface RefundStatus {
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** Refunds: what the last check found, a fresh check on demand, and Gumroad's refund messages. */
-export function RefundsCard({ apiBase, headers, onCancelled }: {
+export function RefundsCard({ apiBase, headers, onChecked }: {
   apiBase: string;
   headers: () => Record<string, string>;
-  onCancelled: () => void;
+  /** After a check that finished: was any key cancelled? */
+  onChecked: (cancelled: boolean) => void;
 }) {
   const [status, setStatus] = useState<RefundStatus | null>(null);
   const [error, setError] = useState('');
@@ -51,9 +52,9 @@ export function RefundsCard({ apiBase, headers, onCancelled }: {
     try {
       const last: RefundCheck = await call('check', 'POST');
       setStatus(s => s && { ...s, last });
-      if (last.cancelled.length) onCancelled();
+      onChecked(last.cancelled.length > 0);
     } catch (e: any) {
-      if (e.data) { setStatus(s => s && { ...s, last: e.data }); if (e.data.cancelled?.length) onCancelled(); }
+      if (e.data) { setStatus(s => s && { ...s, last: e.data }); if (e.data.cancelled?.length) onChecked(true); }
       else setError(e.message);
     } finally { setBusy(null); }
   };
@@ -73,7 +74,7 @@ export function RefundsCard({ apiBase, headers, onCancelled }: {
     <GlassCard className="p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1 basis-72">
-          <h3 className="text-lg font-semibold text-white">Refunds</h3>
+          <h3 className="text-lg font-semibold text-white">Refund check</h3>
           <p className="text-white/40 text-sm mt-0.5">
             A full refund or a payment dispute on Gumroad cancels the key and emails the buyer. A partial refund keeps it working.
           </p>
