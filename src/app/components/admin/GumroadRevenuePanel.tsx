@@ -26,6 +26,8 @@ function getAuthHeaders() {
 
 interface LSSummary {
   totalOrders: number;
+  /** $0 downloads, not counted as sales (missing until the server is updated). */
+  freeOrders?: number;
   paidOrders: number;
   refundedOrders: number;
   totalRevenue: number;
@@ -91,6 +93,7 @@ function fmtDate(iso: string) {
 }
 
 function statusColor(s: string) {
+  if (s === 'free')           return 'bg-cyan-500/15 text-cyan-400 border-cyan-500/25';
   if (s === 'paid')           return 'bg-green-500/15 text-green-400 border-green-500/25';
   if (s === 'refunded' || s === 'disputed') return 'bg-red-500/15 text-red-400 border-red-500/25';
   if (s === 'partial_refund') return 'bg-orange-500/15 text-orange-400 border-orange-500/25';
@@ -274,7 +277,7 @@ export function GumroadRevenuePanel() {
               Gumroad
               <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-pink-500/15 border border-pink-500/25 text-pink-400 uppercase tracking-wider">Live</span>
             </h3>
-            <p className="text-white/30 text-xs">{summary.totalOrders} sales fetched directly from the API</p>
+            <p className="text-white/30 text-xs">{summary.totalOrders} sale{summary.totalOrders !== 1 ? 's' : ''} fetched directly from the API{!!summary.freeOrders && ` · ${summary.freeOrders} free download${summary.freeOrders !== 1 ? 's' : ''} not counted`}</p>
           </div>
         </div>
         <div className="flex items-center gap-2">

@@ -1371,6 +1371,7 @@ export function DashboardTab({ onNavigate }: { onNavigate?: (tab: string) => voi
                           <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
                             p.status === 'active'   ? 'bg-green-500/15 text-green-400' :
                             p.status === 'refunded' || p.status === 'disputed' ? 'bg-red-500/15 text-red-400' :
+                            p.status === 'free' ? 'bg-cyan-500/15 text-cyan-400' :
                             p.status === 'partial_refund' ? 'bg-orange-500/15 text-orange-400' :
                                                       'bg-white/10 text-white/40'
                           }`}>{p.status.replace('_', ' ')}</span>

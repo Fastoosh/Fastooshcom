@@ -4637,8 +4637,10 @@ function saleRefund(s: any): SaleRefund | null {
 // The money of one sale, in US cents: what was paid, what went back, what stays.
 // Used by every total (revenue page, dashboard, weekly email) so they agree.
 // "back" of a refund whose amount Gumroad doesn't give counts as 0.
-function saleMoney(s: any): { price: number; back: number; kept: number; status: 'paid' | 'partial_refund' | 'refunded' | 'disputed' } {
+// A $0 download is 'free': it is listed, but never counted as a sale.
+function saleMoney(s: any): { price: number; back: number; kept: number; status: 'free' | 'paid' | 'partial_refund' | 'refunded' | 'disputed' } {
   const price = Number(s?.price ?? 0) || 0;
+  if (price <= 0) return { price: 0, back: 0, kept: 0, status: 'free' };
   const returned = saleMoneyReturned(s);
   if (returned) return { price, back: price, kept: 0, status: returned === 'refund' ? 'refunded' : 'disputed' };
   const r = saleRefund(s);
@@ -4646,6 +4648,9 @@ function saleMoney(s: any): { price: number; back: number; kept: number; status:
   const back = r.amount && r.paid ? Math.min(price, Math.round(price * r.amount / r.paid)) : 0;
   return { price, back, kept: price - back, status: 'partial_refund' };
 }
+
+// A sale that still counts: paid for, and not fully refunded or lost in a dispute.
+const isPaidSale = (s: any) => ['paid', 'partial_refund'].includes(saleMoney(s).status);
 
 const saleVariant = (s: any): string => typeof s.variants === 'string' ? s.variants.replace(/^\(|\)$/g, '')
   : (s.variants && typeof s.variants === 'object' ? Object.values(s.variants).join(' / ') : '');
@@ -6190,8 +6195,9 @@ app.get('/make-server-e07959ec/admin/gumroad-revenue', requireAuth, async (c) =>
     // Gumroad sale fields: price (cents), created_at (ISO), product_name,
     // variants_and_quantity OR variants (object), recurrence, email, order_id.
     // Refunds and disputes: see saleMoney(). Revenue is what stays after them.
-    const paidSales     = sales.filter((s: any) => !saleMoneyReturned(s));
-    const refundedSales = sales.filter((s: any) => ['refunded', 'disputed', 'partial_refund'].includes(saleMoney(s).status) && Number(s.price) > 0);
+    const paidSales     = sales.filter(isPaidSale);
+    const freeCount     = sales.filter((s: any) => saleMoney(s).status === 'free').length;
+    const refundedSales = sales.filter((s: any) => ['refunded', 'disputed', 'partial_refund'].includes(saleMoney(s).status));
 
     const toUSD = (cents: number) => parseFloat((cents / 100).toFixed(2));
     const sumCents = (arr: any[]) => arr.reduce((s: number, x: any) => s + saleMoney(x).kept, 0);
@@ -6260,7 +6266,7 @@ app.get('/make-server-e07959ec/admin/gumroad-revenue', requireAuth, async (c) =>
     for (const s of sales as any[]) {
       const dateStr = String(s.created_at || '').split('T')[0];
       if (!seriesMap[dateStr]) continue;
-      if (!saleMoneyReturned(s)) { seriesMap[dateStr].revenue += saleMoney(s).kept; seriesMap[dateStr].sales++; }
+      if (isPaidSale(s)) { seriesMap[dateStr].revenue += saleMoney(s).kept; seriesMap[dateStr].sales++; }
       if (refundedSales.includes(s)) seriesMap[dateStr].refunds++;
     }
     const series = Object.entries(seriesMap).map(([date, v]) => ({
@@ -6287,7 +6293,7 @@ app.get('/make-server-e07959ec/admin/gumroad-revenue', requireAuth, async (c) =>
         currency:    'USD',
         createdAt:   s.created_at || '',
         refunded:    toUSD(saleMoney(s).back),
-        refundedAt:  saleMoney(s).status === 'paid' ? null : refundedOn?.get(String(s.id))?.at ?? null,
+        refundedAt:  ['free', 'paid'].includes(saleMoney(s).status) ? null : refundedOn?.get(String(s.id))?.at ?? null,
         lsUrl:       `https://app.gumroad.com/sales/${s.id}`,
       }));
 
@@ -6295,7 +6301,8 @@ app.get('/make-server-e07959ec/admin/gumroad-revenue', requireAuth, async (c) =>
       success: true,
       data: {
         summary: {
-          totalOrders:    sales.length,
+          totalOrders:    sales.length - freeCount,
+          freeOrders:     freeCount,
           paidOrders:     paidSales.length,
           refundedOrders: refundedSales.length,
           totalRevenue:   toUSD(netRevenue + totalRefunded), // gross: everything that was paid
@@ -7069,7 +7076,7 @@ async function buildWeeklySummary() {
     prev: list.filter(x => filter(x) && inRange(x[field], from14, from7)).length,
   });
   const reqs = (requests as any[]).map((r: any) => typeof r === 'string' ? JSON.parse(r) : r);
-  const paid = sales === null ? null : (sales as any[]).filter((s: any) => !saleMoneyReturned(s));
+  const paid = sales === null ? null : (sales as any[]).filter(isPaidSale);
   const revenue = (a: number, b: number) => paid === null ? null : paid.filter((s: any) => inRange(s.created_at, a, b)).reduce((n: number, s: any) => n + saleMoney(s).kept / 100, 0);
 
   const rows = {
@@ -7235,7 +7242,7 @@ app.get('/make-server-e07959ec/admin/dashboard', requireAuth, async (c) => {
     const tools     = toolsRes.data     || [];
     const projects  = projectsRes.data  || [];
     // Project Gumroad sales → legacy purchase shape (amount = dollars that stay
-    // after refunds, price = dollars paid; status 'refunded', 'disputed', 'partial_refund' or 'active'; variant_name extracted from variants object/string).
+    // after refunds, price = dollars paid; status 'refunded', 'disputed', 'partial_refund', 'free' or 'active'; variant_name extracted from variants object/string).
     const variantNameOf = (s: any): string => {
       if (typeof s.variants === 'string') return s.variants.replace(/^\(|\)$/g, '').trim() || 'Default';
       if (s.variants && typeof s.variants === 'object') {
@@ -7298,7 +7305,7 @@ app.get('/make-server-e07959ec/admin/dashboard', requireAuth, async (c) => {
     const sevenDaysAgo  = new Date(now.getTime() -  7 * 24 * 60 * 60 * 1000);
 
     const activePurchases   = purchases.filter((p: any) => p.status === 'active' || p.status === 'partial_refund');
-    const refundedPurchases = purchases.filter((p: any) => p.status !== 'active' && parseFloat(p.price) > 0);
+    const refundedPurchases = purchases.filter((p: any) => ['refunded', 'disputed', 'partial_refund'].includes(p.status));
 
     const totalRevenue  = activePurchases.reduce((sum: number, p: any) => sum + (parseFloat(p.amount) || 0), 0);
     const revenue30d    = activePurchases
@@ -7486,7 +7493,7 @@ app.get('/make-server-e07959ec/admin/dashboard', requireAuth, async (c) => {
         activityType: 'signup',
       }));
 
-    const recentPurchaseActivity = [...activePurchases]
+    const recentPurchaseActivity = purchases.filter((p: any) => p.status === 'free' || activePurchases.includes(p))
       .slice(0, 8)
       .map((p: any) => ({
         email: '',

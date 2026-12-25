@@ -117,6 +117,7 @@ export function PersonPanel({ onOpenInbox }: { onOpenInbox: () => void }) {
 
   // What they really paid: a full refund counts for nothing, a partial one for the rest.
   const spent = (data?.purchases ?? []).reduce((n, p) => n + (p.refunded ? 0 : p.amount - (p.refund?.kind === 'partial' ? p.refund.amount ?? 0 : 0)), 0);
+  const orders = (data?.purchases ?? []).filter(p => p.amount > 0).length; // free downloads are not orders
   const refunds = (data?.purchases ?? []).flatMap(p => p.refund ? [{ ...p, refund: p.refund }] : []);
   const source = data?.firstSource ? sourceLabel(data.firstSource) : '';
 
@@ -175,7 +176,7 @@ export function PersonPanel({ onOpenInbox }: { onOpenInbox: () => void }) {
                   {[
                     ['Visits', data.visits ? String(data.visits.count) : '—', data.visits ? fmtDur(data.visits.totalDuration) + ' on site' : ''],
                     ['Downloads', data.downloads ? String(data.downloads.length) : '—', ''],
-                    ['Spent', data.purchases ? money(spent) : '—', data.purchases ? `${data.purchases.length} order${data.purchases.length === 1 ? '' : 's'}${refunds.length ? ` · ${refunds.length} refund${refunds.length === 1 ? '' : 's'}` : ''}` : ''],
+                    ['Spent', data.purchases ? money(spent) : '—', data.purchases ? `${orders} order${orders === 1 ? '' : 's'}${refunds.length ? ` · ${refunds.length} refund${refunds.length === 1 ? '' : 's'}` : ''}` : ''],
                     ['Licenses', data.licenses ? String(data.licenses.length) : '—', ''],
                     ['Messages', data.messages ? String(data.messages.length + (data.toolRequests?.length ?? 0)) : '—', ''],
                     ['Reviews', data.reviews ? String(data.reviews.length) : '—', ''],
