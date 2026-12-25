@@ -4634,6 +4634,19 @@ function saleRefund(s: any): SaleRefund | null {
   };
 }
 
+// The money of one sale, in US cents: what was paid, what went back, what stays.
+// Used by every total (revenue page, dashboard, weekly email) so they agree.
+// "back" of a refund whose amount Gumroad doesn't give counts as 0.
+function saleMoney(s: any): { price: number; back: number; kept: number; status: 'paid' | 'partial_refund' | 'refunded' | 'disputed' } {
+  const price = Number(s?.price ?? 0) || 0;
+  const returned = saleMoneyReturned(s);
+  if (returned) return { price, back: price, kept: 0, status: returned === 'refund' ? 'refunded' : 'disputed' };
+  const r = saleRefund(s);
+  if (r?.kind !== 'partial') return { price, back: 0, kept: price, status: 'paid' };
+  const back = r.amount && r.paid ? Math.min(price, Math.round(price * r.amount / r.paid)) : 0;
+  return { price, back, kept: price - back, status: 'partial_refund' };
+}
+
 const saleVariant = (s: any): string => typeof s.variants === 'string' ? s.variants.replace(/^\(|\)$/g, '')
   : (s.variants && typeof s.variants === 'object' ? Object.values(s.variants).join(' / ') : '');
 
@@ -6174,35 +6187,29 @@ app.get('/make-server-e07959ec/admin/gumroad-revenue', requireAuth, async (c) =>
     const sevenDaysAgo   = new Date(now.getTime() -  7 * 24 * 60 * 60 * 1000);
     const todayStr       = now.toISOString().split('T')[0];
 
-    // Gumroad sale fields: price (cents), refunded (bool), disputed (bool),
-    // chargebacked (bool), created_at (ISO), product_name, variants_and_quantity
-    // OR variants (object), recurrence, email, order_number.
-    const isRefunded   = (s: any) => !!s.refunded || !!s.chargebacked;
-    const paidSales    = sales.filter((s: any) => !isRefunded(s));
-    const refundedSales = sales.filter(isRefunded);
+    // Gumroad sale fields: price (cents), created_at (ISO), product_name,
+    // variants_and_quantity OR variants (object), recurrence, email, order_id.
+    // Refunds and disputes: see saleMoney(). Revenue is what stays after them.
+    const paidSales     = sales.filter((s: any) => !saleMoneyReturned(s));
+    const refundedSales = sales.filter((s: any) => ['refunded', 'disputed', 'partial_refund'].includes(saleMoney(s).status) && Number(s.price) > 0);
 
     const toUSD = (cents: number) => parseFloat((cents / 100).toFixed(2));
-    const sumCents = (arr: any[]) => arr.reduce((s: number, x: any) => s + Number(x.price ?? 0), 0);
+    const sumCents = (arr: any[]) => arr.reduce((s: number, x: any) => s + saleMoney(x).kept, 0);
 
-    const totalRevenue  = sumCents(paidSales);
-    const totalRefunded = sumCents(refundedSales);
+    const netRevenue    = sumCents(sales);
+    const totalRefunded = sales.reduce((n: number, s: any) => n + saleMoney(s).back, 0);
     const revenue30d    = sumCents(paidSales.filter((s: any) => new Date(s.created_at || 0) >= thirtyDaysAgo));
     const revenue7d     = sumCents(paidSales.filter((s: any) => new Date(s.created_at || 0) >= sevenDaysAgo));
     const revenueToday  = sumCents(paidSales.filter((s: any) => String(s.created_at || '').startsWith(todayStr)));
 
-    // Status buckets (Gumroad has no string status; derive from flags).
-    const statusOf = (s: any) => {
-      if (s.disputed && !s.dispute_won) return 'disputed';
-      if (s.chargebacked) return 'chargebacked';
-      if (s.refunded) return 'refunded';
-      return 'paid';
-    };
+    // Status buckets. "paid" adds up what was paid, the others what went back.
+    const statusOf = (s: any) => saleMoney(s).status;
     const statusMap: Record<string, { count: number; total: number }> = {};
     for (const s of sales as any[]) {
       const st = statusOf(s);
       if (!statusMap[st]) statusMap[st] = { count: 0, total: 0 };
       statusMap[st].count++;
-      statusMap[st].total += Number(s.price ?? 0);
+      statusMap[st].total += st === 'paid' ? saleMoney(s).price : saleMoney(s).back;
     }
     const byStatus = Object.entries(statusMap)
       .map(([status, v]) => ({ status, count: v.count, total: toUSD(v.total) }))
@@ -6224,7 +6231,7 @@ app.get('/make-server-e07959ec/admin/gumroad-revenue', requireAuth, async (c) =>
     for (const s of paidSales as any[]) {
       const name = s.product_name || 'Unknown';
       if (!productMap[name]) productMap[name] = { name, revenue: 0, sales: 0 };
-      productMap[name].revenue += Number(s.price ?? 0);
+      productMap[name].revenue += saleMoney(s).kept;
       productMap[name].sales++;
     }
     const byProduct = Object.values(productMap)
@@ -6236,7 +6243,7 @@ app.get('/make-server-e07959ec/admin/gumroad-revenue', requireAuth, async (c) =>
     for (const s of paidSales as any[]) {
       const name = variantNameOf(s);
       if (!variantMap[name]) variantMap[name] = { name, revenue: 0, sales: 0 };
-      variantMap[name].revenue += Number(s.price ?? 0);
+      variantMap[name].revenue += saleMoney(s).kept;
       variantMap[name].sales++;
     }
     const byVariant = Object.values(variantMap)
@@ -6253,9 +6260,8 @@ app.get('/make-server-e07959ec/admin/gumroad-revenue', requireAuth, async (c) =>
     for (const s of sales as any[]) {
       const dateStr = String(s.created_at || '').split('T')[0];
       if (!seriesMap[dateStr]) continue;
-      const cents = Number(s.price ?? 0);
-      if (!isRefunded(s)) { seriesMap[dateStr].revenue += cents; seriesMap[dateStr].sales++; }
-      else                 { seriesMap[dateStr].refunds++; }
+      if (!saleMoneyReturned(s)) { seriesMap[dateStr].revenue += saleMoney(s).kept; seriesMap[dateStr].sales++; }
+      if (refundedSales.includes(s)) seriesMap[dateStr].refunds++;
     }
     const series = Object.entries(seriesMap).map(([date, v]) => ({
       date,
@@ -6265,9 +6271,11 @@ app.get('/make-server-e07959ec/admin/gumroad-revenue', requireAuth, async (c) =>
     }));
 
     // Recent sales (newest 20)
-    const recentOrders = [...sales as any[]]
+    const newest = [...sales as any[]]
       .sort((a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime())
-      .slice(0, 20)
+      .slice(0, 20);
+    const refundedOn = await refundDates(newest).catch(e => { console.log('[gumroad-revenue] refund dates:', String(e)); return null; });
+    const recentOrders = newest
       .map((s: any) => ({
         id:          s.id,
         orderNumber: s.order_number ?? null,
@@ -6278,7 +6286,8 @@ app.get('/make-server-e07959ec/admin/gumroad-revenue', requireAuth, async (c) =>
         total:       toUSD(Number(s.price ?? 0)),
         currency:    'USD',
         createdAt:   s.created_at || '',
-        refundedAt:  s.refunded ? (s.created_at || null) : null,
+        refunded:    toUSD(saleMoney(s).back),
+        refundedAt:  saleMoney(s).status === 'paid' ? null : refundedOn?.get(String(s.id))?.at ?? null,
         lsUrl:       `https://app.gumroad.com/sales/${s.id}`,
       }));
 
@@ -6289,9 +6298,9 @@ app.get('/make-server-e07959ec/admin/gumroad-revenue', requireAuth, async (c) =>
           totalOrders:    sales.length,
           paidOrders:     paidSales.length,
           refundedOrders: refundedSales.length,
-          totalRevenue:   toUSD(totalRevenue),
+          totalRevenue:   toUSD(netRevenue + totalRefunded), // gross: everything that was paid
           totalRefunded:  toUSD(totalRefunded),
-          netRevenue:     toUSD(totalRevenue - totalRefunded),
+          netRevenue:     toUSD(netRevenue),
           revenue30d:     toUSD(revenue30d),
           revenue7d:      toUSD(revenue7d),
           revenueToday:   toUSD(revenueToday),
@@ -7060,8 +7069,8 @@ async function buildWeeklySummary() {
     prev: list.filter(x => filter(x) && inRange(x[field], from14, from7)).length,
   });
   const reqs = (requests as any[]).map((r: any) => typeof r === 'string' ? JSON.parse(r) : r);
-  const paid = sales === null ? null : (sales as any[]).filter((s: any) => !s.refunded && !s.chargebacked);
-  const revenue = (a: number, b: number) => paid === null ? null : paid.filter((s: any) => inRange(s.created_at, a, b)).reduce((n: number, s: any) => n + Number(s.price ?? 0) / 100, 0);
+  const paid = sales === null ? null : (sales as any[]).filter((s: any) => !saleMoneyReturned(s));
+  const revenue = (a: number, b: number) => paid === null ? null : paid.filter((s: any) => inRange(s.created_at, a, b)).reduce((n: number, s: any) => n + saleMoney(s).kept / 100, 0);
 
   const rows = {
     visits:       both(visits, 'startedAt'),
@@ -7225,8 +7234,8 @@ app.get('/make-server-e07959ec/admin/dashboard', requireAuth, async (c) => {
 
     const tools     = toolsRes.data     || [];
     const projects  = projectsRes.data  || [];
-    // Project Gumroad sales → legacy purchase shape (amount in dollars; status
-    // 'refunded' or 'active'; variant_name extracted from variants object/string).
+    // Project Gumroad sales → legacy purchase shape (amount = dollars that stay
+    // after refunds, price = dollars paid; status 'refunded', 'disputed', 'partial_refund' or 'active'; variant_name extracted from variants object/string).
     const variantNameOf = (s: any): string => {
       if (typeof s.variants === 'string') return s.variants.replace(/^\(|\)$/g, '').trim() || 'Default';
       if (s.variants && typeof s.variants === 'object') {
@@ -7239,9 +7248,11 @@ app.get('/make-server-e07959ec/admin/dashboard', requireAuth, async (c) => {
     const purchases = (gumroadSales as any[])
       .map((s: any) => ({
         id:                       s.id,
-        amount:                   ((Number(s.price ?? 0)) / 100).toFixed(2),
+        amount:                   (saleMoney(s).kept / 100).toFixed(2),
+        price:                    (saleMoney(s).price / 100).toFixed(2),
+        refunded:                 (saleMoney(s).back / 100).toFixed(2),
         currency:                 'USD',
-        status:                   (s.refunded || s.chargebacked) ? 'refunded' : 'active',
+        status:                   saleMoney(s).status === 'paid' ? 'active' : saleMoney(s).status,
         product_name:             s.product_name || '',
         variant_name:             variantNameOf(s),
         purchased_at:             s.created_at || '',
@@ -7286,8 +7297,8 @@ app.get('/make-server-e07959ec/admin/dashboard', requireAuth, async (c) => {
     const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
     const sevenDaysAgo  = new Date(now.getTime() -  7 * 24 * 60 * 60 * 1000);
 
-    const activePurchases   = purchases.filter((p: any) => p.status !== 'refunded');
-    const refundedPurchases = purchases.filter((p: any) => p.status === 'refunded');
+    const activePurchases   = purchases.filter((p: any) => p.status === 'active' || p.status === 'partial_refund');
+    const refundedPurchases = purchases.filter((p: any) => p.status !== 'active' && parseFloat(p.price) > 0);
 
     const totalRevenue  = activePurchases.reduce((sum: number, p: any) => sum + (parseFloat(p.amount) || 0), 0);
     const revenue30d    = activePurchases
@@ -7296,7 +7307,7 @@ app.get('/make-server-e07959ec/admin/dashboard', requireAuth, async (c) => {
     const revenue7d     = activePurchases
       .filter((p: any) => new Date(p.purchased_at || 0) >= sevenDaysAgo)
       .reduce((sum: number, p: any) => sum + (parseFloat(p.amount) || 0), 0);
-    const totalRefunded = refundedPurchases.reduce((sum: number, p: any) => sum + (parseFloat(p.amount) || 0), 0);
+    const totalRefunded = refundedPurchases.reduce((sum: number, p: any) => sum + (parseFloat(p.refunded) || 0), 0);
 
     // ── Revenue by product ────────────────────────────────────────────────────
     const revenueByProduct: Record<string, { name: string; revenue: number; sales: number }> = {};
@@ -7481,7 +7492,7 @@ app.get('/make-server-e07959ec/admin/dashboard', requireAuth, async (c) => {
         email: '',
         productName: p.product_name || '',
         variantName: p.variant_name || '',
-        amount: parseFloat(p.amount) || 0,
+        amount: parseFloat(p.price) || 0,
         currency: p.currency || 'USD',
         createdAt: p.purchased_at,
         activityType: 'purchase',
@@ -7532,7 +7543,7 @@ app.get('/make-server-e07959ec/admin/dashboard', requireAuth, async (c) => {
         revenueByProduct: revenueByProductArr,
         revenueByTier:    revenueByTierArr,
         recentMessages,
-        recentPurchases:  activePurchases.slice(0, 10),
+        recentPurchases:  purchases.slice(0, 10),
         activity,
       },
     });

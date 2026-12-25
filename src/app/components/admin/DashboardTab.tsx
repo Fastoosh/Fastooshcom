@@ -100,7 +100,11 @@ interface RevenueItem {
 
 interface Purchase {
   id: string;
+  /** What stays after refunds. */
   amount: number;
+  /** What was paid, and what went back (missing until the server is updated). */
+  price?: string;
+  refunded?: string;
   currency: string;
   status: string;
   product_name: string;
@@ -681,7 +685,7 @@ export function DashboardTab({ onNavigate }: { onNavigate?: (tab: string) => voi
           </div>
           <p className="text-3xl font-bold text-white tabular-nums">{fmtUSD(stats?.totalRevenue ?? 0)}</p>
           <p className="text-amber-300/60 text-xs font-medium uppercase tracking-wider mt-1">
-            Total Revenue · {stats?.totalSales ?? 0} sale{(stats?.totalSales ?? 0) !== 1 ? 's' : ''}
+            Revenue after refunds · {stats?.totalSales ?? 0} sale{(stats?.totalSales ?? 0) !== 1 ? 's' : ''}
           </p>
           <div className="flex gap-6 mt-3 pt-3 border-t border-white/8">
             <div>
@@ -1178,7 +1182,7 @@ export function DashboardTab({ onNavigate }: { onNavigate?: (tab: string) => voi
                 <div className="text-center">
                   <DollarSign className="w-10 h-10 text-white/10 mx-auto mb-2" />
                   <p className="text-white/30 text-sm">{emptyText('No sales recorded yet')}</p>
-                  <p className="text-white/20 text-xs mt-1">Revenue appears here once Lemon Squeezy webhooks fire</p>
+                  <p className="text-white/20 text-xs mt-1">Revenue appears here after your first sale on Gumroad</p>
                 </div>
               </div>
             ) : (
@@ -1333,7 +1337,7 @@ export function DashboardTab({ onNavigate }: { onNavigate?: (tab: string) => voi
               <div className="py-12 text-center">
                 <ShoppingCart className="w-10 h-10 text-white/10 mx-auto mb-3" />
                 <p className="text-white/30 text-sm">No purchases recorded yet</p>
-                <p className="text-white/20 text-xs mt-1">Sales will appear here once Lemon Squeezy webhooks are configured</p>
+                <p className="text-white/20 text-xs mt-1">Sales on Gumroad appear here</p>
               </div>
             ) : (
               <div className="overflow-x-auto">
@@ -1359,13 +1363,17 @@ export function DashboardTab({ onNavigate }: { onNavigate?: (tab: string) => voi
                                                           'bg-white/10 text-white/50'
                           }`}>{p.variant_name || '—'}</span>
                         </td>
-                        <td className="py-3 pr-4 text-right text-amber-400 font-bold tabular-nums">{fmtUSD(parseFloat(String(p.amount)) || 0)}</td>
+                        <td className="py-3 pr-4 text-right text-amber-400 font-bold tabular-nums">
+                          {fmtUSD(parseFloat(String(p.price ?? p.amount)) || 0)}
+                          {parseFloat(p.refunded ?? '0') > 0 && <div className="text-red-400/80 text-[10px] font-medium">-{fmtUSD(parseFloat(p.refunded!))}</div>}
+                        </td>
                         <td className="py-3 pr-4">
                           <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
                             p.status === 'active'   ? 'bg-green-500/15 text-green-400' :
-                            p.status === 'refunded' ? 'bg-red-500/15 text-red-400'    :
+                            p.status === 'refunded' || p.status === 'disputed' ? 'bg-red-500/15 text-red-400' :
+                            p.status === 'partial_refund' ? 'bg-orange-500/15 text-orange-400' :
                                                       'bg-white/10 text-white/40'
-                          }`}>{p.status}</span>
+                          }`}>{p.status.replace('_', ' ')}</span>
                         </td>
                         <td className="py-3 text-white/30">{shortDate(p.purchased_at)}</td>
                       </tr>

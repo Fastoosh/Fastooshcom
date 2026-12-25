@@ -51,6 +51,8 @@ interface LSOrder {
   total: number;
   currency: string;
   createdAt: string;
+  /** Money returned (missing until the server is updated). */
+  refunded?: number;
   refundedAt: string | null;
   lsUrl: string;
 }
@@ -90,7 +92,7 @@ function fmtDate(iso: string) {
 
 function statusColor(s: string) {
   if (s === 'paid')           return 'bg-green-500/15 text-green-400 border-green-500/25';
-  if (s === 'refunded')       return 'bg-red-500/15 text-red-400 border-red-500/25';
+  if (s === 'refunded' || s === 'disputed') return 'bg-red-500/15 text-red-400 border-red-500/25';
   if (s === 'partial_refund') return 'bg-orange-500/15 text-orange-400 border-orange-500/25';
   if (s === 'pending')        return 'bg-yellow-500/15 text-yellow-400 border-yellow-500/25';
   if (s === 'failed')         return 'bg-red-800/15 text-red-600 border-red-800/25';
@@ -354,7 +356,7 @@ export function GumroadRevenuePanel() {
           <RotateCcw className="w-4 h-4 text-red-400 flex-shrink-0" />
           <p className="text-red-300/80 text-sm">
             <span className="font-semibold">{summary.refundedOrders} refund{summary.refundedOrders !== 1 ? 's' : ''}</span>
-            {' '}totalling <span className="font-semibold">{fmtUSD(summary.totalRefunded)}</span> have been processed.
+            {' '}or dispute{summary.refundedOrders !== 1 ? 's' : ''}: <span className="font-semibold">{fmtUSD(summary.totalRefunded)}</span> returned. Details in Licenses → Refunds.
           </p>
         </motion.div>
       )}
@@ -365,7 +367,7 @@ export function GumroadRevenuePanel() {
           <div className="flex items-center gap-2">
             <TrendingUp className="w-4 h-4 text-amber-400" />
             <h3 className="text-white font-semibold">Revenue Over Time</h3>
-            <span className="text-white/20 text-xs">(from LS API)</span>
+            <span className="text-white/20 text-xs">(after refunds, by sale date)</span>
           </div>
           <div className="flex gap-1 p-0.5 rounded-lg bg-white/5 border border-white/8">
             {([7, 14, 30] as const).map(r => (
@@ -603,9 +605,10 @@ export function GumroadRevenuePanel() {
                       ) : '—'}
                     </td>
                     <td className="py-3 pr-4 text-right">
-                      <span className={`font-bold tabular-nums ${o.status === 'refunded' ? 'text-red-400 line-through' : 'text-amber-400'}`}>
+                      <span className={`font-bold tabular-nums ${o.status === 'refunded' || o.status === 'disputed' ? 'text-red-400 line-through' : 'text-amber-400'}`}>
                         {fmtUSD(o.total)}
                       </span>
+                      {o.status === 'partial_refund' && !!o.refunded && <div className="text-orange-400/80 text-[10px] tabular-nums">-{fmtUSD(o.refunded)}</div>}
                     </td>
                     <td className="py-3 pr-4">
                       <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${statusColor(o.status)}`}>
@@ -615,7 +618,7 @@ export function GumroadRevenuePanel() {
                     <td className="py-3 pr-4 text-white/30">
                       <div>{shortDate(o.createdAt)}</div>
                       {o.refundedAt && (
-                        <div className="text-red-400/60 text-[10px]">Refunded {shortDate(o.refundedAt)}</div>
+                        <div className="text-red-400/60 text-[10px]">{o.status === 'disputed' ? 'Disputed' : 'Refunded'} {shortDate(o.refundedAt)}</div>
                       )}
                     </td>
                     <td className="py-3 text-center">
