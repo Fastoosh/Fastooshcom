@@ -2,7 +2,7 @@ import { FreeDownloadModal } from '../components/shared/FreeDownloadModal';
 import { useUserAuth } from '../hooks/useUserAuth';
 import { useParams, Link } from 'react-router';
 import { GlassCard } from '../components/shared/GlassCard';
-import { LiveCard, resultsOf } from '../components/shared/LiveCard';
+import { LiveCard } from '../components/shared/LiveCard';
 import { NeonButton } from '../components/shared/NeonButton';
 import { ToolSupportModal } from '../components/shared/ToolSupportModal';
 import { UserAuthModal } from '../components/shared/UserAuthModal';
@@ -878,7 +878,7 @@ function PricingCard({
         : undefined
       }
     >
-      <LiveCard onClick={choose} accent={isFree ? '16, 185, 129' : isLifetimeActive ? '251, 191, 36' : rgbString} results={resultsOf(tool?.slug, isFree)}>
+      <LiveCard onClick={choose} accent={isFree ? '16, 185, 129' : isLifetimeActive ? '251, 191, 36' : rgbString} note={isFree ? t('tools.cardNote.free') : tool?.slug === 'fastoosh-data-automator' ? t('tools.cardNote.automatorPro') : isLifetimeActive ? t('tools.cardNote.once') : undefined}>
       <GlassCard
         className="relative p-7 h-full flex flex-col"
         style={!isFree && !isLifetimeActive ? {
@@ -2166,8 +2166,8 @@ export function ToolDetail() {
           >
             <SectionLabel>{t('tools.detail.chooseYourVersion')}</SectionLabel>
 
-            {/* The space above is for the results that slide out of a card on hover. */}
-            <div className={`grid gap-5 mt-14 ${
+            {/* The space above each card is for the line that slides out of it. */}
+            <div className={`grid gap-x-5 gap-y-14 mt-14 ${
               tool.versions.length === 1
                 ? 'grid-cols-1 max-w-sm mx-auto'
                 : tool.versions.length === 2

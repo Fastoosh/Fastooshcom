@@ -252,6 +252,12 @@
     }
   },
   "tools": {
+    "cardNote": {
+      "free": "No card needed",
+      "automatorPro": "Pay once · version 3 included",
+      "once": "Pay once, keep it",
+      "automator": "Free for up to 10 rows per run"
+    },
     "labBadge": "Production Tools Lab",
     "titlePart1": "Tools built",
     "titlePart2": "in-house",

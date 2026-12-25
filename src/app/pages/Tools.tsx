@@ -2,7 +2,7 @@ import { useRef, useState, useEffect } from 'react';
 import { useNavigate } from 'react-router';
 import { motion } from 'motion/react';
 import { GlassCard } from "../components/shared/GlassCard";
-import { LiveCard, resultsOf } from "../components/shared/LiveCard";
+import { LiveCard } from "../components/shared/LiveCard";
 import { NeonButton } from "../components/shared/NeonButton";
 import { SeoHead } from "../components/shared/SeoHead";
 import { CustomToolRequestModal } from "../components/shared/CustomToolRequestModal";
@@ -247,7 +247,7 @@ export function Tools() {
           // with an aspect-square image area on top and a shorter content
           // block below (matching name + description + CTA). Pulses so the
           // user knows something is loading vs. broken.
-          <div className="flex flex-wrap justify-center gap-8 mb-24">
+          <div className="flex flex-wrap justify-center gap-x-8 gap-y-14 mb-24">
             {Array.from({ length: 6 }).map((_, i) => (
               <div
                 key={`skeleton-${i}`}
@@ -265,7 +265,7 @@ export function Tools() {
             ))}
           </div>
         ) : (
-          <div className="flex flex-wrap justify-center gap-8 mb-24">
+          <div className="flex flex-wrap justify-center gap-x-8 gap-y-14 mb-24">
             {tools.map((tool, index) => (
               <motion.div
                 key={tool.id}
@@ -274,7 +274,7 @@ export function Tools() {
                 transition={{ duration: 0.5, delay: index * 0.1 }}
                 className="w-full md:w-[calc(50%-1rem)] lg:w-[calc(33.333%-1.334rem)]"
               >
-                <LiveCard onClick={() => navigate(`/tools/${tool.slug || tool.id}`)} results={resultsOf(tool.slug)}>
+                <LiveCard onClick={() => navigate(`/tools/${tool.slug || tool.id}`)} note={tool.slug === 'fastoosh-data-automator' ? t('tools.cardNote.automator') : tool.slug === 'cep-packager' ? t('tools.cardNote.once') : undefined}>
                 <GlassCard
                   neonBorder
                   className="p-0 h-full flex flex-col overflow-hidden"
@@ -296,7 +296,7 @@ export function Tools() {
                     )}
                     <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent" />
                     {/* Category badge */}
-                    <div className="absolute top-3 left-3 rtl:left-auto rtl:right-3 flex items-center gap-1.5 rtl:flex-row-reverse">
+                    <div className="absolute top-3 right-3 flex items-center gap-1.5 rtl:flex-row-reverse">
                       <div className={`inline-flex items-center gap-1 rtl:flex-row-reverse px-3 py-1 rounded-full bg-gradient-to-r ${getBadgeStyle(tool.category, statuses)} text-white text-xs`}>
                         {tool.category === "Pro"     && <Crown className="w-3 h-3" />}
                         {tool.category === "Popular" && <Star  className="w-3 h-3" />}
@@ -304,32 +304,32 @@ export function Tools() {
                         {cmsStatusTrans[tool.category] || t(`tools.statuses.${tool.category}`, { defaultValue: tool.category })}
                       </div>
                     </div>
-                    {/* Price */}
-                    <div className="absolute bottom-3 right-3 rtl:right-auto rtl:left-3 flex items-baseline gap-1.5">
-                      {tool.oldPrice && (
-                        <span className="text-xs text-white/40 line-through">{tool.oldPrice}</span>
-                      )}
-                      <span className={`lc-price text-lg font-bold ${tool.oldPrice ? 'text-purple-300' : 'text-white'}`}>
-                        {tool.price === 'Free' ? 'Free' : (tool.price?.toString().startsWith('$') ? tool.price : `$${tool.price}`)}
-                        {tool.pricingSuffix && (
-                          <span className="text-sm font-normal text-white/50">{tool.pricingSuffix}</span>
-                        )}
-                      </span>
-                    </div>
                   </div>
 
                   {/* Content */}
                   <div className="p-6 flex flex-col flex-grow">
-                    <div className="flex items-start justify-between gap-2 rtl:flex-row-reverse mb-2">
+                    <div className="flex items-start justify-between gap-3 mb-2">
                       <h3 className="text-xl">{tool.name}</h3>
-                      {ratings[tool.id] && (
-                        <div className="flex items-center gap-1 rtl:flex-row-reverse flex-shrink-0 mt-1">
-                          <Star className="w-3.5 h-3.5 text-yellow-400 fill-yellow-400" />
-                          <span className="text-yellow-400 text-xs font-bold">{ratings[tool.id].avg}</span>
-                          <span className="text-white/25 text-xs">({ratings[tool.id].count})</span>
-                        </div>
-                      )}
+                      {/* Price: beside the name, so it never covers the picture */}
+                      <div className="flex items-baseline gap-1.5 flex-shrink-0">
+                        {tool.oldPrice && (
+                          <span className="text-xs text-white/40 line-through">{tool.oldPrice}</span>
+                        )}
+                        <span className={`lc-price text-lg font-bold ${tool.oldPrice ? 'text-purple-300' : 'text-white'}`}>
+                          {tool.price === 'Free' ? 'Free' : (tool.price?.toString().startsWith('$') ? tool.price : `$${tool.price}`)}
+                          {tool.pricingSuffix && (
+                            <span className="text-sm font-normal text-white/50">{tool.pricingSuffix}</span>
+                          )}
+                        </span>
+                      </div>
                     </div>
+                    {ratings[tool.id] && (
+                      <div className="flex items-center gap-1 rtl:flex-row-reverse mb-2">
+                        <Star className="w-3.5 h-3.5 text-yellow-400 fill-yellow-400" />
+                        <span className="text-yellow-400 text-xs font-bold">{ratings[tool.id].avg}</span>
+                        <span className="text-white/25 text-xs">({ratings[tool.id].count})</span>
+                      </div>
+                    )}
                     <p className="text-white/60 mb-6 flex-grow text-sm leading-relaxed">{tool.description}</p>
                     <NeonButton className="lc-cta w-full justify-center">
                       {pt('getIt') ?? t('tools.getIt')}

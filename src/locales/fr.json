@@ -252,6 +252,12 @@
     }
   },
   "tools": {
+    "cardNote": {
+      "free": "Sans carte bancaire",
+      "automatorPro": "Un seul paiement · version 3 incluse",
+      "once": "Un seul paiement, à vous pour toujours",
+      "automator": "Gratuit jusqu’à 10 lignes par lancement"
+    },
     "labBadge": "Laboratoire d'outils",
     "titlePart1": "Outils développés",
     "titlePart2": "en interne",
