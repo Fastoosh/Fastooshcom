@@ -9,7 +9,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs';
 import { AdminSelect } from './AdminSelect';
 import { IconPicker } from './IconPicker';
 import { Plus, Save, X, Upload, Copy, Trash2, Sparkles, ChevronLeft, ChevronRight, GripVertical, ImageIcon, BookOpen, FileCode, CheckCircle2, AlertCircle, Pencil, Maximize2, Minimize2, Eye, Code2, PackageOpen, Tag } from 'lucide-react';
-import { GumroadImportModal, type GumroadImportPayload } from './GumroadImportModal';
+import { GumroadImportModal } from './GumroadImportModal';
+import { describeUpdate, importUpdates, licenseTypeFromImport, matchImport, type GumroadImportPayload } from '../../utils/gumroadImport';
 import { projectId, publicAnonKey } from '/utils/supabase/info';
 import { AIImproveModal, type AIImproveContext } from './AIImproveModal';
 import { ChangelogTab } from './ChangelogTab';
@@ -777,45 +778,48 @@ export function ToolFormNew({
     setActiveVersionTab(newVersion.id);
   };
 
-  // Derive the licensing type from imported pricing so the editor radio is preset.
-  const deriveLicenseTypeFromImport = (p: GumroadImportPayload): 'free' | 'subscription' | 'lifetime' => {
-    if (!p.monthlyPrice && !p.yearlyPrice && !p.lifetimePrice) return 'free';
-    return p.pricingModel === 'subscription' ? 'subscription' : 'lifetime';
-  };
+  // A plan that is already here is updated in place; only the others are added.
+  const handleGumroadImport = (payloads: GumroadImportPayload[]) => {
+    const current = formData.versions || [];
+    const matches = matchImport(current, payloads);
+    const updates = new Map<string, Partial<ToolVersion>>();
+    const added: ToolVersion[] = [];
+    const notes: string[] = [];
 
-  const handleGumroadImport = (payload: GumroadImportPayload) => {
-    addVersion({
-      versionType:      payload.versionName,
-      licenseType:      deriveLicenseTypeFromImport(payload),
-      pricingModel:     payload.pricingModel,
-      monthlyPrice:     payload.monthlyPrice ?? '',
-      yearlyPrice:      payload.yearlyPrice  ?? '',
-      lifetimePrice:    payload.lifetimePrice ?? '',
-      downloadUrl:      payload.checkoutUrl,
-      gumroadProductId: payload.gumroadProductId,
-      gumroadVariantId: payload.gumroadVariantId,
+    payloads.forEach((p, i) => {
+      const plan = matches[i];
+      if (plan) {
+        const changes = importUpdates(plan, p);
+        updates.set(plan.id, changes);
+        notes.push(describeUpdate(plan, changes));
+        return;
+      }
+      added.push({
+        id: `version-${Date.now()}-${i}`,
+        versionType:      p.versionName,
+        licenseType:      licenseTypeFromImport(p),
+        pricingModel:     p.pricingModel,
+        color:            VERSION_COLORS[(current.length + added.length) % VERSION_COLORS.length],
+        monthlyPrice:     p.monthlyPrice  ?? '',
+        yearlyPrice:      p.yearlyPrice   ?? '',
+        lifetimePrice:    p.lifetimePrice ?? '',
+        lifetimeBuyUrl:   '',
+        downloadUrl:      p.checkoutUrl,
+        gumroadProductId: p.gumroadProductId,
+        gumroadVariantId: p.gumroadVariantId,
+        includedFeatureIds: [],
+      });
+      notes.push(`“${p.versionName}” added.`);
     });
-  };
 
-  const handleGumroadImportAll = (payloads: GumroadImportPayload[]) => {
-    const base = formData.versions || [];
-    const newVersions: ToolVersion[] = payloads.map((p, i) => ({
-      id: `version-${Date.now()}-${i}`,
-      versionType:      p.versionName,
-      licenseType:      deriveLicenseTypeFromImport(p),
-      pricingModel:     p.pricingModel,
-      color:            VERSION_COLORS[(base.length + i) % VERSION_COLORS.length],
-      monthlyPrice:     p.monthlyPrice  ?? '',
-      yearlyPrice:      p.yearlyPrice   ?? '',
-      lifetimePrice:    p.lifetimePrice ?? '',
-      downloadUrl:      p.checkoutUrl,
-      gumroadProductId: p.gumroadProductId,
-      gumroadVariantId: p.gumroadVariantId,
-      includedFeatureIds: [],
+    setFormData(prev => ({
+      ...prev,
+      versions: [...(prev.versions || []).map(v => ({ ...v, ...updates.get(v.id) })), ...added],
     }));
-    const updated = [...base, ...newVersions];
-    setFormData(prev => ({ ...prev, versions: updated }));
-    if (newVersions.length > 0) setActiveVersionTab(newVersions[newVersions.length - 1].id);
+    const show = added[added.length - 1]?.id ?? matches.find(Boolean)?.id;
+    if (show) setActiveVersionTab(show);
+    const changed = added.length > 0 || [...updates.values()].some(u => Object.keys(u).length > 0);
+    setFormMessage({ type: 'success', text: `${notes.join(' ')}${changed ? ' Click Save Tool to keep it.' : ''}` });
   };
 
   const deleteVersion = (versionId: string) => {
@@ -1818,9 +1822,9 @@ export function ToolFormNew({
       {/* Gumroad Import Modal */}
       <GumroadImportModal
         open={gumroadModalOpen}
+        plans={formData.versions || []}
         onClose={() => setGumroadModalOpen(false)}
         onImport={handleGumroadImport}
-        onImportAll={handleGumroadImportAll}
       />
 
       {/* Version Type Selection Modal */}

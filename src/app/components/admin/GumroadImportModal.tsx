@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { X, ChevronDown, ChevronRight, Download, Loader2, RefreshCw } from 'lucide-react';
 import { projectId, publicAnonKey } from '/utils/supabase/info';
+import { matchImport, type GumroadImportPayload, type ImportablePlan } from '../../utils/gumroadImport';
 
 const API_BASE = `https://${projectId}.supabase.co/functions/v1/make-server-e07959ec`;
 
@@ -22,23 +23,11 @@ interface GumroadProduct {
   variants: GumroadVariant[];
 }
 
-// The version fields an import produces. The admin then refines licensing type
-// in the editor. We pre-fill prices, name, checkout URL, and Gumroad IDs.
-export interface GumroadImportPayload {
-  versionName: string;
-  pricingModel: 'subscription' | 'lifetime';
-  monthlyPrice?: string;
-  yearlyPrice?: string;
-  lifetimePrice?: string;
-  checkoutUrl: string;
-  gumroadProductId: string;
-  gumroadVariantId: string;
-}
-
 interface Props {
   open: boolean;
-  onImport: (payload: GumroadImportPayload) => void;
-  onImportAll: (payloads: GumroadImportPayload[]) => void;
+  /** Plans the tool already has: importing one of them again updates it. */
+  plans: ImportablePlan[];
+  onImport: (payloads: GumroadImportPayload[]) => void;
   onClose: () => void;
 }
 
@@ -48,7 +37,7 @@ function fmtPrice(cents: number): string {
   return d % 1 === 0 ? `$${d}` : `$${d.toFixed(2)}`;
 }
 
-export function GumroadImportModal({ open, onImport, onImportAll, onClose }: Props) {
+export function GumroadImportModal({ open, plans, onImport, onClose }: Props) {
   const [products, setProducts] = useState<GumroadProduct[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -98,12 +87,13 @@ export function GumroadImportModal({ open, onImport, onImportAll, onClose }: Pro
       checkoutUrl: variant.url || product.url,
       gumroadProductId: product.permalink || product.id,
       gumroadVariantId: variant.name || '',
+      wholeProduct: !variant.id,
     };
   };
 
   const importAll = (product: GumroadProduct) => {
     const payloads = product.variants.map(v => buildPayload(product, v));
-    if (payloads.length) { onImportAll(payloads); onClose(); }
+    if (payloads.length) { onImport(payloads); onClose(); }
   };
 
   const badge = (v: GumroadVariant) => {
@@ -122,7 +112,7 @@ export function GumroadImportModal({ open, onImport, onImportAll, onClose }: Pro
             <span className="text-lg">🛍️</span>
             <div>
               <h3 className="text-sm font-bold text-white">Import from Gumroad</h3>
-              <p className="text-xs text-white/35 mt-0.5">Click a variant to add it as a version</p>
+              <p className="text-xs text-white/35 mt-0.5">Choose a plan to add or update</p>
             </div>
           </div>
           <div className="flex items-center gap-2">
@@ -152,7 +142,9 @@ export function GumroadImportModal({ open, onImport, onImportAll, onClose }: Pro
             <div className="text-center py-12 text-sm text-white/30">No products found in your Gumroad store.</div>
           )}
 
-          {!loading && products.map(product => (
+          {!loading && products.map(product => {
+            const matches = matchImport(plans, product.variants.map(v => buildPayload(product, v)));
+            return (
             <div key={product.id} className="border border-white/8 rounded-xl overflow-hidden">
               <button
                 type="button"
@@ -163,7 +155,7 @@ export function GumroadImportModal({ open, onImport, onImportAll, onClose }: Pro
                   <span className="text-base">📦</span>
                   <div>
                     <p className="text-sm font-semibold text-white">{product.name}</p>
-                    <p className="text-xs text-white/35">{product.variants.length} variant{product.variants.length !== 1 ? 's' : ''}</p>
+                    <p className="text-xs text-white/35">{product.variants.length} plan{product.variants.length !== 1 ? 's' : ''}</p>
                   </div>
                 </div>
                 {expanded === product.id ? <ChevronDown className="w-4 h-4 text-white/30" /> : <ChevronRight className="w-4 h-4 text-white/30" />}
@@ -172,7 +164,7 @@ export function GumroadImportModal({ open, onImport, onImportAll, onClose }: Pro
               {expanded === product.id && (
                 <div className="border-t border-white/8 divide-y divide-white/5">
                   {product.variants.length === 0 && (
-                    <p className="px-4 py-3 text-xs text-white/30 italic">No variants found for this product.</p>
+                    <p className="px-4 py-3 text-xs text-white/30 italic">No plans found for this product.</p>
                   )}
                   {product.variants.length > 1 && (
                     <button
@@ -181,21 +173,27 @@ export function GumroadImportModal({ open, onImport, onImportAll, onClose }: Pro
                       className="w-full flex items-center justify-center gap-2 px-4 py-2.5 bg-pink-500/8 hover:bg-pink-500/15 text-pink-300/80 hover:text-pink-300 text-xs font-semibold transition-colors"
                     >
                       <Download className="w-3.5 h-3.5" />
-                      Import all {product.variants.length} variants
+                      Import all {product.variants.length} plans
                     </button>
                   )}
                   {product.variants.map((variant, i) => {
                     const b = badge(variant);
+                    const existing = matches[i];
                     return (
                       <button
                         key={variant.id || i}
                         type="button"
-                        onClick={() => { onImport(buildPayload(product, variant)); onClose(); }}
+                        onClick={() => { onImport([buildPayload(product, variant)]); onClose(); }}
                         className="w-full flex items-center justify-between px-4 py-3 hover:bg-white/5 transition-colors text-left group"
                       >
                         <div className="flex items-center gap-3">
                           <Download className="w-3.5 h-3.5 text-white/20 group-hover:text-pink-400 transition-colors flex-shrink-0" />
-                          <p className="text-sm text-white/80 font-medium group-hover:text-white transition-colors">{variant.name}</p>
+                          <div>
+                            <p className="text-sm text-white/80 font-medium group-hover:text-white transition-colors">{variant.name}</p>
+                            <p className={`text-xs mt-0.5 ${existing ? 'text-sky-300/80' : 'text-white/40'}`}>
+                              {existing ? `Updates your “${existing.versionType}” plan` : 'Adds a new plan'}
+                            </p>
+                          </div>
                         </div>
                         <div className="flex items-center gap-2 flex-shrink-0">
                           <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold tracking-wide border ${b.cls}`}>{b.text}</span>
@@ -209,11 +207,12 @@ export function GumroadImportModal({ open, onImport, onImportAll, onClose }: Pro
                 </div>
               )}
             </div>
-          ))}
+            );
+          })}
         </div>
 
         <div className="px-5 py-3 border-t border-white/8">
-          <p className="text-white/20 text-xs text-center">Each variant becomes a version · set its licensing type after importing</p>
+          <p className="text-white/50 text-xs text-center">An update changes the price and the link. Names, colors and features stay the same.</p>
         </div>
       </div>
     </div>,
