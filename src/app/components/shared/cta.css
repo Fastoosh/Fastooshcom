@@ -71,3 +71,12 @@
   .cta-sm.is-full { padding-inline: .5rem; }
   .cta-sm.is-full .cta-icon, .cta-sm.is-full .cta-arrow { display: none; }
 }
+
+/* Top of the tool page: the first button on its own line, the others two by
+   two at the same size; one left alone fills its line. */
+.hero-ctas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; max-width: 31rem; }
+.hero-ctas > :first-child, .hero-ctas > :last-child:nth-child(even) { grid-column: 1 / -1; }
+.hero-ctas > .cta-lg { padding-inline: .75rem; }
+@media (max-width: 1023px) {
+  .hero-ctas > .cta-lg:not(:first-child) { padding-inline: .4rem; gap: .4rem; font-size: .875rem; }
+}

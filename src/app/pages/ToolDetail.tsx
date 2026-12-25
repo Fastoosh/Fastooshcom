@@ -2033,18 +2033,19 @@ export function ToolDetail() {
             <p className="text-white/55 text-base leading-relaxed mb-8">
               {tool.description}
             </p>
-            {/* Quick-access CTAs */}
-            <div className="flex flex-wrap gap-3">
-              {freeVersion && (
-                <Cta tone="free" size="lg" icon={<HeroFreeCtaIcon />} onClick={() => handleFreeDownload(freeVersion)}>{heroFreeCtaText}</Cta>
-              )}
+            {/* Quick-access CTAs. Sizes: .hero-ctas in cta.css */}
+            <div className="hero-ctas">
               {paidVersion && (
-                <Cta tone="buy" size="lg" icon={<HeroPaidCtaIcon />} onClick={buyFromTop}>
+                <Cta full tone="buy" size="lg" icon={<HeroPaidCtaIcon />} onClick={buyFromTop}>
                   {heroPaidCtaText}{onlyPaidPlan && <> · <bdi>{parsePricing(paidVersion, [], naturalCycle(paidVersion)).mainPrice}</bdi></>}
                 </Cta>
               )}
+              {freeVersion && (
+                <Cta full tone="free" size="lg" icon={<HeroFreeCtaIcon />} onClick={() => handleFreeDownload(freeVersion)}>{heroFreeCtaText}</Cta>
+              )}
               {tool.demoUrl && (
                 <Cta
+                  full
                   size="lg"
                   icon={<Play />}
                   onClick={() => {
@@ -2057,7 +2058,7 @@ export function ToolDetail() {
                 </Cta>
               )}
               {guideExists && tool.slug && (
-                <Cta size="lg" icon={<BookOpen />} to={`/tools/${tool.slug}/guide`}>{t('tools.ui.userGuide')}</Cta>
+                <Cta full size="lg" icon={<BookOpen />} to={`/tools/${tool.slug}/guide`}>{t('tools.ui.userGuide')}</Cta>
               )}
             </div>
           </div>

@@ -204,8 +204,8 @@ export function Footer() {
                   href={`mailto:${contactEmail}`}
                   className="text-white/60 hover:text-white transition-colors text-sm inline-flex items-center gap-2 rtl:flex-row-reverse"
                 >
-                  <Mail className="w-4 h-4 rtl:order-2" />
-                  {contactEmail}
+                  <Mail className="w-4 h-4 flex-shrink-0 rtl:order-2" />
+                  <span className="min-w-0 [overflow-wrap:anywhere]">{contactEmail}</span>
                 </a>
               ) : (
                 <p className="text-white/40 text-sm">{t('footer.noEmail')}</p>
