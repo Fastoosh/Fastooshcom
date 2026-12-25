@@ -11,7 +11,8 @@ import { ReviewModal } from '../components/shared/ReviewModal';
 import { SeoHead } from '../components/shared/SeoHead';
 import { ToolAudience } from '../components/shared/ToolAudience';
 import { projectId, publicAnonKey } from '/utils/supabase/info';
-import { buildGumroadCheckoutUrl, openGumroadCheckout } from '../utils/gumroad';
+import { buildGumroadCheckoutUrl, continueToCheckout, openGumroadCheckout } from '../utils/gumroad';
+import { getSupabaseClient } from '../utils/supabase-client';
 import { getAttribution } from '../utils/attribution';
 import {
   ArrowLeft, ArrowLeftRight, Check, Download, Play, ChevronDown, ChevronUp,
@@ -35,6 +36,10 @@ import { ToolPreview, hasToolPreview } from '../components/tools/ToolPreview';
 import { demoTexts, type DemoTexts } from '../utils/toolDemo';
 
 const API_BASE = `https://${projectId}.supabase.co/functions/v1/make-server-e07959ec`;
+
+// Tools whose sales give a Fastoosh license key by email. Same list as
+// GUMROAD_PRODUCT_MAP in the license server (make-server-license).
+const KEY_BY_EMAIL = ['fastoosh-data-automator'];
 
 const STATUS_COLOR_MAP: Record<string, string> = {
   purple: 'from-purple-500 to-violet-500',
@@ -713,7 +718,6 @@ function ComparisonModal({
                                   full
                                   icon={isLifetimeColumn ? <InfinityIcon strokeWidth={2.5} /> : <PaidCtaIcon />}
                                   onClick={() => {
-                                    if (!user) { onClose(); onSignInRequired(t('tools.ui.signInToBuy')); return; }
                                     onBuyClick?.(v);
                                     openGumroadCheckout(buildUrl());
                                   }}
@@ -748,6 +752,7 @@ function PricingCard({
   onSignInRequired,
   onFreeDownload,
   onBuyClick,
+  onSignInToBuy,
   sessionId,
   billingCycle,
   isBestValue,
@@ -761,6 +766,8 @@ function PricingCard({
   onSignInRequired: (msg?: string) => void;
   onFreeDownload: (v: ToolVersion) => void;
   onBuyClick?: (v: ToolVersion) => void;
+  /** Sign in first, then go on to the checkout */
+  onSignInToBuy: (v: ToolVersion) => void;
   sessionId?: string;
   billingCycle?: 'monthly' | 'yearly' | 'lifetime';
   isBestValue?: boolean;
@@ -847,8 +854,8 @@ function PricingCard({
   const rgbString = `${rgb.r}, ${rgb.g}, ${rgb.b}`;
 
 
+  // No account needed: Gumroad asks for the email, and the license goes there.
   const buy = () => {
-    if (!user) { onSignInRequired(t('tools.ui.signInToBuy')); return; }
     onBuyClick?.(version);
     openGumroadCheckout(buildGumroadCheckoutUrl({ baseUrl: version.downloadUrl, email: user?.email, userId: user?.id, toolVersionId: version.id, sessionId }));
   };
@@ -1073,8 +1080,15 @@ function PricingCard({
                 {paidCtaText}
               </Cta>
               {!user && (
-                <p className="text-center text-white/35 text-xs mt-2 leading-snug">
-                  {t('tools.detail.paidGuestHint')}
+                <p className="text-center text-white/60 text-xs mt-3 leading-snug">
+                  {t(KEY_BY_EMAIL.includes(tool?.slug ?? '') ? 'tools.ui.buyHintKey' : 'tools.ui.buyHint')}
+                  <button
+                    type="button"
+                    onClick={(e) => { e.stopPropagation(); /* the card buys */ onSignInToBuy(version); }}
+                    className="block mx-auto mt-1 py-1 text-purple-300/80 hover:text-purple-200 underline underline-offset-2"
+                  >
+                    {t('tools.ui.signInAndContinue')}
+                  </button>
                 </p>
               )}
             </div>
@@ -1237,19 +1251,11 @@ function ScreenshotCarousel({ screenshots }: { screenshots: string[] }) {
 function FeaturesShowcase({
   tool,
   versions,
-  user,
-  sessionId,
   onFreeDownload,
-  onSignInRequired,
-  onBuyClick,
 }: {
   tool: Tool;
   versions: ToolVersion[];
-  user: ReturnType<typeof useUserAuth>['user'];
-  sessionId?: string;
   onFreeDownload: (v: ToolVersion) => void;
-  onSignInRequired: (msg?: string) => void;
-  onBuyClick?: (v: ToolVersion) => void;
 }) {
   const { t } = useTranslation();
   
@@ -1281,29 +1287,6 @@ function FeaturesShowcase({
   }
 
   const primaryVersion = paidVersion ?? freeVersion ?? versions[0];
-
-  const isFree = !primaryVersion?.monthlyPrice?.trim() &&
-                 !primaryVersion?.yearlyPrice?.trim() &&
-                 !primaryVersion?.lifetimePrice?.trim();
-
-  const buildCheckoutUrl = () => buildGumroadCheckoutUrl({
-    baseUrl: primaryVersion?.downloadUrl ?? '',
-    email: user?.email,
-    userId: user?.id,
-    toolVersionId: primaryVersion?.id,
-    sessionId,
-  });
-
-  const handleCTA = () => {
-    if (!primaryVersion) return;
-    if (isFree) {
-      onFreeDownload(primaryVersion);
-    } else {
-      if (!user) { onSignInRequired(t('tools.ui.signInToBuy')); return; }
-      onBuyClick?.(primaryVersion);
-      openGumroadCheckout(buildCheckoutUrl());
-    }
-  };
 
   return (
     <motion.section
@@ -1624,7 +1607,30 @@ export function ToolDetail() {
 
   const openAuthModal = (msg?: string) => {
     setAuthModalMessage(msg);
+    setBuyAfterSignIn(null);
     setAuthModalOpen(true);
+  };
+
+  const trackBuy = (ver: ToolVersion) => track('buy_click', {
+    toolId: tool?.id, toolName: tool?.name, toolSlug: tool?.slug ?? '',
+    versionType: ver.versionType, price: parsePricing(ver).ctaPrice,
+  });
+
+  // "Sign in and continue": the plan waits for the sign-in, then checkout opens.
+  const [buyAfterSignIn, setBuyAfterSignIn] = useState<ToolVersion | null>(null);
+  const signInToBuy = (ver: ToolVersion) => {
+    openAuthModal(t('tools.ui.signInToBuy'));
+    setBuyAfterSignIn(ver);
+  };
+  const checkoutUrlFor = (ver: ToolVersion) =>
+    buildGumroadCheckoutUrl({ baseUrl: ver.downloadUrl, toolVersionId: ver.id, sessionId });
+  const handleSignedIn = async () => {
+    setAuthModalOpen(false);
+    if (!buyAfterSignIn) return;
+    // Read the account from the session: `user` may not be updated yet
+    const { data } = await getSupabaseClient().auth.getSession();
+    trackBuy(buyAfterSignIn);
+    continueToCheckout(checkoutUrlFor(buyAfterSignIn), data.session?.user);
   };
 
   // Track the last slug we fired tool_view for, so re-running on language
@@ -2125,10 +2131,8 @@ export function ToolDetail() {
                     onSignInRequired={openAuthModal}
                     onFreeDownload={handleFreeDownload}
                     sessionId={sessionId}
-                    onBuyClick={(ver) => track('buy_click', {
-                      toolId: tool.id, toolName: tool.name, toolSlug: tool.slug ?? '',
-                      versionType: ver.versionType, price: parsePricing(ver).ctaPrice,
-                    })}
+                    onBuyClick={trackBuy}
+                    onSignInToBuy={signInToBuy}
                     // Each card fixes its own billing cycle from the version's
                     // own data — no global toggle. Customers see one honest
                     // price per card at the cadence they'll actually pay.
@@ -2176,14 +2180,7 @@ export function ToolDetail() {
           <FeaturesShowcase
             tool={tool}
             versions={tool.versions}
-            user={user}
-            sessionId={sessionId}
             onFreeDownload={handleFreeDownload}
-            onSignInRequired={openAuthModal}
-            onBuyClick={(ver) => track('buy_click', {
-              toolId: tool.id, toolName: tool.name, toolSlug: tool.slug ?? '',
-              versionType: ver.versionType, price: parsePricing(ver).ctaPrice,
-            })}
           />
         )}
 
@@ -2504,10 +2501,7 @@ export function ToolDetail() {
           user={user}
           onFreeDownload={handleFreeDownload}
           onSignInRequired={openAuthModal}
-          onBuyClick={(ver) => track('buy_click', {
-            toolId: tool.id, toolName: tool.name, toolSlug: tool.slug ?? '',
-            versionType: ver.versionType, price: parsePricing(ver).ctaPrice,
-          })}
+          onBuyClick={trackBuy}
         />
       )}
 
@@ -2515,10 +2509,15 @@ export function ToolDetail() {
       {authModalOpen && (
         <UserAuthModal
           onClose={() => setAuthModalOpen(false)}
+          onSignedIn={handleSignedIn}
           onSignInEmail={signInWithEmail}
           onSignUpEmail={signUpWithEmail}
           onForgotPassword={forgotPassword}
-          onSignInOAuth={signInWithOAuth}
+          onSignInOAuth={(provider) => {
+            if (!buyAfterSignIn) return signInWithOAuth(provider);
+            trackBuy(buyAfterSignIn);
+            return signInWithOAuth(provider, checkoutUrlFor(buyAfterSignIn));
+          }}
           message={authModalMessage}
         />
       )}

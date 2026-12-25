@@ -29,6 +29,50 @@ export function buildGumroadCheckoutUrl(opts: {
   }
 }
 
+// ── Sign in, then pay ─────────────────────────────────────────────────────────
+// Buying needs no account. A visitor who chooses "Sign in and continue" goes on
+// to the checkout by itself once signed in. Google and Discord leave the page,
+// so the checkout link waits in this tab until /auth/callback picks it up.
+
+const PENDING_KEY = 'fastoosh_checkout';
+const PENDING_MAX_AGE = 15 * 60 * 1000;
+
+const isGumroadUrl = (value: string): boolean => {
+  try {
+    const { protocol, hostname } = new URL(value);
+    return protocol === 'https:' && (hostname === 'gumroad.com' || hostname.endsWith('.gumroad.com'));
+  } catch {
+    return false;
+  }
+};
+
+/** Keeps the checkout link for after the sign-in; no link forgets an older one. */
+export function rememberCheckout(checkoutUrl?: string): void {
+  try {
+    if (checkoutUrl && isGumroadUrl(checkoutUrl)) {
+      sessionStorage.setItem(PENDING_KEY, JSON.stringify({ url: checkoutUrl, at: Date.now() }));
+    } else {
+      sessionStorage.removeItem(PENDING_KEY);
+    }
+  } catch { /* storage blocked: the sign-in still works, it ends on the account page */ }
+}
+
+/** The waiting checkout link. Null when there is none or it is too old. */
+export function waitingCheckout(): string | null {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(PENDING_KEY) ?? 'null');
+    if (!saved || !isGumroadUrl(saved.url) || !(Date.now() - saved.at < PENDING_MAX_AGE)) return null;
+    return saved.url;
+  } catch {
+    return null;
+  }
+}
+
+/** Opens the checkout in this tab: browsers block a new tab that no click asked for. */
+export function continueToCheckout(checkoutUrl: string, user?: { id?: string; email?: string } | null): void {
+  window.location.assign(buildGumroadCheckoutUrl({ baseUrl: checkoutUrl, email: user?.email, userId: user?.id }));
+}
+
 export function openGumroadCheckout(checkoutUrl: string): void {
   if (!checkoutUrl) return;
   window.open(checkoutUrl, '_blank', 'noopener,noreferrer');

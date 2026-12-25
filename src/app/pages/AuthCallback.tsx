@@ -16,7 +16,9 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { Copy, Check, AlertCircle, RefreshCw, Loader2 } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { getSupabaseClient } from '../utils/supabase-client';
+import { continueToCheckout, rememberCheckout, waitingCheckout } from '../utils/gumroad';
 
 const CALLBACK_URL = 'https://www.fastoosh.com/auth/callback';
 
@@ -44,6 +46,9 @@ async function retryWithBackoff<T>(
 
 export function AuthCallback() {
   const navigate = useNavigate();
+  const { t } = useTranslation();
+  // Set when the visitor signed in on the way to buying (see utils/gumroad)
+  const [checkout] = useState(waitingCheckout);
 
   const [status,   setStatus]   = useState<'loading' | 'error' | 'missing'>('loading');
   const [errorMsg, setErrorMsg] = useState('');
@@ -58,7 +63,12 @@ export function AuthCallback() {
   };
 
   useEffect(() => {
+    rememberCheckout(); // used once
     const supabase     = getSupabaseClient();
+    const done = (session: { user?: { id?: string; email?: string } } | null) => {
+      if (checkout) continueToCheckout(checkout, session?.user);
+      else navigate('/account', { replace: true });
+    };
     const searchParams = new URLSearchParams(window.location.search);
     const hashParams   = new URLSearchParams(window.location.hash.replace(/^#/, ''));
 
@@ -94,9 +104,7 @@ export function AuthCallback() {
         (nextAttempt, _prevErr) => {
           setAttempt(nextAttempt);
         },
-      ).then(_session => {
-        navigate('/account', { replace: true });
-      }).catch((err: any) => {
+      ).then(done).catch((err: any) => {
         const msg: string = err?.message ?? String(err);
         setErrorMsg(msg);
         setStatus('error');
@@ -109,7 +117,7 @@ export function AuthCallback() {
     if (hasToken) {
       supabase.auth.getSession().then(({ data: { session }, error }) => {
         if (error) { setErrorMsg(error.message); setStatus('error'); return; }
-        if (session) { navigate('/account', { replace: true }); return; }
+        if (session) { done(session); return; }
         setErrorMsg('Session could not be established. Please try signing in again.');
         setStatus('error');
       });
@@ -118,7 +126,7 @@ export function AuthCallback() {
 
     // ── Nothing in the URL → redirect URL not whitelisted ────────────────
     setStatus('missing');
-  }, [navigate]);
+  }, [navigate, checkout]);
 
   /* ── UI ─────────────────────────────────────────────────────────────────── */
   return (
@@ -177,6 +185,15 @@ export function AuthCallback() {
             </div>
           )}
 
+          {/* A failed sign-in must not stop a purchase */}
+          {checkout && (
+            <button
+              onClick={() => continueToCheckout(checkout)}
+              className="w-full px-5 py-3 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-sm font-semibold transition-colors"
+            >
+              {t('tools.ui.continueWithoutAccount')}
+            </button>
+          )}
           <button
             onClick={() => navigate('/account', { replace: true })}
             className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl

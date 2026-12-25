@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { getSupabaseClient } from '../utils/supabase-client';
+import { rememberCheckout } from '../utils/gumroad';
 import { projectId, publicAnonKey } from '/utils/supabase/info';
 import type { User, Session, Provider } from '@supabase/supabase-js';
 
@@ -17,7 +18,8 @@ export interface UserAuth {
   loading: boolean;
   signInWithEmail:   (email: string, password: string) => Promise<void>;
   signUpWithEmail:   (email: string, password: string, name?: string) => Promise<void>;
-  signInWithOAuth:   (provider: 'google' | 'discord') => Promise<void>;
+  /** checkoutUrl: where to go on once signed in (otherwise the account page) */
+  signInWithOAuth:   (provider: 'google' | 'discord', checkoutUrl?: string) => Promise<void>;
   forgotPassword:    (email: string) => Promise<void>;
   updatePassword:    (newPassword: string) => Promise<void>;
   updateEmail:       (newEmail: string) => Promise<void>;
@@ -72,8 +74,9 @@ export function useUserAuth(): UserAuth {
 
   /* ── OAuth (Google, Discord) ─────────────────────────────────────────────── */
 
-  const signInWithOAuth = useCallback(async (provider: 'google' | 'discord') => {
+  const signInWithOAuth = useCallback(async (provider: 'google' | 'discord', checkoutUrl?: string) => {
     const supabase = getSupabaseClient();
+    rememberCheckout(checkoutUrl);
     const { error } = await supabase.auth.signInWithOAuth({
       provider,
       options: {

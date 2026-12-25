@@ -127,6 +127,8 @@ function FieldInput({
 
 export interface UserAuthModalProps {
   onClose: () => void;
+  /** Called instead of onClose once the visitor is signed in. */
+  onSignedIn?: () => void;
   onSignInEmail:   (email: string, password: string) => Promise<void>;
   onSignUpEmail:   (email: string, password: string, name?: string) => Promise<void>;
   onForgotPassword:(email: string) => Promise<void>;
@@ -143,6 +145,7 @@ type Panel = 'signin' | 'signup' | 'forgot' | 'verify';
 
 export function UserAuthModal({
   onClose,
+  onSignedIn = onClose,
   onSignInEmail,
   onSignUpEmail,
   onForgotPassword,
@@ -215,7 +218,7 @@ export function UserAuthModal({
     setSiLoading(true);
     try {
       await onSignInEmail(siEmail.trim(), siPass);
-      onClose();
+      onSignedIn();
     } catch (err: any) {
       setSiErrors({ form: err.message || t('auth.invalidEmailOrPassword') });
     } finally {
@@ -318,7 +321,7 @@ export function UserAuthModal({
       // ✅ Email confirmed — now sign in automatically
       setVerifySuccess(true);
       await onSignInEmail(pendingEmail, pendingPassword);
-      setTimeout(onClose, 1000);
+      setTimeout(onSignedIn, 1000);
     } catch (err: any) {
       setVerifyError(serverError(err.message));
     } finally {
