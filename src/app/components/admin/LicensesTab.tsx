@@ -6,7 +6,7 @@ import { Input } from '../ui/input';
 import { AdminSelect } from './AdminSelect';
 import {
   RefreshCw, Search, Plus, X, Mail, Ban, RotateCcw, KeyRound,
-  Infinity as InfinityIcon, Clock, Monitor, Copy, Check,
+  Infinity as InfinityIcon, Clock, Monitor, Copy, Check, Minus, Pencil, ChevronUp, ChevronDown,
 } from 'lucide-react';
 import { projectId, publicAnonKey } from '/utils/supabase/info';
 import { PersonLink } from './PersonPanel';
@@ -54,6 +54,27 @@ function fmtDate(d: string | null): string {
   return new Date(d).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 }
 
+// Filters applied in the page (status and type are filtered by the server).
+const NO_FILTERS = { product: 'all', plan: 'all', source: 'all', machines: 'all', created: 'all' };
+
+type SortKey = 'created' | 'customer' | 'product' | 'type' | 'machines' | 'status' | 'expires';
+const sortValue: Record<SortKey, (l: License) => string | number> = {
+  created:  l => Date.parse(l.created_at) || 0,
+  customer: l => (l.email || '').toLowerCase(),
+  product:  l => `${l.product_name} ${l.plan_tier}`.toLowerCase(),
+  type:     l => l.type,
+  machines: l => l.machines_used,
+  status:   l => l.status,
+  expires:  l => (l.expires_at && l.type !== 'lifetime' ? Date.parse(l.expires_at) : Infinity), // lifetime never expires
+};
+
+/** "All …" plus every value found in the list (and the chosen one, if it's no longer there). */
+function choices(all: string, values: string[], chosen: string) {
+  const found = new Set(values.filter(Boolean));
+  if (chosen !== 'all') found.add(chosen);
+  return [{ value: 'all', label: all }, ...[...found].sort().map(v => ({ value: v, label: v.charAt(0).toUpperCase() + v.slice(1) }))];
+}
+
 export function LicensesTab() {
   const [licenses, setLicenses] = useState<License[]>([]);
   const [loading, setLoading] = useState(true);
@@ -67,6 +88,9 @@ export function LicensesTab() {
   }, [searchParams]);
   const [statusFilter, setStatusFilter] = useState('all');
   const [typeFilter, setTypeFilter] = useState('all');
+  const [filters, setFilters] = useState(NO_FILTERS);
+  const setFilter = (k: keyof typeof NO_FILTERS) => (v: string) => setFilters(p => ({ ...p, [k]: v }));
+  const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 'created', dir: -1 });
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [showCreate, setShowCreate] = useState(false);
@@ -100,13 +124,27 @@ export function LicensesTab() {
   // Client-side search by email or key (server already filtered status/type).
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return licenses;
+    const days = Number(filters.created);
+    const since = days ? Date.now() - days * 86400000 : 0;
+    const by = sortValue[sort.key];
     return licenses.filter(l =>
-      l.email?.toLowerCase().includes(q) ||
-      l.license_key.toLowerCase().includes(q) ||
-      l.customer_name?.toLowerCase().includes(q)
-    );
-  }, [licenses, search]);
+      (!q || l.email?.toLowerCase().includes(q) || l.license_key.toLowerCase().includes(q) || l.customer_name?.toLowerCase().includes(q)) &&
+      (filters.product === 'all' || l.product_name === filters.product) &&
+      (filters.plan === 'all' || l.plan_tier === filters.plan) &&
+      (filters.source === 'all' || l.provider === filters.source) &&
+      (filters.machines === 'all' ||
+        (filters.machines === 'none' && l.machines_used === 0) ||
+        (filters.machines === 'some' && l.machines_used > 0) ||
+        (filters.machines === 'full' && l.machines_used >= l.machine_limit)) &&
+      (!since || Date.parse(l.created_at) >= since)
+    ).sort((a, b) => {
+      const x = by(a), y = by(b);
+      return x === y ? 0 : (x < y ? -1 : 1) * sort.dir;
+    });
+  }, [licenses, search, filters, sort]);
+
+  const filtering = !!search.trim() || statusFilter !== 'all' || typeFilter !== 'all' || Object.values(filters).some(v => v !== 'all');
+  const clearFilters = () => { setSearch(''); setStatusFilter('all'); setTypeFilter('all'); setFilters(NO_FILTERS); };
 
   const stats = useMemo(() => ({
     total: licenses.length,
@@ -115,7 +153,7 @@ export function LicensesTab() {
     lifetime: licenses.filter(l => l.type === 'lifetime').length,
   }), [licenses]);
 
-  const action = async (path: string, body: Record<string, unknown>, okMsg: string) => {
+  const action = async (path: string, body: Record<string, unknown>, okMsg: string): Promise<boolean> => {
     setBusyKey(String(body.license_key ?? ''));
     try {
       const res = await fetch(`${API_BASE}${path}`, { method: 'POST', headers: getAuthHeaders(), body: JSON.stringify(body) });
@@ -123,8 +161,10 @@ export function LicensesTab() {
       if (!res.ok || !data.success) throw new Error(data.error || 'Action failed');
       flash('ok', okMsg);
       await load();
+      return true;
     } catch (e: any) {
       flash('err', e.message || 'Action failed');
+      return false;
     } finally {
       setBusyKey(null);
     }
@@ -169,7 +209,7 @@ export function LicensesTab() {
           </div>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-5">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           {[
             { label: 'Total', value: stats.total, cls: 'text-white' },
             { label: 'Active', value: stats.active, cls: 'text-emerald-300' },
@@ -182,10 +222,15 @@ export function LicensesTab() {
             </div>
           ))}
         </div>
+      </GlassCard>
 
+      <RefundsCard apiBase={API_BASE} headers={getAuthHeaders} onCancelled={load} />
+
+      {/* Table */}
+      <GlassCard className="p-0 overflow-hidden">
         {/* Filters */}
-        <div className="flex flex-col sm:flex-row gap-2">
-          <div className="relative flex-1">
+        <div className="p-4 border-b border-white/10 space-y-3">
+          <div className="relative">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-white/30" />
             <Input
               placeholder="Search email, name, or key…"
@@ -194,37 +239,44 @@ export function LicensesTab() {
               className="pl-9 bg-black/40 border-white/15 text-white"
             />
           </div>
-          <div className="w-full sm:w-40">
-            <AdminSelect
-              value={statusFilter}
-              onChange={setStatusFilter}
-              options={[
-                { value: 'all', label: 'All statuses' },
-                { value: 'active', label: 'Active' },
-                { value: 'past_due', label: 'Past due' },
-                { value: 'expired', label: 'Expired' },
-                { value: 'revoked', label: 'Revoked' },
-              ]}
-            />
+          <div className="grid grid-cols-2 md:grid-cols-4 xl:flex gap-2">
+            <div className="min-w-0 xl:flex-1 xl:max-w-44" aria-label="Status">
+              <AdminSelect value={statusFilter} onChange={setStatusFilter} options={[ { value: 'all', label: 'All statuses' }, { value: 'active', label: 'Active' }, { value: 'past_due', label: 'Past due' }, { value: 'expired', label: 'Expired' }, { value: 'revoked', label: 'Revoked' } ]} />
+            </div>
+            <div className="min-w-0 xl:flex-1 xl:max-w-44" aria-label="Type">
+              <AdminSelect value={typeFilter} onChange={setTypeFilter} options={[ { value: 'all', label: 'All types' }, { value: 'lifetime', label: 'Lifetime' }, { value: 'subscription', label: 'Subscription' } ]} />
+            </div>
+            <div className="min-w-0 xl:flex-1 xl:max-w-44" aria-label="Machines">
+              <AdminSelect value={filters.machines} onChange={setFilter('machines')} options={[{ value: 'all', label: 'Any machines' }, { value: 'none', label: 'Not activated' }, { value: 'some', label: 'Activated' }, { value: 'full', label: 'Limit reached' }]} />
+            </div>
+            <div className="min-w-0 xl:flex-1 xl:max-w-44" aria-label="Created">
+              <AdminSelect value={filters.created} onChange={setFilter('created')} options={[{ value: 'all', label: 'Any date' }, { value: '7', label: 'Last 7 days' }, { value: '30', label: 'Last 30 days' }, { value: '90', label: 'Last 90 days' }, { value: '365', label: 'Last 12 months' }]} />
+            </div>
+            {choices('All products', licenses.map(l => l.product_name), filters.product).length > 2 && (
+              <div className="min-w-0 xl:flex-1 xl:max-w-44" aria-label="product">
+                <AdminSelect value={filters.product} onChange={setFilter('product')} options={choices('All products', licenses.map(l => l.product_name), filters.product)} />
+              </div>
+            )}
+            {choices('All plans', licenses.map(l => l.plan_tier), filters.plan).length > 2 && (
+              <div className="min-w-0 xl:flex-1 xl:max-w-44" aria-label="plan">
+                <AdminSelect value={filters.plan} onChange={setFilter('plan')} options={choices('All plans', licenses.map(l => l.plan_tier), filters.plan)} />
+              </div>
+            )}
+            {choices('All sources', licenses.map(l => l.provider), filters.source).length > 2 && (
+              <div className="min-w-0 xl:flex-1 xl:max-w-44" aria-label="source">
+                <AdminSelect value={filters.source} onChange={setFilter('source')} options={choices('All sources', licenses.map(l => l.provider), filters.source)} />
+              </div>
+            )}
           </div>
-          <div className="w-full sm:w-40">
-            <AdminSelect
-              value={typeFilter}
-              onChange={setTypeFilter}
-              options={[
-                { value: 'all', label: 'All types' },
-                { value: 'lifetime', label: 'Lifetime' },
-                { value: 'subscription', label: 'Subscription' },
-              ]}
-            />
+          <div className="flex items-center gap-3 min-h-5 text-xs text-white/40">
+            {!loading && <span>{filtered.length} {filtered.length === 1 ? 'license' : 'licenses'}{licenses.length >= 500 && ' (from the newest 500)'}</span>}
+            {filtering && (
+              <button type="button" onClick={clearFilters} className="inline-flex items-center gap-1 text-purple-300 hover:text-purple-200 transition-colors">
+                <X className="w-3 h-3" /> Clear filters
+              </button>
+            )}
           </div>
         </div>
-      </GlassCard>
-
-      <RefundsCard apiBase={API_BASE} headers={getAuthHeaders} onCancelled={load} />
-
-      {/* Table */}
-      <GlassCard className="p-0 overflow-hidden">
         {error && (
           <div className="p-4 bg-red-500/10 border-b border-red-500/20 text-red-300 text-sm">{error}</div>
         )}
@@ -237,13 +289,13 @@ export function LicensesTab() {
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-white/10 text-left text-[11px] uppercase tracking-wider text-white/35">
-                  <th className="px-4 py-3 font-medium">License</th>
-                  <th className="px-4 py-3 font-medium">Customer</th>
-                  <th className="px-4 py-3 font-medium">Product · Tier</th>
-                  <th className="px-4 py-3 font-medium">Type</th>
-                  <th className="px-4 py-3 font-medium">Machines</th>
-                  <th className="px-4 py-3 font-medium">Status</th>
-                  <th className="px-4 py-3 font-medium">Expires</th>
+                  <SortHeader label="License · Created" k="created" sort={sort} onSort={setSort} />
+                  <SortHeader label="Customer" k="customer" sort={sort} onSort={setSort} />
+                  <SortHeader label="Product · Tier" k="product" sort={sort} onSort={setSort} />
+                  <SortHeader label="Type" k="type" sort={sort} onSort={setSort} />
+                  <SortHeader label="Machines" k="machines" sort={sort} onSort={setSort} />
+                  <SortHeader label="Status" k="status" sort={sort} onSort={setSort} />
+                  <SortHeader label="Expires" k="expires" sort={sort} onSort={setSort} />
                   <th className="px-4 py-3 font-medium text-right">Actions</th>
                 </tr>
               </thead>
@@ -260,7 +312,7 @@ export function LicensesTab() {
                         {l.license_key}
                         {copiedKey === l.license_key ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3 opacity-40" />}
                       </button>
-                      <p className="text-[10px] text-white/25 mt-0.5 capitalize">{l.provider}</p>
+                      <p className="text-[10px] text-white/25 mt-0.5"><span className="capitalize">{l.provider}</span> · {fmtDate(l.created_at)}</p>
                     </td>
                     <td className="px-4 py-3">
                       <p className="text-white/80"><PersonLink email={l.email} /></p>
@@ -278,10 +330,12 @@ export function LicensesTab() {
                       </span>
                     </td>
                     <td className="px-4 py-3">
-                      <span className="inline-flex items-center gap-1 text-xs text-white/60">
-                        <Monitor className="w-3.5 h-3.5 text-white/30" />
-                        {l.machines_used}/{l.machine_limit}
-                      </span>
+                      <MachineLimit
+                        used={l.machines_used}
+                        limit={l.machine_limit}
+                        busy={busyKey === l.license_key}
+                        onSave={n => action('/admin/licenses/update', { license_key: l.license_key, machine_limit: n }, `This license now allows ${n} ${n === 1 ? 'machine' : 'machines'}`)}
+                      />
                     </td>
                     <td className="px-4 py-3">
                       <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide border ${STATUS_STYLES[l.status] ?? STATUS_STYLES.expired}`}>
@@ -326,6 +380,78 @@ export function LicensesTab() {
       </GlassCard>
 
       {showCreate && <CreateLicenseModal onClose={() => setShowCreate(false)} onCreated={() => { setShowCreate(false); load(); flash('ok', 'License created'); }} flash={flash} />}
+    </div>
+  );
+}
+
+// ── Clickable column title: first click sorts, second click reverses ─────────────
+function SortHeader({ label, k, sort, onSort }: {
+  label: string; k: SortKey; sort: { key: SortKey; dir: 1 | -1 }; onSort: (s: { key: SortKey; dir: 1 | -1 }) => void;
+}) {
+  const on = sort.key === k;
+  // Dates and machine counts start with the biggest, names with A.
+  const first: 1 | -1 = k === 'created' || k === 'machines' ? -1 : 1;
+  const Arrow = on && sort.dir === 1 ? ChevronUp : ChevronDown;
+  return (
+    <th className="px-4 py-3 font-medium" aria-sort={on ? (sort.dir === 1 ? 'ascending' : 'descending') : 'none'}>
+      <button type="button" onClick={() => onSort({ key: k, dir: on ? (sort.dir === 1 ? -1 : 1) : first })}
+        className={`inline-flex items-center gap-1 text-[11px] font-medium uppercase tracking-wider whitespace-nowrap transition-colors hover:text-white/80 ${on ? 'text-white/70' : ''}`}>
+        {label}
+        <Arrow className={`w-3 h-3 ${on ? '' : 'opacity-0'}`} />
+      </button>
+    </th>
+  );
+}
+
+// ── Machines: used / allowed, with a small editor for the allowed number ─────────
+const MAX_MACHINES = 999;
+
+function MachineLimit({ used, limit, busy, onSave }: {
+  used: number; limit: number; busy: boolean; onSave: (n: number) => Promise<boolean>;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const n = Number(draft);
+  const valid = Number.isInteger(n) && n >= 1 && n <= MAX_MACHINES;
+  const step = (by: number) => setDraft(String(Math.min(MAX_MACHINES, Math.max(1, (valid ? n : limit) + by))));
+  const save = async () => {
+    if (!valid || busy) return;
+    if (n === limit || await onSave(n)) setDraft(null);
+  };
+
+  if (draft === null) {
+    return (
+      <button
+        type="button" title="Change the number of machines" aria-label={`${used} of ${limit} machines used. Change the number of machines`}
+        onClick={() => setDraft(String(limit))}
+        className="group inline-flex items-center gap-1 text-xs text-white/60 hover:text-white transition-colors"
+      >
+        <Monitor className="w-3.5 h-3.5 text-white/30" />
+        {used}/{limit}
+        <Pencil className="w-3 h-3 text-white/30 group-hover:text-white/70" />
+      </button>
+    );
+  }
+
+  const btn = 'p-1.5 rounded-lg text-white/50 hover:text-white hover:bg-white/10 transition-colors disabled:opacity-30';
+  return (
+    <div className="w-44">
+      <div className="flex items-center gap-0.5">
+        <button type="button" aria-label="One machine less" disabled={busy || n <= 1} onClick={() => step(-1)} className={btn}><Minus className="w-3.5 h-3.5" /></button>
+        <input
+          autoFocus inputMode="numeric" aria-label="Machines allowed" value={draft} readOnly={busy}
+          onChange={e => setDraft(e.target.value.replace(/\D/g, '').slice(0, 3))}
+          onKeyDown={e => { if (e.key === 'Enter') save(); if (e.key === 'Escape') setDraft(null); }}
+          className="w-11 h-7 rounded-md bg-black/40 border border-white/15 text-center text-xs text-white outline-none focus:border-purple-400/60"
+        />
+        <button type="button" aria-label="One machine more" disabled={busy || n >= MAX_MACHINES} onClick={() => step(1)} className={btn}><Plus className="w-3.5 h-3.5" /></button>
+        <button type="button" aria-label="Save" title="Save" disabled={busy || !valid} onClick={save} className={`${btn} text-emerald-300`}><Check className="w-3.5 h-3.5" /></button>
+        <button type="button" aria-label="Cancel" title="Cancel" disabled={busy} onClick={() => setDraft(null)} className={btn}><X className="w-3.5 h-3.5" /></button>
+      </div>
+      {valid && n < used && (
+        <p className="mt-1 text-[11px] leading-snug text-amber-300/90">
+          {used} machines use it now. They keep working, but no new one can be added.
+        </p>
+      )}
     </div>
   );
 }

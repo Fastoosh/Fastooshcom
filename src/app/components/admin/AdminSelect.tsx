@@ -36,9 +36,13 @@ export function AdminSelect({
   useEffect(() => {
     if (!open || !buttonRef.current) return;
     const rect = buttonRef.current.getBoundingClientRect();
+    // Near the bottom of the screen, open upwards if there is more room there.
+    const height = Math.min(240, options.length * 36 + 8);
+    const below = window.innerHeight - rect.bottom - 8;
+    const up = below < height && rect.top > below;
     setDropdownStyle({
       position: 'fixed',
-      top: rect.bottom + 4,
+      ...(up ? { bottom: window.innerHeight - rect.top + 4 } : { top: rect.bottom + 4 }),
       left: rect.left,
       width: rect.width,
       zIndex: 9999,
