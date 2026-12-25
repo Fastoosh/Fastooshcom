@@ -352,26 +352,11 @@
       "pause": "Pause the preview",
       "play": "Play the preview",
       "fastoosh-data-automator": [
-        {
-          "title": "Bring your data",
-          "text": "Load a Google Sheet, Excel, CSV or JSON file. Each row becomes one version."
-        },
-        {
-          "title": "Link it to your template",
-          "text": "Match each column to a text, image or colour layer in your comp."
-        },
-        {
-          "title": "Generate",
-          "text": "One click builds a comp for every row, named from your data."
-        },
-        {
-          "title": "Get every version",
-          "text": "Each comp is ready to check, change or send to the Render Queue."
-        },
-        {
-          "title": "Let it run on its own",
-          "text": "The watcher renders new rows marked ready and writes “done” back to the sheet."
-        }
+        { "title": "Open your data", "text": "Open an Excel, CSV or JSON file, or paste a table. Each row becomes one comp." },
+        { "title": "Match your layers", "text": "Layers and columns with the same name are matched for you." },
+        { "title": "Generate", "text": "One click builds a comp for every row and adds it to the Render Queue." },
+        { "title": "Check every comp", "text": "Go through the comps from the panel. Change your mind? Remove the last run." },
+        { "title": "Let it run on its own", "text": "Type “ready” in a row. Watch renders it and writes “done” back in the sheet." }
       ],
       "cep-packager": [
         {

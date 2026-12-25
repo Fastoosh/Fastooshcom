@@ -6,7 +6,7 @@
 // end state.
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type CSSProperties, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Check, Pause, Play } from 'lucide-react';
+import { Check, ChevronDown, ChevronLeft, ChevronRight, ClipboardPaste, File, FolderOpen, FolderTree, Link2, ListChecks, Menu, Pause, Pencil, Play, RotateCw, Settings, Table2, Wrench } from 'lucide-react';
 import './toolPreview.css';
 
 const W = 960, H = 540;
@@ -63,7 +63,7 @@ function Cursor({ clicks }: { clicks: { on: string; at: number }[] }) {
   );
 }
 
-// ── Fastoosh Data Automator (an After Effects panel) ─────────────────────────
+// ── Fastoosh Data Automator 2.5 (an After Effects panel) ─────────────────────
 
 const PEOPLE = [
   { name: 'Lina', role: 'Designer', colour: '#ffb000' },
@@ -71,25 +71,73 @@ const PEOPLE = [
   { name: 'Sofia', role: 'Producer', colour: '#7fd6e2' },
 ];
 const NEW_ROW = { name: 'Yasmine', role: 'Editor', colour: '#ff8fa3' };
-const DA_TABS = ['Data Import', 'Keymap', 'Generate', 'Watch'];
+/** The template's layers, each with the column it takes. */
+const LAYERS = [
+  { layer: 'Name', kind: 'T', value: (p: typeof NEW_ROW) => p.name },
+  { layer: 'Role', kind: 'T', value: (p: typeof NEW_ROW) => p.role },
+  { layer: '#Color', kind: '▢', value: (p: typeof NEW_ROW) => p.colour },
+];
 
-function TeamCard({ person, ghost, small, style, className = '' }: {
-  person?: { name: string; role: string; colour: string }; ghost?: boolean; small?: boolean; style?: CSSProperties; className?: string;
+function TeamCard({ person, ghost, style, className = '' }: {
+  person?: { name: string; role: string; colour: string }; ghost?: boolean; style?: CSSProperties; className?: string;
 }) {
   return (
-    <div className={`tp-card ${small ? 'is-small' : ''} ${ghost ? 'is-ghost' : ''} ${className}`} style={{ ...style, '--c': person?.colour ?? '#5a5a66' } as CSSProperties}>
+    <div className={`tp-card ${ghost ? 'is-ghost' : ''} ${className}`} style={{ ...style, '--c': person?.colour ?? '#5a5a66' } as CSSProperties}>
       <i className="tp-card-ball" />
       <div className="tp-card-text">
-        <b data-layer="name">{person?.name ?? 'Name'}</b>
-        <span data-layer="role">{person?.role ?? 'Role'}</span>
+        <b>{person?.name ?? 'Name'}</b>
+        <span>{person?.role ?? 'Role'}</span>
       </div>
       <i className="tp-card-logo" />
     </div>
   );
 }
 
-function AeWindow({ tab, panel, viewer, bottom, bottomTitle = 'Project', status }: {
-  tab: number; panel: ReactNode; viewer: ReactNode; bottom: ReactNode; bottomTitle?: string; status?: ReactNode;
+type StepId = 'data' | 'match' | 'output';
+const STEPS: { id: StepId; name: string }[] = [{ id: 'data', name: 'Data' }, { id: 'match', name: 'Match layers' }, { id: 'output', name: 'Output' }];
+const LOADED = 'team-cards.xlsx, 3 rows';
+const MATCHED = '3 of 3 matched';
+const OUTPUT = 'Generated_Comps, Renders';
+
+const Ic = ({ children, ...rest }: { children: ReactNode; 'data-click'?: string }) => <span className="tp-ib" {...rest}>{children}</span>;
+const Sel = ({ children, wide }: { children: ReactNode; wide?: boolean }) => <span className={`tp-in-box is-select ${wide ? 'is-wide' : ''}`}><span className="tp-cut">{children}</span><ChevronDown /></span>;
+const Row = ({ label, children }: { label: string; children: ReactNode }) => <div className="tp-f"><span className="tp-f-label">{label}</span>{children}</div>;
+const Mark = ({ from }: { from?: number }) => <span className={`tp-mark ${from === undefined ? '' : 'tp-pop'}`} style={from === undefined ? undefined : at(from)}><Check /></span>;
+
+/** Swaps `before` for `after` at `ms`. */
+const Swap = ({ ms, before, after }: { ms: number; before: ReactNode; after: ReactNode }) => (
+  <span className="tp-stack"><span className="tp-until" style={until(ms)}>{before}</span><span className="tp-fade" style={at(ms)}>{after}</span></span>
+);
+
+/** Preview, Generate and the arrow, with the line under them. */
+function RunBar({ count = 'Generate 3', hint = '3 rows will be built.', off, press }: { count?: ReactNode; hint?: ReactNode; off?: boolean; press?: number }) {
+  return (
+    <div className="tp-foot-in">
+      <div className="tp-run">
+        <span className={`tp-b ${off ? 'is-off' : ''}`}>Preview</span>
+        <span className={`tp-b is-main ${off ? 'is-off' : ''} ${press === undefined ? '' : 'tp-press'}`} data-click="generate" style={press === undefined ? undefined : at(press)}>{count}</span>
+        <Ic data-click="more"><ChevronDown /></Ic>
+      </div>
+      <div className="tp-hint">{hint}</div>
+    </div>
+  );
+}
+
+/** The bar that appears after a run. `person` says when each comp is the one shown; null leaves it out. */
+function LastRun({ person }: { person: (i: number) => { className?: string; style?: CSSProperties } | null }) {
+  const each = (text: (i: number) => string) => <span className="tp-stack">{PEOPLE.map((p, i) => { const on = person(i); return on && <span key={p.name} {...on}>{text(i)}</span>; })}</span>;
+  return (
+    <div className="tp-foot-in">
+      <div className="tp-run"><Sel>{each(i => PEOPLE[i].name)}</Sel><span className="tp-q">{each(i => `${i + 1} / 3`)}</span><Ic><ChevronLeft /></Ic><Ic data-click="forward"><ChevronRight /></Ic></div>
+      <div className="tp-lks"><span className="tp-lk">Queue this comp</span><span className="tp-lk">Queue all</span><span className="tp-lk">Show folder</span><span className="tp-lk">Remove last run</span></div>
+      <RunBar />
+    </div>
+  );
+}
+
+function AeWindow({ open, body, sums, marks, foot, viewer, bottom, bottomTitle = 'Project', over }: {
+  open: StepId; body: ReactNode; sums: Partial<Record<StepId, ReactNode>>; marks: Partial<Record<StepId, ReactNode>>;
+  foot: ReactNode; viewer: ReactNode; bottom: ReactNode; bottomTitle?: string; over?: ReactNode;
 }) {
   return (
     <div className="tp-ae">
@@ -100,10 +148,19 @@ function AeWindow({ tab, panel, viewer, bottom, bottomTitle = 'Project', status 
         <div className="tp-ae-bottom">{bottom}</div>
       </div>
       <div className="tp-da">
-        <div className="tp-da-top"><b>Fastoosh Data Automator</b><span className="tp-da-role">Lead</span></div>
-        <div className="tp-da-tabs">{DA_TABS.map((t, i) => <span key={t} className={i === tab ? 'is-on' : ''}>{t}</span>)}</div>
-        <div className="tp-da-body">{panel}</div>
-        <div className="tp-da-status">{status ?? <><span className="tp-dot" />Stopped<span className="tp-da-count">0 / 0</span></>}</div>
+        <div className="tp-da-top"><Sel wide>Team card</Sel><Ic><RotateCw /></Ic><Ic><Wrench /></Ic><Ic><Menu /></Ic></div>
+        <div className="tp-da-main">
+          {STEPS.map(s => (
+            <Fragment key={s.id}>
+              <div className={`tp-head ${open === s.id ? 'is-open' : ''}`}>
+                <ChevronRight /><b>{s.name}</b><span className="tp-sum">{open === s.id ? null : sums[s.id]}</span><span className="tp-mark-slot">{marks[s.id]}</span>
+              </div>
+              {open === s.id && <div className="tp-body">{body}</div>}
+            </Fragment>
+          ))}
+        </div>
+        <div className="tp-foot">{foot}</div>
+        {over}
       </div>
     </div>
   );
@@ -113,189 +170,176 @@ function ProjectItems({ extra, from = 0 }: { extra?: string[]; from?: number }) 
   return (
     <div className="tp-proj">
       <div><i className="tp-ico is-comp" />Team card</div>
-      <div><i className="tp-ico is-folder" />Footage</div>
-      {extra && <div className="tp-in" style={at(from)}><i className="tp-ico is-folder is-open" />Team cards</div>}
-      {extra?.map((n, i) => <div key={n} className="tp-in tp-indent" style={at(from + 350 + i * 450)}><i className="tp-ico is-comp" />{n}</div>)}
+      {extra && <div className="tp-in" style={at(from)}><i className="tp-ico is-folder is-open" />Generated_Comps</div>}
+      {extra?.map((n, i) => <div key={n} className="tp-in tp-indent" style={at(from + 350 + i * 600)}><i className="tp-ico is-comp" />{n}</div>)}
     </div>
   );
 }
 
-function DaImport() {
+/** The Data step once a table is loaded. */
+function DataLoaded({ source, icon, status = '— No status column —' }: { source: string; icon?: ReactNode; status?: string }) {
   return (
-    <AeWindow tab={0}
-      viewer={<TeamCard ghost />}
+    <>
+      <div className="tp-f is-source">{icon ?? <Table2 />}<b className="tp-f-text">{source}</b><Ic><RotateCw /></Ic><span className="tp-lk">Change</span></div>
+      <Row label="Media"><span className="tp-in-box is-empty">Images / videos folder</span><Ic><FolderOpen /></Ic></Row>
+      <Row label="Status in"><Sel>{status}</Sel></Row>
+      <Row label="Use rows"><Sel>All rows</Sel></Row>
+      <div className="tp-lk">View all rows</div>
+      <div className="tp-next"><span className="tp-b" data-click="next">Next: match layers</span></div>
+    </>
+  );
+}
+
+function OutputBody() {
+  return (
+    <>
+      <Row label="Project folder"><span className="tp-in-box is-empty">Generated_Comps</span><Ic><Pencil /></Ic><Ic><FolderTree /></Ic></Row>
+      <Row label="Comp names"><Sel>Name</Sel></Row>
+      <Row label="Empty cell"><Sel>Skip the row</Sel></Row>
+      <Row label="Output To"><span className="tp-in-box"><span className="tp-cut">C:/Team/Renders</span></span><Ic><FolderOpen /></Ic></Row>
+      <Row label="Output Module"><Sel>High Quality</Sel><Ic><RotateCw /></Ic></Row>
+      <div className="tp-f"><span className="tp-box is-on"><Check /></span><span className="tp-f-text">Shrink long text to fit</span><Ic><ListChecks /></Ic><Ic><Settings /></Ic></div>
+      <div className="tp-lk">More options</div>
+    </>
+  );
+}
+
+function Sheet({ title, google, rows, status }: { title: string; google?: boolean; rows: ReactNode; status?: boolean }) {
+  return (
+    <div className={`tp-sheet ${status ? 'has-status' : ''}`}>
+      <div className="tp-sheet-bar"><i className={google ? '' : 'is-excel'} />{title}</div>
+      <div className="tp-sheet-row is-head"><span>Name</span><span>Role</span><span>#Color</span>{status && <span>Status</span>}</div>
+      {rows}
+    </div>
+  );
+}
+const cells = (p: typeof NEW_ROW) => <><span>{p.name}</span><span>{p.role}</span><span><i className="tp-swatch" style={{ background: p.colour }} />{p.colour}</span></>;
+
+function DaData() {
+  const load = 1300;
+  return (
+    <AeWindow open="data"
+      viewer={<Sheet title="team-cards.xlsx" rows={PEOPLE.map((p, i) => <div key={p.name} className="tp-sheet-row tp-lit" style={at(load + 200 + i * 220)}>{cells(p)}</div>)} />}
       bottom={<ProjectItems />}
-      panel={<>
-        <div className="tp-label">Data type</div>
-        <div className="tp-pills">
-          {['Google Sheet', 'URL Sheet', 'Excel', 'CSV', 'JSON'].map(p => (
-            <span key={p} data-click={p === 'Excel' ? 'excel' : undefined}>
-              {p}{p === 'Excel' && <i className="tp-sel tp-fade" style={at(1050)} />}
-            </span>
-          ))}
+      sums={{ match: <Swap ms={load + 700} before="Needs data" after={MATCHED} />, output: OUTPUT }}
+      marks={{ data: <Mark from={load + 200} />, match: <Mark from={load + 800} />, output: <Mark /> }}
+      foot={<Swap ms={load} before={<RunBar count="Generate" hint="Choose your data to start." off />} after={<RunBar />} />}
+      body={<>
+        <div className="tp-until tp-over-body" style={until(load)}>
+          <p className="tp-q">Each row of your data becomes one comp.</p>
+          <div className="tp-chips">
+            <span className="tp-b"><b className="tp-g">G</b>Google Sheet</span><span className="tp-b"><Link2 />Link</span>
+            <span className="tp-b tp-press" data-click="file" style={at(900)}><File />File</span><span className="tp-b"><ClipboardPaste />Paste</span>
+          </div>
+          <div className="tp-lk">Create my spreadsheet</div>
         </div>
-        <div className="tp-label">Data file</div>
-        <div className="tp-field is-mono"><span className="tp-type" style={typed(1500, 15)}>team-cards.xlsx</span></div>
-        <div className="tp-label">Sheet</div>
-        <div className="tp-field"><span className="tp-stack"><span className="tp-until" style={until(2100)}>— select a sheet —</span><span className="tp-fade" style={at(2100)}>Team</span></span></div>
-        <div className="tp-label">Data preview</div>
-        <div className="tp-table">
-          <div className="tp-tr is-head tp-fade" style={at(2300)}><span>Name</span><span>Role</span><span>Color</span></div>
-          {PEOPLE.map((p, i) => (
-            <div key={p.name} className="tp-tr tp-in" style={at(2500 + i * 250)}>
-              <span>{p.name}</span><span>{p.role}</span><span className="is-mono"><i style={{ background: p.colour }} />{p.colour}</span>
-            </div>
-          ))}
-        </div>
-        <Cursor clicks={[{ on: 'excel', at: 1000 }]} />
+        <div className="tp-in tp-body-in" style={at(load)}><DataLoaded source="team-cards.xlsx · 3 rows" /></div>
+        <Cursor clicks={[{ on: 'file', at: 900 }, { on: 'next', at: 4400 }]} />
       </>}
     />
   );
 }
 
-function DaKeymap() {
-  const rows = [
-    { layer: 'Name', kind: 'T', column: 'Name' },
-    { layer: 'Role', kind: 'T', column: 'Role' },
-    { layer: 'Card', kind: '▢', column: 'Color' },
-  ];
+function DaMatch() {
+  const next = 3500;
+  const outlines = ['is-name', 'is-role', 'is-card'];
   return (
-    <AeWindow tab={1}
-      viewer={<div className="tp-keymap-view">
+    <AeWindow open="match"
+      viewer={<div className="tp-match-view">
         <TeamCard ghost />
-        <i className="tp-outline is-name" style={during(800, 1700)} />
-        <i className="tp-outline is-role" style={during(1500, 2400)} />
-        <i className="tp-outline is-card" style={during(2200, 3100)} />
+        {outlines.map((c, i) => <i key={c} className={`tp-outline ${c}`} style={during(500 + i * 700, 1300 + i * 700)} />)}
       </div>}
       bottom={<div className="tp-layers">
-        {rows.map((r, i) => (
-          <div key={r.layer}><span className="tp-layer-kind">{r.kind}</span>{r.layer}<i className="tp-tag tp-pop" style={at(900 + i * 700)}>{r.column}</i></div>
+        {LAYERS.map((r, i) => (
+          <div key={r.layer}><span className="tp-layer-kind">{r.kind}</span>{r.layer}<i className="tp-tag tp-pop" style={at(700 + i * 700)}>{r.layer}</i></div>
         ))}
       </div>}
       bottomTitle="Layers"
-      panel={<>
-        <div className="tp-row-between">
-          <div className="tp-label">Simple builder</div>
-          <span className="tp-btn is-small" data-click="scan">Scan template</span>
-        </div>
-        <div className="tp-map">
-          <div className="tp-map-head"><span>AE target</span><span /><span>Data column</span><span>State</span></div>
-          {rows.map((r, i) => (
-            <div key={r.layer} className="tp-map-row tp-in" style={at(800 + i * 700)}>
-              <span className="tp-chip"><span className="tp-layer-kind">{r.kind}</span>{r.layer}</span>
-              <span className="tp-map-link"><i className="tp-grow" style={at(1000 + i * 700)} /></span>
-              <span className="tp-chip is-column tp-pop" style={at(1250 + i * 700)}>{r.column}</span>
-              <span className="tp-ok tp-pop" style={at(1450 + i * 700)}><Check /></span>
+      sums={{ data: LOADED, output: OUTPUT }}
+      marks={{ data: <Mark />, match: <Mark from={2500} />, output: <Mark /> }}
+      foot={<RunBar />}
+      body={<>
+        <p className="tp-q">Matches apply to all rows.</p>
+        {LAYERS.map((r, i) => (
+          <Fragment key={r.layer}>
+            {i === 2 && <div className="tp-group">Controls</div>}
+            <div className="tp-km">
+              <div>{r.layer}<small><Swap ms={next} before={r.value(PEOPLE[0])} after={r.value(PEOPLE[1])} /></small></div>
+              <Sel><Swap ms={650 + i * 700} before={<span className="tp-dim">Choose</span>} after={r.layer} /><i className="tp-flash" style={during(650 + i * 700, 1350 + i * 700)} /></Sel>
             </div>
-          ))}
-        </div>
-        <div className="tp-note tp-fade" style={at(3300)}>3 layers linked · ready to generate</div>
-        <Cursor clicks={[{ on: 'scan', at: 600 }]} />
+          </Fragment>
+        ))}
+        <div className="tp-example"><span>Example values from row <Swap ms={next} before="1" after="2" /></span><Ic><ChevronLeft /></Ic><Ic data-click="row"><ChevronRight /></Ic><span className="tp-lk">View all rows</span></div>
+        <div className="tp-lks"><span className="tp-lk">Match again</span><span className="tp-lk">More</span></div>
+        <Cursor clicks={[{ on: 'row', at: next }]} />
       </>}
     />
   );
 }
 
 function DaGenerate() {
-  const t0 = 1500;
+  const t0 = 1200, each = 700, end = t0 + 200 + each * 3;
   return (
-    <AeWindow tab={2}
+    <AeWindow open="output"
       viewer={<div className="tp-stack is-centre">
         <TeamCard ghost className="tp-until" style={until(t0 + 200)} />
-        {PEOPLE.map((p, i) => i < 2
-          ? <TeamCard key={p.name} person={p} className="tp-window" style={during(t0 + 200 + i * 600, t0 + 800 + i * 600)} />
-          : <TeamCard key={p.name} person={p} className="tp-fade" style={at(t0 + 200 + i * 600)} />)}
+        {PEOPLE.map((p, i) => <TeamCard key={p.name} person={p} className={i < 2 ? 'tp-window' : 'tp-fade'} style={i < 2 ? during(t0 + 200 + i * each, t0 + 200 + (i + 1) * each) : at(t0 + 200 + i * each)} />)}
       </div>}
       bottom={<ProjectItems extra={PEOPLE.map(p => p.name)} from={t0 + 100} />}
-      status={<>
-        <span className="tp-dot is-busy tp-window" style={during(t0, t0 + 1900)} />
-        <span className="tp-stack">
-          <span className="tp-until" style={until(t0)}>Ready</span>
-          <span className="tp-window" style={during(t0, t0 + 1900)}>Generating…</span>
-          <span className="tp-fade" style={at(t0 + 1900)}>Done</span>
+      sums={{ data: LOADED, match: MATCHED }}
+      marks={{ data: <Mark />, match: <Mark />, output: <Mark /> }}
+      foot={<span className="tp-stack">
+        <span className="tp-until" style={until(t0 + 200)}><RunBar press={t0} /></span>
+        <span className="tp-window" style={during(t0 + 200, end)}>
+          <span className="tp-foot-in">
+            <span className="tp-building"><span className="tp-stack">{PEOPLE.map((p, i) => <span key={p.name} className="tp-window" style={during(t0 + 200 + i * each, t0 + 200 + (i + 1) * each)}>Building {i + 1} of 3</span>)}</span><span className="tp-b">Cancel</span></span>
+            <span className="tp-bar"><i className="tp-grow is-linear" style={at(t0 + 200, { '--l': `${end - t0 - 200}ms` })} /></span>
+          </span>
         </span>
-        <span className="tp-da-count tp-stack">
-          <span className="tp-until" style={until(t0 + 500)}>0 / 3</span>
-          <span className="tp-window" style={during(t0 + 500, t0 + 1100)}>1 / 3</span>
-          <span className="tp-window" style={during(t0 + 1100, t0 + 1700)}>2 / 3</span>
-          <span className="tp-fade" style={at(t0 + 1700)}>3 / 3</span>
-        </span>
-      </>}
-      panel={<>
-        <div className="tp-label">AE folder name</div>
-        <div className="tp-field">Team cards</div>
-        <div className="tp-two">
-          <div><div className="tp-label">Name from column</div><div className="tp-field">Name</div></div>
-          <div><div className="tp-label">Generation mode</div><div className="tp-field">Auto</div></div>
-        </div>
-        <span className="tp-btn is-wide tp-press" data-click="generate" style={at(t0)}>Generate</span>
-        <div className="tp-bar"><i className="tp-grow is-linear" style={at(t0 + 100, { '--l': '1700ms' })} /></div>
-        <div className="tp-label">Activity</div>
-        <div className="tp-log">
-          {PEOPLE.map((p, i) => <div key={p.name} className="tp-in" style={at(t0 + 600 + i * 600)}><Check className="tp-log-ok" />Created comp “{p.name}”</div>)}
-          <div className="tp-in is-strong" style={at(t0 + 2000)}>3 comps in “Team cards”</div>
-        </div>
-        <Cursor clicks={[{ on: 'generate', at: t0 }]} />
-      </>}
+        <span className="tp-fade tp-rise" style={at(end)}><LastRun person={i => i === 2 ? {} : null} /></span>
+      </span>}
+      body={<><OutputBody /><Cursor clicks={[{ on: 'generate', at: t0 }]} /></>}
     />
   );
 }
 
 function DaVersions() {
-  const q = 2600;
+  const cut = [1300, 2700];
+  const show = (i: number) => i === 0 ? { className: 'tp-until', style: until(cut[0]) } : i === 1 ? { className: 'tp-window', style: during(cut[0], cut[1]) } : { className: 'tp-fade', style: at(cut[1]) };
   return (
-    <AeWindow tab={2}
-      status={<><span className="tp-dot is-live" />Done<span className="tp-da-count">3 / 3</span></>}
-      viewer={<div className="tp-outs">{PEOPLE.map((p, i) => <TeamCard key={p.name} person={p} small className="tp-pop" style={at(300 + i * 350)} />)}</div>}
+    <AeWindow open="output"
+      viewer={<div className="tp-stack is-centre">{PEOPLE.map((p, i) => <TeamCard key={p.name} person={p} {...show(i)} />)}</div>}
       bottomTitle="Render Queue"
       bottom={<div className="tp-queue">
-        <div className="tp-until is-empty" style={until(q + 150)}>No items</div>
-        {PEOPLE.map((p, i) => (
-          <div key={p.name} className="tp-in" style={at(q + 150 + i * 180)}>
-            <i className="tp-swatch" style={{ background: p.colour }} />{p.name}<span className="tp-queue-state">Queued</span>
-          </div>
-        ))}
+        {PEOPLE.map(p => <div key={p.name}><i className="tp-swatch" style={{ background: p.colour }} />{p.name}<span className="tp-queue-state">Queued</span></div>)}
       </div>}
-      panel={<>
-        <div className="tp-label">Generated Preview</div>
-        <div className="tp-gen">
-          {PEOPLE.map((p, i) => (
-            <div key={p.name} className="tp-in" style={at(500 + i * 300)}>
-              <span className="tp-check is-on"><Check /></span><i className="tp-swatch" style={{ background: p.colour }} />{p.name}<span className="tp-dim">Team cards</span>
-            </div>
-          ))}
-        </div>
-        <div className="tp-label">Output module</div>
-        <div className="tp-field">H.264 – Match Render Settings</div>
-        <span className="tp-btn is-wide tp-press" data-click="queue" style={at(q)}>Add to Render Queue</span>
-        <Cursor clicks={[{ on: 'queue', at: q }]} />
-      </>}
+      sums={{ data: LOADED, match: MATCHED }}
+      marks={{ data: <Mark />, match: <Mark />, output: <Mark /> }}
+      foot={<LastRun person={show} />}
+      body={<><OutputBody /><Cursor clicks={cut.map(ms => ({ on: 'forward', at: ms }))} /></>}
     />
   );
 }
 
 function DaWatch() {
-  const start = 800, row = 1500, render = 2300, done = 3600;
+  const menu = 700, start = 1600, row = 2200, render = 2800, done = 4100;
   return (
-    <AeWindow tab={3}
-      viewer={<div className="tp-sheet">
-        <div className="tp-sheet-bar"><i />Team · Google Sheet</div>
-        <div className="tp-sheet-row is-head"><span>Name</span><span>Role</span><span>Color</span><span>Status</span></div>
-        {PEOPLE.map(p => <div key={p.name} className="tp-sheet-row"><span>{p.name}</span><span>{p.role}</span><span>{p.colour}</span><span><span className="tp-status is-done">done</span></span></div>)}
-        <div className="tp-sheet-row tp-in is-new" style={at(row)}>
-          <span>{NEW_ROW.name}</span><span>{NEW_ROW.role}</span><span>{NEW_ROW.colour}</span>
+    <AeWindow open="data"
+      viewer={<Sheet google status title="Team · Google Sheet" rows={<>
+        {PEOPLE.map(p => <div key={p.name} className="tp-sheet-row">{cells(p)}<span><span className="tp-status is-done">done</span></span></div>)}
+        <div className="tp-sheet-row tp-in is-new" style={at(row)}>{cells(NEW_ROW)}
           <span><span className="tp-stack">
             <span className="tp-status is-ready tp-window" style={during(row, render)}>ready</span>
             <span className="tp-status is-busy tp-window" style={during(render, done)}>rendering</span>
             <span className="tp-status is-done tp-fade" style={at(done)}>done</span>
           </span></span>
         </div>
-      </div>}
+      </>} />}
       bottomTitle="Render Queue"
       bottom={<div className="tp-queue">
         <div className="tp-until is-empty" style={until(render)}>No items</div>
         <div className="tp-in" style={at(render)}>
-          <i className="tp-swatch" style={{ background: NEW_ROW.colour }} />{NEW_ROW.name}.mp4
+          <i className="tp-swatch" style={{ background: NEW_ROW.colour }} />{NEW_ROW.name}
           <span className="tp-bar is-inline"><i className="tp-grow is-linear" style={at(render + 100, { '--l': `${done - render - 200}ms` })} /></span>
           <span className="tp-queue-state tp-stack">
             <span className="tp-window" style={during(render, done)}>Rendering</span>
@@ -303,32 +347,23 @@ function DaWatch() {
           </span>
         </div>
       </div>}
-      status={<>
-        <span className="tp-stack">
-          <span className="tp-until" style={until(start)}><span className="tp-dot" />Stopped</span>
-          <span className="tp-fade" style={at(start)}><span className="tp-dot is-live" />Watching</span>
-        </span>
-        <span className="tp-da-count">every 30 s</span>
-      </>}
-      panel={<>
-        <div className="tp-label">Data source</div>
-        <div className="tp-field">Google Sheet · Team</div>
-        <div className="tp-two">
-          <div><div className="tp-label">Status column</div><div className="tp-field">Status</div></div>
-          <div><div className="tp-label">Trigger value</div><div className="tp-field is-mono">ready</div></div>
+      sums={{ match: MATCHED, output: OUTPUT }}
+      marks={{ data: <Mark />, match: <Mark />, output: <Mark /> }}
+      foot={<span className="tp-stack"><span className="tp-until" style={until(start + 100)}><RunBar /></span><div className="tp-foot-in tp-rise tp-fade" style={at(start + 100)}>
+        <div className="tp-run is-watch">
+          <b className="tp-good"><i className="tp-dot is-live" /><span className="tp-stack">
+            <span className="tp-until" style={until(render)}>Watching</span>
+            <span className="tp-window" style={during(render, done)}>Rendering {NEW_ROW.name}</span>
+            <span className="tp-fade" style={at(done)}>Watching</span>
+          </span></b>
+          <span className="tp-b">Pause</span><span className="tp-b">Stop</span>
         </div>
-        <div className="tp-label">Poll every</div>
-        <div className="tp-field">30 seconds</div>
-        <span className="tp-btn is-wide tp-press" data-click="watch" style={at(start)}>
-          <span className="tp-stack"><span className="tp-until" style={until(start + 100)}>Start watching</span><span className="tp-fade" style={at(start + 100)}>Stop watching</span></span>
-        </span>
-        <div className="tp-log">
-          <div className="tp-in" style={at(row + 300)}>New row “{NEW_ROW.name}” is ready</div>
-          <div className="tp-in" style={at(render)}>Rendering {NEW_ROW.name}.mp4</div>
-          <div className="tp-in is-strong" style={at(done)}>Wrote “done” back to the sheet</div>
-        </div>
-        <Cursor clicks={[{ on: 'watch', at: start }]} />
-      </>}
+        <RunBar off hint={<Swap ms={done} before="Waiting for new rows" after="1 done" />} />
+      </div></span>}
+      over={<div className="tp-menu tp-window" style={during(menu + 50, start + 100)}>
+        <span>Check only, build nothing</span><span data-click="watch">Watch for new rows<i className="tp-hot tp-fade" style={at(start - 350)} /></span><span>Queue the selected comps</span>
+      </div>}
+      body={<><DataLoaded source="Team · 3 rows" icon={<b className="tp-g">G</b>} status="Status" /><Cursor clicks={[{ on: 'more', at: menu }, { on: 'watch', at: start }]} /></>}
     />
   );
 }
@@ -474,7 +509,7 @@ function PkOutput() {
 // ── The previews ─────────────────────────────────────────────────────────────
 
 const PREVIEWS: Record<string, { title: string; kind: 'ae' | 'app'; scenes: ComponentType[] }> = {
-  'fastoosh-data-automator': { title: 'Adobe After Effects — Team cards.aep', kind: 'ae', scenes: [DaImport, DaKeymap, DaGenerate, DaVersions, DaWatch] },
+  'fastoosh-data-automator': { title: 'Adobe After Effects — Team cards.aep', kind: 'ae', scenes: [DaData, DaMatch, DaGenerate, DaVersions, DaWatch] },
   'cep-packager': { title: 'CEP Packager', kind: 'app', scenes: [PkSetup, PkManifest, PkCertificate, PkSign, PkOutput] },
 };
 

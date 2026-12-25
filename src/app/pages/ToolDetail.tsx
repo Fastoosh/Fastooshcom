@@ -2,6 +2,7 @@ import { FreeDownloadModal } from '../components/shared/FreeDownloadModal';
 import { useUserAuth } from '../hooks/useUserAuth';
 import { useParams, Link } from 'react-router';
 import { GlassCard } from '../components/shared/GlassCard';
+import { LiveCard, resultsOf } from '../components/shared/LiveCard';
 import { NeonButton } from '../components/shared/NeonButton';
 import { ToolSupportModal } from '../components/shared/ToolSupportModal';
 import { UserAuthModal } from '../components/shared/UserAuthModal';
@@ -855,24 +856,21 @@ function PricingCard({
   const rgbString = `${rgb.r}, ${rgb.g}, ${rgb.b}`;
 
 
+  const buy = () => {
+    if (!user) { onSignInRequired('Sign in to purchase and access your license key.'); return; }
+    onBuyClick?.(version);
+    openGumroadCheckout(buildGumroadCheckoutUrl({ baseUrl: version.downloadUrl, email: user?.email, userId: user?.id, toolVersionId: version.id, sessionId }));
+  };
+  // The whole card does the same as its button.
+  const choose = () => (isFree ? onFreeDownload(version) : buy());
+
   return (
     <motion.div
       initial={{ opacity: 0, y: 20 }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true }}
       transition={{ delay: index * 0.08 }}
-      className={`h-full ${isFree ? 'cursor-pointer' : ''}`}
-      onClick={() => {
-        // Free card is fully clickable; paid purchases go through the overlay
-        // buy button below (clicking the card body does nothing for paid).
-        if (isFree) {
-          if (!user) {
-            onSignInRequired('Sign in to download free tools.');
-            return;
-          }
-          onFreeDownload(version);
-        }
-      }}
+      className="h-full"
       style={isLifetimeActive 
         ? { filter: 'drop-shadow(0 0 24px rgba(245,158,11,0.14))' } 
         : !isFree 
@@ -880,6 +878,7 @@ function PricingCard({
         : undefined
       }
     >
+      <LiveCard onClick={choose} accent={isFree ? '16, 185, 129' : isLifetimeActive ? '251, 191, 36' : rgbString} results={resultsOf(tool?.slug, isFree)}>
       <GlassCard
         className="relative p-7 h-full flex flex-col"
         style={!isFree && !isLifetimeActive ? {
@@ -971,14 +970,14 @@ function PricingCard({
         <div className="mb-6 min-h-[96px]">
           {isFree ? (
             <>
-              <div className="text-4xl font-black text-emerald-400">{t('tools.free')}</div>
+              <div className="lc-price text-4xl font-black text-emerald-400">{t('tools.free')}</div>
               <p className="text-white/30 text-xs mt-1">{t('tools.detail.foreverFree')}</p>
             </>
           ) : (
             <>
               {/* Main price + period on one line */}
               <div className="flex items-baseline gap-2">
-                <span className="text-4xl font-black text-white">{mainPrice || '—'}</span>
+                <span className="lc-price text-4xl font-black text-white">{mainPrice || '—'}</span>
                 {translatedPeriod && (
                   <span className="text-base font-medium text-white/40">{translatedPeriod}</span>
                 )}
@@ -1052,8 +1051,8 @@ function PricingCard({
               {displayFeatures.map((title, i) => (
                 <li key={i} className="flex items-start gap-2.5">
                   <Check
-                    className="w-3.5 h-3.5 mt-0.5 flex-shrink-0"
-                    style={{ color: isFree ? '#34d399' : isLifetimeActive ? '#fbbf24' : versionColor }}
+                    className="lc-check w-3.5 h-3.5 mt-0.5 flex-shrink-0"
+                    style={{ color: isFree ? '#34d399' : isLifetimeActive ? '#fbbf24' : versionColor, '--i': i } as React.CSSProperties}
                   />
                   <span className="text-sm leading-snug text-white/70">{title}</span>
                 </li>
@@ -1072,7 +1071,7 @@ function PricingCard({
                   e.stopPropagation(); // Prevent card click when clicking button
                   onFreeDownload(version);
                 }}
-                className="w-full inline-flex items-center justify-center gap-2 rtl:flex-row-reverse
+                className="lc-cta w-full inline-flex items-center justify-center gap-2 rtl:flex-row-reverse
                   px-5 py-3 rounded-xl text-sm font-semibold transition-all
                   bg-white/8 hover:bg-white/12 border border-emerald-500/30
                   hover:border-emerald-500/50 text-emerald-300"
@@ -1092,11 +1091,9 @@ function PricingCard({
               <button
                 onClick={(e) => {
                   e.stopPropagation();
-                  if (!user) { onSignInRequired('Sign in to purchase and access your license key.'); return; }
-                  onBuyClick?.(version);
-                  openGumroadCheckout(buildGumroadCheckoutUrl({ baseUrl: version.downloadUrl, email: user?.email, userId: user?.id, toolVersionId: version.id, sessionId }));
+                  buy();
                 }}
-                className="w-full inline-flex items-center justify-center gap-2 rtl:flex-row-reverse
+                className="lc-cta w-full inline-flex items-center justify-center gap-2 rtl:flex-row-reverse
                   px-5 py-3 rounded-xl text-sm font-semibold transition-all active:scale-[0.98]
                   bg-gradient-to-r from-violet-600 to-purple-600 hover:from-violet-500 hover:to-fuchsia-500
                   text-white shadow-lg hover:shadow-purple-500/30"
@@ -1105,6 +1102,7 @@ function PricingCard({
                   ? <InfinityIcon className="w-4 h-4" strokeWidth={2.5} />
                   : <PaidCtaIcon className="w-3.5 h-3.5" />}
                 {paidCtaText}
+                <span className="lc-arrow" aria-hidden="true"><ArrowRight className="w-4 h-4" /></span>
               </button>
               {!user && (
                 <p className="text-center text-white/35 text-xs mt-2 leading-snug">
@@ -1115,6 +1113,7 @@ function PricingCard({
           )}
         </div>
       </GlassCard>
+      </LiveCard>
     </motion.div>
   );
 }
@@ -1730,6 +1729,10 @@ export function ToolDetail() {
                   downloadUrl:           orig.downloadUrl,
                   lemonSqueezyVariantId: orig.lemonSqueezyVariantId,
                   versionTypeOriginal:   orig.versionTypeOriginal ?? orig.versionType,
+                  // Translations are matched by position, so after a plan is removed an old
+                  // name ("Monthly") would land on another plan. Paid names stay as typed.
+                  ...((orig.monthlyPrice?.trim() || orig.yearlyPrice?.trim() || orig.lifetimePrice?.trim())
+                    ? { versionType: orig.versionType } : {}),
                 };
               });
             }
@@ -2163,7 +2166,8 @@ export function ToolDetail() {
           >
             <SectionLabel>{t('tools.detail.chooseYourVersion')}</SectionLabel>
 
-            <div className={`grid gap-5 ${
+            {/* The space above is for the results that slide out of a card on hover. */}
+            <div className={`grid gap-5 mt-14 ${
               tool.versions.length === 1
                 ? 'grid-cols-1 max-w-sm mx-auto'
                 : tool.versions.length === 2

@@ -2,10 +2,11 @@ import { useRef, useState, useEffect } from 'react';
 import { useNavigate } from 'react-router';
 import { motion } from 'motion/react';
 import { GlassCard } from "../components/shared/GlassCard";
+import { LiveCard, resultsOf } from "../components/shared/LiveCard";
 import { NeonButton } from "../components/shared/NeonButton";
 import { SeoHead } from "../components/shared/SeoHead";
 import { CustomToolRequestModal } from "../components/shared/CustomToolRequestModal";
-import { Zap, Star, Crown } from "lucide-react";
+import { ArrowRight, Zap, Star, Crown } from "lucide-react";
 import { usePageOverrides } from "../utils/pageContent";
 import { useTranslation } from "react-i18next";
 import { fetchTranslations, deepMergeTranslations } from "../utils/translations";
@@ -273,11 +274,10 @@ export function Tools() {
                 transition={{ duration: 0.5, delay: index * 0.1 }}
                 className="w-full md:w-[calc(50%-1rem)] lg:w-[calc(33.333%-1.334rem)]"
               >
+                <LiveCard onClick={() => navigate(`/tools/${tool.slug || tool.id}`)} results={resultsOf(tool.slug)}>
                 <GlassCard
-                  hover
                   neonBorder
-                  className="p-0 h-full flex flex-col overflow-hidden cursor-pointer"
-                  onClick={() => navigate(`/tools/${tool.slug || tool.id}`)}
+                  className="p-0 h-full flex flex-col overflow-hidden"
                 >
                   {/* Tool Image */}
                   <div className="relative w-full aspect-square flex-shrink-0 overflow-hidden">
@@ -289,7 +289,7 @@ export function Tools() {
                         height={800}
                         decoding="async"
                         onError={e => { if (tool.imageUrl && e.currentTarget.src !== tool.imageUrl) e.currentTarget.src = tool.imageUrl; }}
-                        className="w-full h-full object-cover"
+                        className="lc-zoom w-full h-full object-cover"
                       />
                     ) : (
                       <div className="w-full h-full bg-gradient-to-br from-purple-900/40 to-blue-900/40" />
@@ -309,7 +309,7 @@ export function Tools() {
                       {tool.oldPrice && (
                         <span className="text-xs text-white/40 line-through">{tool.oldPrice}</span>
                       )}
-                      <span className={`text-lg font-bold ${tool.oldPrice ? 'text-purple-300' : 'text-white'}`}>
+                      <span className={`lc-price text-lg font-bold ${tool.oldPrice ? 'text-purple-300' : 'text-white'}`}>
                         {tool.price === 'Free' ? 'Free' : (tool.price?.toString().startsWith('$') ? tool.price : `$${tool.price}`)}
                         {tool.pricingSuffix && (
                           <span className="text-sm font-normal text-white/50">{tool.pricingSuffix}</span>
@@ -331,11 +331,13 @@ export function Tools() {
                       )}
                     </div>
                     <p className="text-white/60 mb-6 flex-grow text-sm leading-relaxed">{tool.description}</p>
-                    <NeonButton className="w-full justify-center">
+                    <NeonButton className="lc-cta w-full justify-center">
                       {pt('getIt') ?? t('tools.getIt')}
+                      <span className="lc-arrow" aria-hidden="true"><ArrowRight className="w-4 h-4" /></span>
                     </NeonButton>
                   </div>
                 </GlassCard>
+                </LiveCard>
               </motion.div>
             ))}
           </div>

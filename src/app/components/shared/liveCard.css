@@ -1,0 +1,47 @@
+/* Cards that answer the pointer (LiveCard.tsx). */
+@property --lc-a { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+
+/* The outer box stays still, so the card never slides away from the pointer. */
+.lc { position: relative; height: 100%; perspective: 1100px; cursor: pointer; }
+.lc button, .lc a { cursor: pointer; }
+.lc-in { position: relative; height: 100%; transition: transform .45s cubic-bezier(.2, .8, .2, 1); }
+.lc-light, .lc-ring { position: absolute; inset: 0; border-radius: 1rem; pointer-events: none; opacity: 0; transition: opacity .3s; z-index: 11; }
+.lc-light { background: radial-gradient(22rem circle at var(--x, 50%) var(--y, 0%), rgba(var(--lc), .2), transparent 70%); }
+.lc-ring { padding: 2px; background: conic-gradient(from var(--lc-a), rgba(var(--lc), .25), rgb(var(--lc)) 12%, #fff 16%, rgb(var(--lc)) 20%, rgba(var(--lc), .25) 34%, rgba(var(--lc), .25));
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0); -webkit-mask-composite: xor; mask-composite: exclude; }
+
+/* Results that slide out from behind the top edge. */
+.lc-out { position: absolute; left: 0; right: 0; bottom: 100%; height: 4.5rem; display: flex; justify-content: center; align-items: flex-end; gap: .35rem; overflow: hidden; pointer-events: none; }
+.lc-out span { display: grid; place-items: start; width: 3.9rem; height: 2.7rem; padding: .45rem .5rem; border-radius: .4rem .4rem 0 0; background: var(--c); color: #14142b; font-size: .7rem; font-weight: 800; line-height: 1;
+  transform: translateY(110%); transition: transform .3s cubic-bezier(.4, 0, 1, 1); }
+
+.lc-check, .lc-price, .lc-arrow { display: inline-block; }
+.lc-cta { position: relative; overflow: hidden; }
+.lc-cta::after { content: ''; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, .45) 50%, transparent 65%); transform: translateX(-110%); pointer-events: none; }
+.lc-zoom { transition: transform .7s cubic-bezier(.2, .8, .2, 1); }
+
+@media (hover: hover) {
+  .lc:hover { z-index: 5; }
+  .lc:hover .lc-light, .lc:hover .lc-ring { opacity: 1; }
+  .lc:hover .lc-cta { box-shadow: 0 10px 34px -6px rgba(var(--lc), .75); filter: brightness(1.12); }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .lc:hover .lc-in { transform: translateY(-8px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); transition-duration: .18s; }
+  .lc:hover .lc-ring { animation: lc-turn 3.2s linear infinite; }
+  .lc:hover .lc-out span { transform: translateY(var(--dy)) rotate(var(--r)); transition: transform .5s calc(var(--i) * 60ms) cubic-bezier(.3, 1.5, .5, 1); }
+  .lc:hover .lc-price { animation: lc-price .5s cubic-bezier(.3, 1.4, .5, 1); }
+  .lc:hover .lc-check { animation: lc-check .4s calc(120ms + var(--i) * 70ms) backwards cubic-bezier(.3, 1.6, .5, 1); }
+  .lc:hover .lc-cta::after { animation: lc-shine 1.8s .25s ease-in-out infinite; }
+  .lc:hover .lc-arrow { animation: lc-nudge .9s ease-in-out infinite; }
+  .lc:hover .lc-zoom { transform: scale(1.07); }
+}
+/* Touch and click: a small press. */
+@media (prefers-reduced-motion: no-preference) {
+  .lc:active .lc-in { transform: scale(.985); transition-duration: .1s; }
+}
+@keyframes lc-turn { to { --lc-a: 360deg; } }
+@keyframes lc-price { 40% { transform: scale(1.14); } }
+@keyframes lc-check { from { transform: scale(0) rotate(-50deg); } }
+@keyframes lc-shine { 0% { transform: translateX(-110%); } 55%, 100% { transform: translateX(110%); } }
+@keyframes lc-nudge { 50% { transform: translateX(4px); } }
+[dir='rtl'] .lc-arrow { scale: -1 1; }

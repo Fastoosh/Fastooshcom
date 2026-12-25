@@ -352,26 +352,11 @@
       "pause": "Mettre l’aperçu en pause",
       "play": "Lancer l’aperçu",
       "fastoosh-data-automator": [
-        {
-          "title": "Importez vos données",
-          "text": "Chargez un Google Sheet, un fichier Excel, CSV ou JSON. Chaque ligne devient une version."
-        },
-        {
-          "title": "Reliez-les à votre template",
-          "text": "Associez chaque colonne à un calque texte, image ou couleur de votre composition."
-        },
-        {
-          "title": "Générez",
-          "text": "Un clic crée une composition pour chaque ligne, nommée d’après vos données."
-        },
-        {
-          "title": "Récupérez chaque version",
-          "text": "Chaque composition est prête à vérifier, modifier ou envoyer dans la file de rendu."
-        },
-        {
-          "title": "Laissez-le tourner seul",
-          "text": "Le watcher rend les nouvelles lignes marquées « ready » et écrit « done » dans la feuille."
-        }
+        { "title": "Ouvrez vos données", "text": "Ouvrez un fichier Excel, CSV ou JSON, ou collez un tableau. Chaque ligne devient une composition." },
+        { "title": "Associez vos calques", "text": "Les calques et les colonnes de même nom sont associés pour vous." },
+        { "title": "Générez", "text": "Un clic crée une composition par ligne et l’ajoute à la file d’attente de rendu." },
+        { "title": "Vérifiez chaque composition", "text": "Parcourez-les depuis le panneau. Vous changez d’avis ? Supprimez le dernier lot." },
+        { "title": "Laissez-le tourner seul", "text": "Écrivez « ready » dans une ligne. Watch la rend et écrit « done » dans la feuille." }
       ],
       "cep-packager": [
         {
