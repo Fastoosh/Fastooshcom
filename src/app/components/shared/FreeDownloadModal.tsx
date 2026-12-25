@@ -7,6 +7,7 @@ import {
   RotateCcw, KeyRound,
 } from 'lucide-react';
 import { GlassCard } from './GlassCard';
+import { Cta } from './Cta';
 import { projectId, publicAnonKey } from '/utils/supabase/info';
 import { getAttribution } from '../../utils/attribution';
 
@@ -289,17 +290,7 @@ export function FreeDownloadModal({
                     className="space-y-3 pt-1"
                   >
                     {downloadUrl && (
-                      <a
-                        href={downloadUrl}
-                        download
-                        className="w-full flex items-center justify-center gap-2 py-3 rounded-xl
-                          bg-gradient-to-r from-emerald-600 to-teal-600
-                          hover:from-emerald-500 hover:to-teal-500 text-white font-semibold text-sm
-                          transition-all shadow-lg shadow-emerald-500/20"
-                      >
-                        <Download className="w-4 h-4" />
-                        Download again
-                      </a>
+                      <Cta tone="go" full icon={<Download />} download={downloadUrl}>Download again</Cta>
                     )}
                     <button
                       onClick={onClose}
@@ -349,20 +340,11 @@ export function FreeDownloadModal({
                       )}
                     </div>
 
-                    <button
-                      type="submit"
-                      disabled={loading || otp.length < OTP_LENGTH}
-                      className="w-full py-3 rounded-xl bg-gradient-to-r from-violet-600 to-purple-600
-                        hover:from-violet-500 hover:to-purple-500 text-white font-semibold text-sm
-                        transition-all shadow-lg shadow-violet-500/20
-                        disabled:opacity-50 disabled:cursor-not-allowed
-                        flex items-center justify-center gap-2"
-                    >
+                    <Cta tone="go" full type="submit" disabled={loading || otp.length < OTP_LENGTH} icon={loading ? undefined : <Download />}>
                       {loading
-                        ? <><Loader2 className="w-4 h-4 animate-spin" />Verifying…</>
-                        : <><Download className="w-4 h-4" />Verify & Download</>
-                      }
-                    </button>
+                        ? <span className="inline-flex items-center gap-2"><Loader2 className="animate-spin" />Verifying…</span>
+                        : 'Verify & Download'}
+                    </Cta>
 
                     {/* Resend */}
                     <div className="flex items-center justify-between pt-1">
@@ -452,19 +434,11 @@ export function FreeDownloadModal({
                       </span>
                     </label>
 
-                    <button
-                      type="submit"
-                      disabled={loading || !acceptedTerms}
-                      className="w-full py-3 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600
-                        hover:from-emerald-500 hover:to-teal-500 text-white font-semibold text-sm
-                        transition-all shadow-lg shadow-emerald-500/20 disabled:opacity-60 disabled:cursor-not-allowed
-                        flex items-center justify-center gap-2"
-                    >
+                    <Cta tone="go" full type="submit" disabled={loading || !acceptedTerms} icon={loading ? undefined : <Mail />}>
                       {loading
-                        ? <><Loader2 className="w-4 h-4 animate-spin" />Sending code…</>
-                        : <><Mail className="w-4 h-4" />Send Download Code</>
-                      }
-                    </button>
+                        ? <span className="inline-flex items-center gap-2"><Loader2 className="animate-spin" />Sending code…</span>
+                        : 'Send Download Code'}
+                    </Cta>
 
                     <p className="text-center text-white/20 text-[11px] leading-relaxed pt-1">
                       By submitting you agree to receive occasional updates about{' '}

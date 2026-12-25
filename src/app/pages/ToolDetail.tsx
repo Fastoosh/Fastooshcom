@@ -3,6 +3,7 @@ import { useUserAuth } from '../hooks/useUserAuth';
 import { useParams, Link } from 'react-router';
 import { GlassCard } from '../components/shared/GlassCard';
 import { LiveCard } from '../components/shared/LiveCard';
+import { Cta } from '../components/shared/Cta';
 import { NeonButton } from '../components/shared/NeonButton';
 import { ToolSupportModal } from '../components/shared/ToolSupportModal';
 import { UserAuthModal } from '../components/shared/UserAuthModal';
@@ -13,7 +14,7 @@ import { projectId, publicAnonKey } from '/utils/supabase/info';
 import { buildGumroadCheckoutUrl, openGumroadCheckout } from '../utils/gumroad';
 import { getAttribution } from '../utils/attribution';
 import {
-  ArrowLeft, Check, Download, Play, ChevronDown, ChevronUp,
+  ArrowLeft, ArrowLeftRight, Check, Download, Play, ChevronDown, ChevronUp,
   Monitor, Zap, Star, ExternalLink, Sparkles, ShoppingCart, Quote,
   ChevronLeft, ChevronRight, BookOpen, ArrowRight, Gift, Package,
   Heart, Rocket, LucideIcon, Tag, Wrench, AlertTriangle,
@@ -570,7 +571,7 @@ function ComparisonModal({
             <table className="w-full text-sm">
               <thead className="sticky top-0 bg-[#0d0d0f] z-10">
                 <tr className="border-b border-white/10">
-                  <th className="text-left text-xs font-medium text-white/40 px-5 sm:px-6 py-3 min-w-[180px]">
+                  <th className="text-left text-xs font-medium text-white/40 px-4 sm:px-6 py-3 min-w-[112px] sm:min-w-[180px]">
                     Features
                   </th>
                   {versions.map(v => (
@@ -578,7 +579,7 @@ function ComparisonModal({
                     // buttons end up the same size. The Lifetime savings text
                     // wraps inside this width; shorter columns get the same
                     // width too, which keeps the grid visually rhythmic.
-                    <th key={v.id} className="text-center px-4 py-3 min-w-[150px]">
+                    <th key={v.id} className="text-center px-1.5 sm:px-4 py-3 min-w-[104px] sm:min-w-[150px]">
                       <div className="flex items-center justify-center gap-1.5">
                         <span
                           className="inline-block w-1.5 h-1.5 rounded-full"
@@ -598,7 +599,7 @@ function ComparisonModal({
                     key={feat.id}
                     className={`border-b border-white/5 hover:bg-white/3 transition-colors ${i % 2 === 1 ? 'bg-white/[0.015]' : ''}`}
                   >
-                    <td className="text-left text-white/70 px-5 sm:px-6 py-3">{feat.title}</td>
+                    <td className="text-left text-white/70 px-4 sm:px-6 py-3">{feat.title}</td>
                     {versions.map((v, vIdx) => {
                       const included = cumulativeIds[vIdx].has(feat.id);
                       const ownIncluded = (v.includedFeatureIds ?? []).includes(feat.id);
@@ -639,7 +640,7 @@ function ComparisonModal({
 
                   return (
                     <tr className="border-t border-white/10">
-                      <td className="px-5 sm:px-6 py-4 align-top" />
+                      <td className="px-4 sm:px-6 py-4 align-top" />
                       {versions.map(v => {
                         const { mainPrice, period } = parsePricing(v, tool.richFeatures ?? [], billingCycle);
                         const free = isVersionFree(v);
@@ -669,17 +670,10 @@ function ComparisonModal({
                           ? Math.round(refTwoYr - life)
                           : 0;
 
-                        // Tint the Buy button with the version's own accent
-                        // color so column header dot, check marks, and button
-                        // share one identity. Falls back to the default
-                        // violet gradient when no color is set.
                         const accent = v.color || '';
-                        const paidBg = accent
-                          ? `linear-gradient(135deg, ${accent}, ${accent}cc)`
-                          : 'linear-gradient(to right, #7c3aed, #9333ea)';
 
                         return (
-                          <td key={v.id} className="px-4 py-4 align-top">
+                          <td key={v.id} className="px-1.5 sm:px-4 py-4 align-top">
                             <div className="flex flex-col items-center gap-2">
                               <div className="flex items-baseline gap-1">
                                 <span className="text-lg font-bold text-white leading-tight">{mainPrice}</span>
@@ -709,31 +703,21 @@ function ComparisonModal({
                                 )}
                               </div>
                               {free ? (
-                                <button
-                                  type="button"
-                                  onClick={() => handleCta(v)}
-                                  className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition-all
-                                    bg-white/8 hover:bg-white/12 border border-emerald-500/30 hover:border-emerald-500/50 text-emerald-300"
-                                >
-                                  <FreeCtaIcon className="w-3 h-3" />
-                                  {freeCtaText}
-                                </button>
+                                <Cta tone="free" size="sm" full icon={<FreeCtaIcon />} onClick={() => handleCta(v)}>{freeCtaText}</Cta>
                               ) : (
-                                <button
-                                  type="button"
+                                <Cta
+                                  tone="buy"
+                                  size="sm"
+                                  full
+                                  icon={isLifetimeColumn ? <InfinityIcon strokeWidth={2.5} /> : <PaidCtaIcon />}
                                   onClick={() => {
                                     if (!user) { onClose(); onSignInRequired('Sign in to purchase and access your license key.'); return; }
                                     onBuyClick?.(v);
                                     openGumroadCheckout(buildUrl());
                                   }}
-                                  className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold text-white shadow-lg transition-all active:scale-[0.98]"
-                                  style={{ background: paidBg }}
                                 >
-                                  {isLifetimeColumn
-                                    ? <InfinityIcon className="w-3.5 h-3.5" strokeWidth={2.5} />
-                                    : <PaidCtaIcon className="w-3 h-3" />}
                                   {paidCtaText}
-                                </button>
+                                </Cta>
                               )}
                             </div>
                           </td>
@@ -1071,19 +1055,9 @@ function PricingCard({
           {isFree ? (
             /* ── Free: email-gate for guests, direct for signed-in users ── */
             <div>
-              <button
-                onClick={(e) => {
-                  e.stopPropagation(); // Prevent card click when clicking button
-                  onFreeDownload(version);
-                }}
-                className="lc-cta w-full inline-flex items-center justify-center gap-2 rtl:flex-row-reverse
-                  px-5 py-3 rounded-xl text-sm font-semibold transition-all
-                  bg-white/8 hover:bg-white/12 border border-emerald-500/30
-                  hover:border-emerald-500/50 text-emerald-300"
-              >
-                <FreeCtaIcon className="w-3.5 h-3.5" />
+              <Cta tone="free" full icon={<FreeCtaIcon />} onClick={(e) => { e.stopPropagation(); /* the card does the same */ onFreeDownload(version); }}>
                 {freeCtaText}
-              </button>
+              </Cta>
               {!user && (
                 <p className="text-center text-white/35 text-xs mt-2 leading-snug">
                   {t('tools.detail.freeGuestHint')}
@@ -1093,22 +1067,9 @@ function PricingCard({
           ) : (
             /* ── Paid: Gumroad hosted checkout CTA ── */
             <div>
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  buy();
-                }}
-                className="lc-cta w-full inline-flex items-center justify-center gap-2 rtl:flex-row-reverse
-                  px-5 py-3 rounded-xl text-sm font-semibold transition-all active:scale-[0.98]
-                  bg-gradient-to-r from-violet-600 to-purple-600 hover:from-violet-500 hover:to-fuchsia-500
-                  text-white shadow-lg hover:shadow-purple-500/30"
-              >
-                {isLifetimeActive
-                  ? <InfinityIcon className="w-4 h-4" strokeWidth={2.5} />
-                  : <PaidCtaIcon className="w-3.5 h-3.5" />}
+              <Cta tone="buy" full icon={isLifetimeActive ? <InfinityIcon strokeWidth={2.5} /> : <PaidCtaIcon />} onClick={(e) => { e.stopPropagation(); buy(); }}>
                 {paidCtaText}
-                <span className="lc-arrow" aria-hidden="true"><ArrowRight className="w-4 h-4" /></span>
-              </button>
+              </Cta>
               {!user && (
                 <p className="text-center text-white/35 text-xs mt-2 leading-snug">
                   {t('tools.detail.paidGuestHint')}
@@ -1322,19 +1283,6 @@ function FeaturesShowcase({
                  !primaryVersion?.yearlyPrice?.trim() &&
                  !primaryVersion?.lifetimePrice?.trim();
 
-  // Helper to convert hex to RGB
-  const hexToRgb = (hex: string) => {
-    const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
-    return result ? {
-      r: parseInt(result[1], 16),
-      g: parseInt(result[2], 16),
-      b: parseInt(result[3], 16)
-    } : { r: 168, g: 85, b: 247 };
-  };
-  const versionColor = primaryVersion?.color || '#a855f7';
-  const rgb = hexToRgb(versionColor);
-  const rgbString = `${rgb.r}, ${rgb.g}, ${rgb.b}`;
-
   const buildCheckoutUrl = () => buildGumroadCheckoutUrl({
     baseUrl: primaryVersion?.downloadUrl ?? '',
     email: user?.email,
@@ -1420,28 +1368,13 @@ function FeaturesShowcase({
 
                 {/* CTA button - dynamic per feature */}
                 <div>
-                  <button
+                  <Cta
+                    tone={isFeatureFree ? 'free' : 'buy'}
+                    icon={isFeatureFree ? <FreeCtaIcon /> : <PaidCtaIcon />}
                     onClick={handleFeatureCTA}
-                    className="inline-flex items-center gap-2.5 rtl:flex-row-reverse px-6 py-3 rounded-xl
-                      text-sm font-semibold transition-all duration-200 active:scale-[0.97]"
-                    style={isFeatureFree ? {
-                      background: 'rgba(16, 185, 129, 0.15)',
-                      borderWidth: '1px',
-                      borderColor: 'rgba(16, 185, 129, 0.3)',
-                      color: '#6ee7b7'
-                    } : {
-                      background: `linear-gradient(135deg, rgba(${rgbString}, 0.85), rgba(${rgbString}, 0.65))`,
-                      color: '#fff',
-                      boxShadow: `0 10px 25px rgba(${rgbString}, 0.4)`
-                    }}
                   >
-                    {isFeatureFree
-                      ? <FreeCtaIcon className="w-4 h-4" />
-                      : <PaidCtaIcon className="w-4 h-4" />}
-                    {isFeatureFree
-                      ? freeCtaText
-                      : showcasePaidCtaText}
-                  </button>
+                    {isFeatureFree ? freeCtaText : showcasePaidCtaText}
+                  </Cta>
                 </div>
               </div>
 
@@ -2075,55 +2008,30 @@ export function ToolDetail() {
               {tool.description}
             </p>
             {/* Quick-access CTAs */}
-            <div className="flex flex-wrap gap-3 rtl:flex-row-reverse">
+            <div className="flex flex-wrap gap-3">
               {freeVersion && (
-                <button
-                  onClick={() => handleFreeDownload(freeVersion)}
-                  className="inline-flex items-center gap-2 rtl:flex-row-reverse px-4 py-2.5 rounded-xl text-sm font-semibold
-                    bg-white/8 hover:bg-emerald-500/15 border border-white/12
-                    hover:border-emerald-500/30 text-emerald-300 hover:text-emerald-200 transition-all"
-                >
-                  <HeroFreeCtaIcon className="w-3.5 h-3.5" />
-                  {heroFreeCtaText}
-                </button>
+                <Cta tone="free" size="lg" icon={<HeroFreeCtaIcon />} onClick={() => handleFreeDownload(freeVersion)}>{heroFreeCtaText}</Cta>
               )}
               {paidVersion && (
-                <NeonButton
-                  onClick={() => document.getElementById('pricing-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-                  variant="primary"
-                >
-                  <HeroPaidCtaIcon className="w-3.5 h-3.5 mr-2 rtl:mr-0 rtl:ml-2" />
+                <Cta tone="buy" size="lg" icon={<HeroPaidCtaIcon />} onClick={() => document.getElementById('pricing-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
                   {heroPaidCtaText}
-                </NeonButton>
+                </Cta>
               )}
               {tool.demoUrl && (
-                <button
+                <Cta
+                  size="lg"
+                  icon={<Play />}
                   onClick={() => {
                     const demoSection = document.getElementById('demo-section');
                     demoSection?.scrollIntoView({ behavior: 'smooth', block: 'center' });
                     demoSection?.querySelector<HTMLButtonElement>('button[aria-label="Play demo"]')?.click();
                   }}
-                  className="inline-flex items-center gap-2 rtl:flex-row-reverse px-4 py-2 rounded-xl
-                    text-sm text-white/50 hover:text-white/80
-                    border border-white/10 hover:border-white/20
-                    bg-white/5 hover:bg-white/8 transition-all"
                 >
-                  <Play className="w-3.5 h-3.5" />
                   {t('tools.detail.watchDemo')}
-                </button>
+                </Cta>
               )}
               {guideExists && tool.slug && (
-                <Link
-                  to={`/tools/${tool.slug}/guide`}
-                  className="inline-flex items-center gap-2 rtl:flex-row-reverse px-4 py-2 rounded-xl
-                    text-sm font-medium
-                    text-purple-300/80 hover:text-purple-200
-                    border border-purple-500/20 hover:border-purple-400/40
-                    bg-purple-500/8 hover:bg-purple-500/14 transition-all"
-                >
-                  <BookOpen className="w-3.5 h-3.5" />
-                  User Guide
-                </Link>
+                <Cta size="lg" icon={<BookOpen />} to={`/tools/${tool.slug}/guide`}>User Guide</Cta>
               )}
             </div>
           </div>
@@ -2233,16 +2141,9 @@ export function ToolDetail() {
                 still toggle Monthly/Yearly/Lifetime to see prices side by side. */}
             {tool.versions.length > 1 && (
               <div className="flex justify-center mt-8">
-                <button
-                  type="button"
-                  onClick={() => setCompareOpen(true)}
-                  className="inline-flex items-center gap-2 text-sm text-white/40 hover:text-white/70 transition-colors"
-                >
-                  <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
-                  </svg>
+                <Cta size="sm" icon={<ArrowLeftRight />} onClick={() => setCompareOpen(true)}>
                   {t('tools.detail.seeFullComparison', { defaultValue: 'See full comparison' })}
-                </button>
+                </Cta>
               </div>
             )}
 
@@ -2384,22 +2285,11 @@ export function ToolDetail() {
         {(() => {
           // Review CTA: owners write/edit, guests sign in, signed-in non-owners see a note
           const reviewCta = !user ? (
-            <button
-              type="button"
-              onClick={() => openAuthModal()}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold bg-purple-600 hover:bg-purple-500 text-white transition-colors"
-            >
-              {t('tools.detail.signInToWriteReview', 'Sign in to write a review')}
-            </button>
+            <Cta onClick={() => openAuthModal()}>{t('tools.detail.signInToWriteReview', 'Sign in to write a review')}</Cta>
           ) : myReview?.licensed ? (
-            <button
-              type="button"
-              onClick={() => setReviewModalOpen(true)}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold bg-purple-600 hover:bg-purple-500 text-white transition-colors"
-            >
-              <Star className="w-4 h-4" />
+            <Cta icon={<Star />} onClick={() => setReviewModalOpen(true)}>
               {myReview.review ? t('tools.detail.editReview', 'Edit your review') : t('tools.detail.writeReview', 'Write a review')}
-            </button>
+            </Cta>
           ) : myReview ? (
             <p className="text-white/35 text-sm">{t('tools.detail.reviewsForOwners', 'Reviews are open to license holders.')}</p>
           ) : null;
@@ -2587,14 +2477,9 @@ export function ToolDetail() {
                 {t('tools.detail.emailSupport')}
               </p>
             </div>
-            <div className="flex gap-3 flex-shrink-0 rtl:flex-row-reverse">
-              <NeonButton variant="secondary" onClick={() => setSupportOpen(true)}>
-                <ExternalLink className="w-3.5 h-3.5 mr-2 rtl:mr-0 rtl:ml-2" />
-                {t('tools.detail.contactSupport')}
-              </NeonButton>
-              <NeonButton href="/tools" variant="secondary">
-                {t('tools.detail.browseTools')}
-              </NeonButton>
+            <div className="flex flex-wrap justify-center gap-3 flex-shrink-0">
+              <Cta icon={<ExternalLink />} onClick={() => setSupportOpen(true)}>{t('tools.detail.contactSupport')}</Cta>
+              <Cta to="/tools" arrow>{t('tools.detail.browseTools')}</Cta>
             </div>
           </GlassCard>
         </motion.section>
