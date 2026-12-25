@@ -69,6 +69,7 @@ export interface PaymentRefundedEvent {
   provider: Provider;
   providerEventId: string;
   providerPaymentId: string;
+  reason: 'refund' | 'dispute';       // full refund, or a payment dispute that isn't won
 }
 
 export type InternalEvent =

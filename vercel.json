@@ -30,6 +30,10 @@
   ],
   "crons": [
     {
+      "path": "/api/check-refunds",
+      "schedule": "0 6 * * 1"
+    },
+    {
       "path": "/api/weekly-summary",
       "schedule": "0 7 * * 1"
     }

@@ -67,29 +67,36 @@ interface GumroadSale {
   quantity?: number;
   recurrence?: string;          // 'monthly' | 'quarterly' | 'biannually' | 'yearly'
   subscription_id?: string;
-  refunded?: boolean;
+  refunded?: boolean;           // true only when ALL the money was returned
+  partially_refunded?: boolean;
   disputed?: boolean;
+  dispute_won?: boolean;
   sale_id?: string;
 }
 
-// Verify the sale is real by fetching it from Gumroad's API.
-async function verifySaleWithGumroad(saleId: string): Promise<GumroadSale | null> {
+// Was all the money returned? A partial refund leaves the key working.
+// Same rule as saleMoneyReturned() in functions/server/index.tsx: keep both alike.
+function moneyReturned(sale: GumroadSale): 'refund' | 'dispute' | null {
+  const yes = (v: unknown) => v === true || v === 'true';
+  if (yes(sale.refunded) && !yes(sale.partially_refunded)) return 'refund';
+  if (yes(sale.disputed) && !yes(sale.dispute_won)) return 'dispute';
+  return null;
+}
+
+// Read a sale back from Gumroad. null = Gumroad has no such sale. Throws when
+// Gumroad can't be read, so the webhook answers 500 and Gumroad sends it again.
+async function readSale(saleId: string): Promise<GumroadSale | null> {
   const token = Deno.env.get('GUMROAD_ACCESS_TOKEN');
-  if (!token) {
-    console.error('[gumroad] GUMROAD_ACCESS_TOKEN not set — cannot verify sale');
-    return null;
-  }
-  try {
-    const res = await fetch(`https://api.gumroad.com/v2/sales/${saleId}`, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    if (!res.ok) return null;
-    const data = await res.json();
-    return data.success ? (data.sale as GumroadSale) : null;
-  } catch (e) {
-    console.error('[gumroad] sale verification error:', e);
-    return null;
-  }
+  if (!token) throw new Error('GUMROAD_ACCESS_TOKEN not set');
+  const res = await fetch(`https://api.gumroad.com/v2/sales/${encodeURIComponent(saleId)}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`Gumroad answered ${res.status}`);
+  const data = await res.json();
+  if (data.success && data.sale) return data.sale as GumroadSale;
+  if (/not found/i.test(String(data.message ?? ''))) return null;
+  throw new Error('Gumroad could not read the sale');
 }
 
 // Subscription expiry from Gumroad recurrence + a 2-day grace buffer. Gumroad
@@ -164,14 +171,21 @@ export const gumroadAdapter = async (ctx: AdapterContext): Promise<InternalEvent
   const resourceName = (body.resource_name as string) ?? 'sale';
 
   // ── Refund / dispute → payment.refunded ─────────────────────────────────────
+  // Gumroad sends "refund" for partial refunds too, so the message only tells us
+  // to look: the sale itself says whether all the money was returned.
   const refunded = body.refunded === 'true' || body.refunded === true;
   const disputed = body.disputed === 'true' || body.disputed === true;
-  if (refunded || disputed) {
+  if (refunded || disputed || ['refund', 'dispute', 'dispute_won'].includes(resourceName)) {
+    if (!saleId) return null;
+    const current = testMode ? (body as GumroadSale) : await readSale(saleId);
+    const reason = current ? moneyReturned(current) : null;
+    if (!reason) return null; // partial refund, dispute won, or unknown sale
     return {
       type: 'payment.refunded',
       provider: 'gumroad',
-      providerEventId: `${saleId}:refund`,
+      providerEventId: `${saleId}:${reason}`,
       providerPaymentId: saleId,
+      reason,
     };
   }
 
@@ -204,13 +218,15 @@ export const gumroadAdapter = async (ctx: AdapterContext): Promise<InternalEvent
     sale = body as GumroadSale; // trust the payload in test mode
   } else {
     if (!saleId) return null;
-    const verified = await verifySaleWithGumroad(saleId);
-    if (!verified) {
-      // Caller logs webhook.failed. Returning null = ignore (don't create license).
-      return null;
-    }
+    // If the sale can't be confirmed, throw: the webhook answers 500 and Gumroad
+    // sends it again. Ignoring it here would leave a paying customer without a key.
+    const verified = await readSale(saleId);
+    if (!verified) throw new Error('Gumroad has no such sale');
     sale = verified;
   }
+
+  // Messages can arrive out of order: no key for a sale that was already refunded.
+  if (moneyReturned(sale)) return null;
 
   // Real Gumroad sends BOTH `permalink` (clean slug, e.g. "data-automator") and
   // `product_permalink` (full URL, e.g. "https://fastoosh.gumroad.com/l/data-automator").

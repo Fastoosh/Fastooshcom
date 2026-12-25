@@ -251,9 +251,20 @@ async function handlePaymentRefunded(
 ): Promise<{ ok: boolean; detail?: string }> {
   const license = await getLicenseByPayment(event.provider, event.providerPaymentId);
   if (!license) return { ok: true, detail: 'no_matching_license' };
+  if (license.status === 'revoked') return { ok: true, detail: 'already_revoked' };
+  if (await restoredAfterRefund(license.id)) return { ok: true, detail: 'kept_by_admin' };
 
-  await updateLicense(license.id, { status: 'revoked' });
-  await addToDenylist(license.license_key, 'refund');
+  await addToDenylist(license.license_key, event.reason);
+  // Only the call that really changes the status goes on to log and email, so a
+  // repeated message (or the weekly check at the same moment) can't email twice.
+  const { data: changed, error } = await supabase
+    .from('licenses')
+    .update({ status: 'revoked' })
+    .eq('id', license.id)
+    .neq('status', 'revoked')
+    .select('id');
+  if (error) throw error;
+  if (!changed?.length) return { ok: true, detail: 'already_revoked' };
 
   await logEvent({
     licenseId: license.id,
@@ -261,6 +272,7 @@ async function handlePaymentRefunded(
     eventType: 'license.refunded',
     provider: event.provider,
     providerEventId: event.providerEventId,
+    payload: { reason: event.reason },
   });
 
   const { data: cust } = await supabase
@@ -269,7 +281,21 @@ async function handlePaymentRefunded(
     .eq('id', license.customer_id)
     .maybeSingle();
   if (cust?.email) {
-    await sendEmail(cust.email, buildRevokedEmail({ productName: productName(license.product_id), reason: 'refund' }));
+    await sendEmail(cust.email, buildRevokedEmail({ productName: productName(license.product_id), reason: event.reason === 'dispute' ? 'payment dispute' : 'refund' }));
   }
   return { ok: true, detail: 'refunded_revoked' };
+}
+
+// The admin turned the key back on after a refund cancelled it: respect that.
+async function restoredAfterRefund(licenseId: string): Promise<boolean> {
+  const { data, error } = await supabase
+    .from('license_events')
+    .select('event_type')
+    .eq('license_id', licenseId)
+    .in('event_type', ['license.refunded', 'license.unrevoked'])
+    .order('created_at', { ascending: true });
+  if (error) throw error;
+  const types = (data ?? []).map((e: { event_type: string }) => e.event_type);
+  const first = types.indexOf('license.refunded');
+  return first >= 0 && types.indexOf('license.unrevoked', first) > first;
 }

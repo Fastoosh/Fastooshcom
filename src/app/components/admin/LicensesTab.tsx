@@ -11,6 +11,7 @@ import {
 import { projectId, publicAnonKey } from '/utils/supabase/info';
 import { PersonLink } from './PersonPanel';
 import { downloadCSV } from './adminShared';
+import { RefundsCard } from './RefundsCard';
 import { Download } from 'lucide-react';
 
 const API_BASE = `https://${projectId}.supabase.co/functions/v1/make-server-e07959ec`;
@@ -219,6 +220,8 @@ export function LicensesTab() {
           </div>
         </div>
       </GlassCard>
+
+      <RefundsCard apiBase={API_BASE} headers={getAuthHeaders} onCancelled={load} />
 
       {/* Table */}
       <GlassCard className="p-0 overflow-hidden">

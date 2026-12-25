@@ -143,23 +143,32 @@ app.post(`${PREFIX}/webhook/gumroad/:secret`, async (c) => {
   try {
     const event = await gumroadAdapter({ body, headers: c.req.raw.headers, testMode });
 
-    // null = intentionally ignored (free tier, unconfigured product, unverified sale).
+    // null = intentionally ignored (free tier, unconfigured product, partial refund).
     if (!event) {
       await logEvent({
         eventType: 'webhook.processed',
         provider: 'gumroad',
-        providerEventId: (body.sale_id as string) ?? undefined,
+        // A refund message must not mark the sale itself as handled, or a sale
+        // message arriving after it would be skipped as a duplicate.
+        providerEventId: body.sale_id
+          ? (body.resource_name && body.resource_name !== 'sale' ? `${body.sale_id}:${body.resource_name}:ignored` : body.sale_id as string)
+          : undefined,
         payload: { result: 'ignored' },
       });
       return c.json({ ok: true, ignored: true }, 200);
     }
 
     // Idempotency: skip if we already processed this providerEventId.
-    if (await alreadyProcessed('gumroad', event.providerEventId)) {
+    // Refunds are not skipped here: their handler changes nothing the second time,
+    // and it must run again if the first message came before the license existed.
+    if (event.type !== 'payment.refunded' && await alreadyProcessed('gumroad', event.providerEventId)) {
       return c.json({ ok: true, duplicate: true }, 200);
     }
 
     const result = await dispatchEvent(event);
+    // Not saved (e.g. database error): fail, so it isn't marked as handled and
+    // Gumroad sends it again.
+    if (!result.ok) throw new Error(result.detail ?? 'event not saved');
 
     await logEvent({
       eventType: 'webhook.processed',

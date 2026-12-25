@@ -4530,6 +4530,184 @@ app.post("/make-server-e07959ec/admin/licenses/create", requireAuth, async (c) =
   }
 });
 
+// ========== REFUNDS (Gumroad → cancel the FSTH key) ==========
+// Two ways a refund reaches us: Gumroad's "refund"/"dispute" messages (handled by
+// make-server-license as they happen) and this check, once a week or on demand,
+// which catches anything missed. Only a FULL refund, or a dispute that isn't won,
+// cancels a key.
+
+const REFUND_CHECK_KEY = 'refund_check:last';
+const REFUND_MESSAGES = ['refund', 'dispute'];
+
+// Same rule as moneyReturned() in make-server-license/lib/providers/gumroad.ts: keep both alike.
+function saleMoneyReturned(s: any): 'refund' | 'dispute' | null {
+  if (s?.refunded === true && s?.partially_refunded !== true) return 'refund';
+  if (s?.disputed === true && s?.dispute_won !== true) return 'dispute';
+  return null;
+}
+
+// One call to Gumroad, never cached. Throws a sentence the admin can read.
+async function gumroadCall(path: string, init: RequestInit = {}): Promise<any> {
+  const token = Deno.env.get('GUMROAD_ACCESS_TOKEN');
+  if (!token) throw new Error('GUMROAD_ACCESS_TOKEN is not set in Supabase.');
+  const res = await fetch(`https://api.gumroad.com${path}`, {
+    ...init, cache: 'no-store',
+    headers: { ...(init.headers ?? {}), Authorization: `Bearer ${token}` },
+  });
+  if (res.status === 401 || res.status === 403) throw new Error('Gumroad refused the access token. It needs the "view_sales" permission.');
+  const json = await res.json().catch(() => null);
+  if (res.status === 404 || (json && !json.success && /not found/i.test(String(json.message ?? '')))) return null;
+  if (!res.ok || !json?.success) throw new Error(`Gumroad could not be read (${res.status}). Try again in a few minutes.`);
+  return json;
+}
+
+// Fresh sales for these ids: walk the list (newest first) until all are found,
+// then ask for the few still missing one by one.
+async function gumroadSalesById(ids: string[]): Promise<Map<string, any>> {
+  const wanted = new Set(ids);
+  const found = new Map<string, any>();
+  let path: string | null = '/v2/sales';
+  for (let page = 0; path && found.size < wanted.size && page < 60; page++) {
+    const json: any = await gumroadCall(path);
+    if (!json) break;
+    for (const s of json.sales ?? []) if (wanted.has(s.id)) found.set(s.id, s);
+    path = json.next_page_url ?? null;
+  }
+  for (const id of ids.filter(i => !found.has(i)).slice(0, 50)) {
+    const json = await gumroadCall(`/v2/sales/${encodeURIComponent(id)}`);
+    if (json?.sale) found.set(id, json.sale);
+  }
+  return found;
+}
+
+async function runRefundCheck(trigger: 'weekly' | 'manual') {
+  const result = {
+    at: new Date().toISOString(), trigger, ok: false, error: null as string | null,
+    checked: 0, cancelled: [] as { email: string; reason: string }[],
+    partial: 0, kept: 0, notFound: 0,
+  };
+  try {
+    const licenses: any[] = [];
+    for (let from = 0; ; from += 500) {
+      const { data, error } = await supabase.from('licenses')
+        .select('*, license_customers(email)')
+        .eq('provider', 'gumroad').neq('status', 'revoked').not('provider_payment_id', 'is', null)
+        .order('id').range(from, from + 499);
+      if (error) throw new Error(error.message);
+      licenses.push(...(data ?? []));
+      if ((data ?? []).length < 500) break;
+    }
+    const sales = licenses.length
+      ? await gumroadSalesById([...new Set(licenses.map(l => String(l.provider_payment_id)))])
+      : new Map<string, any>();
+
+    for (const license of licenses) {
+      const sale = sales.get(license.provider_payment_id);
+      if (!sale) { result.notFound++; continue; }
+      result.checked++;
+      const reason = saleMoneyReturned(sale);
+      if (!reason) { if (sale.partially_refunded === true) result.partial++; continue; }
+
+      // Turned back on by the admin after a refund cancelled it: leave it on.
+      const { data: events, error: evErr } = await supabase.from('license_events').select('event_type')
+        .eq('license_id', license.id).in('event_type', ['license.refunded', 'license.unrevoked'])
+        .order('created_at', { ascending: true });
+      if (evErr) throw new Error(evErr.message);
+      const types = (events ?? []).map((e: any) => e.event_type);
+      const first = types.indexOf('license.refunded');
+      if (first >= 0 && types.indexOf('license.unrevoked', first) > first) { result.kept++; continue; }
+
+      const { error: denyErr } = await supabase.from('denylist')
+        .upsert({ license_key: license.license_key, reason }, { onConflict: 'license_key' });
+      if (denyErr) throw new Error(denyErr.message);
+      // Only the call that really changes the status logs and emails.
+      const { data: changed, error: upErr } = await supabase.from('licenses')
+        .update({ status: 'revoked' }).eq('id', license.id).neq('status', 'revoked').select('id');
+      if (upErr) throw new Error(upErr.message);
+      if (!changed?.length) continue;
+      await supabase.from('license_events').insert({
+        license_id: license.id, customer_id: license.customer_id, event_type: 'license.refunded',
+        provider: 'gumroad', provider_event_id: `${license.provider_payment_id}:${reason}`,
+        payload: { reason, found_by: `${trigger}_check` },
+      });
+      const email = license.license_customers?.email ?? '';
+      result.cancelled.push({ email, reason });
+      if (email) await sendLicenseEmail(email, licenseRevokedEmail({
+        productName: licenseProductName(license.product_id), reason: reason === 'dispute' ? 'payment dispute' : 'refund',
+      }));
+    }
+    result.ok = true;
+  } catch (e) {
+    result.error = e instanceof Error ? e.message : String(e);
+    console.log('[refund check] Error:', result.error);
+  }
+  await kv.set(REFUND_CHECK_KEY, result);
+  return result;
+}
+
+// The address holds the webhook secret: it must never be sent to the browser.
+function refundMessagesUrl(): string {
+  const secret = Deno.env.get('GUMROAD_PING_SECRET');
+  if (!secret) throw new Error('GUMROAD_PING_SECRET is not set in Supabase.');
+  return `${Deno.env.get('SUPABASE_URL')}/functions/v1/make-server-license/webhook/gumroad/${encodeURIComponent(secret)}`;
+}
+
+async function missingRefundMessages(): Promise<string[]> {
+  const url = refundMessagesUrl();
+  const lists = await Promise.all(REFUND_MESSAGES.map(n => gumroadCall(`/v2/resource_subscriptions?resource_name=${n}`)));
+  return REFUND_MESSAGES.filter((_, i) => !(lists[i]?.resource_subscriptions ?? []).some((s: any) => s.post_url === url));
+}
+
+// GET /admin/refunds/status — last check, and whether Gumroad sends us refunds.
+app.get("/make-server-e07959ec/admin/refunds/status", requireAuth, async (c) => {
+  try {
+    const last = (await kv.get(REFUND_CHECK_KEY)) ?? null;
+    let messagesOn: boolean | null = null, messagesError: string | null = null;
+    try { messagesOn = (await missingRefundMessages()).length === 0; }
+    catch (e) { messagesError = e instanceof Error ? e.message : String(e); }
+    return c.json({ success: true, data: { last, messagesOn, messagesError, weeklyReady: !!Deno.env.get('CRON_SECRET') } });
+  } catch (e) {
+    return c.json({ success: false, error: String(e) }, 500);
+  }
+});
+
+// POST /admin/refunds/check — look at every sale again, right now.
+app.post("/make-server-e07959ec/admin/refunds/check", requireAuth, async (c) => {
+  try {
+    const r = await runRefundCheck('manual');
+    return c.json({ success: r.ok, error: r.error ?? undefined, data: r }, r.ok ? 200 : 502);
+  } catch (e) {
+    return c.json({ success: false, error: String(e) }, 500);
+  }
+});
+
+// POST /admin/refunds/messages — ask Gumroad to send refunds and disputes.
+// Safe to press twice: only what is missing is added.
+app.post("/make-server-e07959ec/admin/refunds/messages", requireAuth, async (c) => {
+  try {
+    const post_url = refundMessagesUrl();
+    for (const resource_name of await missingRefundMessages()) {
+      const done = await gumroadCall('/v2/resource_subscriptions', { method: 'PUT', body: new URLSearchParams({ resource_name, post_url }) });
+      if (!done) throw new Error('Gumroad did not accept the request.');
+    }
+    return c.json({ success: true, data: { messagesOn: (await missingRefundMessages()).length === 0 } });
+  } catch (e) {
+    return c.json({ success: false, error: e instanceof Error ? e.message : String(e) }, 502);
+  }
+});
+
+// POST /cron/check-refunds — called every week by api/check-refunds.js.
+app.post('/make-server-e07959ec/cron/check-refunds', async (c) => {
+  const secret = Deno.env.get('CRON_SECRET') || '';
+  if (!secret || c.req.header('X-Cron-Secret') !== secret) return c.json({ success: false, error: 'Unauthorized' }, 401);
+  try {
+    const r = await runRefundCheck('weekly');
+    return c.json({ success: r.ok, error: r.error ?? undefined, data: { checked: r.checked, cancelled: r.cancelled.length } }, r.ok ? 200 : 502);
+  } catch (e) {
+    return c.json({ success: false, error: String(e) }, 500);
+  }
+});
+
 // ========== USER-FACING LICENSES (FSTH license server, JWT-authed) ==========
 // A logged-in user sees the FSTH licenses tied to THEIR account email — including
 // ones bought directly on Gumroad before they signed up (matched automatically by
