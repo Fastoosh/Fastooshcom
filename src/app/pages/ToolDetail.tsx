@@ -30,6 +30,7 @@ import { useTracker } from '../hooks/useTracker';
 import { useTranslation } from 'react-i18next';
 import { fetchTranslations, deepMergeTranslations, mergeCardNotes } from '../utils/translations';
 import { api } from '../utils/api';
+import { dateLocale } from '../utils/toolText';
 import { ToolPreview, hasToolPreview } from '../components/tools/ToolPreview';
 import { demoTexts, type DemoTexts } from '../utils/toolDemo';
 
@@ -373,7 +374,8 @@ function DemoPlayer({ url, toolId, toolName, toolSlug }: { url: string; toolId: 
           <button
             onClick={handlePlay}
             className="absolute inset-0 w-full h-full group focus:outline-none"
-            aria-label="Play demo"
+            data-play-demo
+            aria-label={t('tools.detail.watchDemo')}
           >
             {resolvedThumbnail ? (
               <img
@@ -485,7 +487,7 @@ function ComparisonModal({
   const handleCta = (v: ToolVersion) => {
     onClose();
     if (isVersionFree(v)) {
-      if (!user) { onSignInRequired('Sign in to download free tools.'); return; }
+      if (!user) { onSignInRequired(t('tools.ui.signInToDownload')); return; }
       onFreeDownload(v);
     } else {
       onBuyClick?.(v);
@@ -515,13 +517,13 @@ function ComparisonModal({
           {/* Header */}
           <div className="flex items-center justify-between px-5 sm:px-6 py-4 border-b border-white/8 shrink-0">
             <div>
-              <h3 className="text-base font-bold text-white">Compare all plans</h3>
+              <h3 className="text-base font-bold text-white">{t('tools.ui.comparePlans')}</h3>
               <p className="text-xs text-white/40 mt-0.5">{tool.name}</p>
             </div>
             <button
               onClick={onClose}
               className="p-2 rounded-lg hover:bg-white/8 text-white/40 hover:text-white/70 transition-colors"
-              aria-label="Close"
+              aria-label={t('tools.ui.close')}
             >
               <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
@@ -572,7 +574,7 @@ function ComparisonModal({
               <thead className="sticky top-0 bg-[#0d0d0f] z-10">
                 <tr className="border-b border-white/10">
                   <th className="text-left text-xs font-medium text-white/40 px-4 sm:px-6 py-3 min-w-[112px] sm:min-w-[180px]">
-                    Features
+                    {t('tools.ui.features')}
                   </th>
                   {versions.map(v => (
                     // Equal min-width across all version columns so paid Buy
@@ -586,7 +588,7 @@ function ComparisonModal({
                           style={{ backgroundColor: v.color || '#a855f7' }}
                         />
                         <span className="text-xs font-semibold text-white uppercase tracking-wide">
-                          {v.versionType}
+                          {isVersionFree(v) ? t('tools.free') : v.versionType}
                         </span>
                       </div>
                     </th>
@@ -676,7 +678,7 @@ function ComparisonModal({
                           <td key={v.id} className="px-1.5 sm:px-4 py-4 align-top">
                             <div className="flex flex-col items-center gap-2">
                               <div className="flex items-baseline gap-1">
-                                <span className="text-lg font-bold text-white leading-tight">{mainPrice}</span>
+                                <span className="text-lg font-bold text-white leading-tight">{free ? t('tools.free') : mainPrice}</span>
                                 {period && <span className="text-[10px] text-white/40">{period}</span>}
                               </div>
                               {/* Reserved slot — keeps Buy buttons at the same Y. */}
@@ -711,7 +713,7 @@ function ComparisonModal({
                                   full
                                   icon={isLifetimeColumn ? <InfinityIcon strokeWidth={2.5} /> : <PaidCtaIcon />}
                                   onClick={() => {
-                                    if (!user) { onClose(); onSignInRequired('Sign in to purchase and access your license key.'); return; }
+                                    if (!user) { onClose(); onSignInRequired(t('tools.ui.signInToBuy')); return; }
                                     onBuyClick?.(v);
                                     openGumroadCheckout(buildUrl());
                                   }}
@@ -846,7 +848,7 @@ function PricingCard({
 
 
   const buy = () => {
-    if (!user) { onSignInRequired('Sign in to purchase and access your license key.'); return; }
+    if (!user) { onSignInRequired(t('tools.ui.signInToBuy')); return; }
     onBuyClick?.(version);
     openGumroadCheckout(buildGumroadCheckoutUrl({ baseUrl: version.downloadUrl, email: user?.email, userId: user?.id, toolVersionId: version.id, sessionId }));
   };
@@ -1133,6 +1135,7 @@ function SectionLabel({ children }: { children: React.ReactNode }) {
 // ── ScreenshotCarousel ────────────────────────────────────────────────────────
 
 function ScreenshotCarousel({ screenshots }: { screenshots: string[] }) {
+  const { t } = useTranslation();
   const [emblaRef, emblaApi] = useEmblaCarousel({ loop: true, dragFree: false });
   const [current, setCurrent] = useState(0);
 
@@ -1189,7 +1192,7 @@ function ScreenshotCarousel({ screenshots }: { screenshots: string[] }) {
           flex items-center justify-center text-white/60
           hover:bg-black/80 hover:text-white opacity-0 group-hover:opacity-100
           transition-all duration-200"
-        aria-label="Previous screenshot"
+        aria-label={t('tools.ui.previousImage')}
       >
         <ChevronLeft className="w-4 h-4" />
       </button>
@@ -1200,7 +1203,7 @@ function ScreenshotCarousel({ screenshots }: { screenshots: string[] }) {
           flex items-center justify-center text-white/60
           hover:bg-black/80 hover:text-white opacity-0 group-hover:opacity-100
           transition-all duration-200"
-        aria-label="Next screenshot"
+        aria-label={t('tools.ui.nextImage')}
       >
         <ChevronRight className="w-4 h-4" />
       </button>
@@ -1296,7 +1299,7 @@ function FeaturesShowcase({
     if (isFree) {
       onFreeDownload(primaryVersion);
     } else {
-      if (!user) { onSignInRequired('Sign in to purchase and access your license key.'); return; }
+      if (!user) { onSignInRequired(t('tools.ui.signInToBuy')); return; }
       onBuyClick?.(primaryVersion);
       openGumroadCheckout(buildCheckoutUrl());
     }
@@ -1405,20 +1408,21 @@ function FeaturesShowcase({
 
 // ── VersionHistory ────────────────────────────────────────────────────────────
 
-const CHANGE_TYPE_CFG: Record<string, { label: string; color: string; bg: string; border: string; icon: React.ReactNode }> = {
-  new:      { label: 'New',      color: 'text-emerald-400', bg: 'bg-emerald-500/10', border: 'border-emerald-500/25', icon: <Sparkles className="w-2.5 h-2.5" /> },
-  fix:      { label: 'Fix',      color: 'text-blue-400',    bg: 'bg-blue-500/10',    border: 'border-blue-500/25',    icon: <Wrench className="w-2.5 h-2.5" /> },
-  improved: { label: 'Improved', color: 'text-purple-400',  bg: 'bg-purple-500/10',  border: 'border-purple-500/25',  icon: <Zap className="w-2.5 h-2.5" /> },
-  breaking: { label: 'Breaking', color: 'text-red-400',     bg: 'bg-red-500/10',     border: 'border-red-500/25',     icon: <AlertTriangle className="w-2.5 h-2.5" /> },
+const CHANGE_TYPE_CFG: Record<string, { color: string; bg: string; border: string; icon: React.ReactNode }> = {
+  new:      { color: 'text-emerald-400', bg: 'bg-emerald-500/10', border: 'border-emerald-500/25', icon: <Sparkles className="w-2.5 h-2.5" /> },
+  fix:      { color: 'text-blue-400',    bg: 'bg-blue-500/10',    border: 'border-blue-500/25',    icon: <Wrench className="w-2.5 h-2.5" /> },
+  improved: { color: 'text-purple-400',  bg: 'bg-purple-500/10',  border: 'border-purple-500/25',  icon: <Zap className="w-2.5 h-2.5" /> },
+  breaking: { color: 'text-red-400',     bg: 'bg-red-500/10',     border: 'border-red-500/25',     icon: <AlertTriangle className="w-2.5 h-2.5" /> },
 };
 
-const RELEASE_TYPE_CFG: Record<string, { label: string; color: string; bg: string; border: string }> = {
-  major: { label: 'Major', color: 'text-red-300',   bg: 'bg-red-500/10',   border: 'border-red-500/25' },
-  minor: { label: 'Minor', color: 'text-amber-300', bg: 'bg-amber-500/10', border: 'border-amber-500/25' },
-  patch: { label: 'Patch', color: 'text-blue-300',  bg: 'bg-blue-500/10',  border: 'border-blue-500/25' },
+const RELEASE_TYPE_CFG: Record<string, { color: string; bg: string; border: string }> = {
+  major: { color: 'text-red-300',   bg: 'bg-red-500/10',   border: 'border-red-500/25' },
+  minor: { color: 'text-amber-300', bg: 'bg-amber-500/10', border: 'border-amber-500/25' },
+  patch: { color: 'text-blue-300',  bg: 'bg-blue-500/10',  border: 'border-blue-500/25' },
 };
 
 function VersionHistory({ changelog }: { changelog: any[] }) {
+  const { t, i18n } = useTranslation();
   const INITIAL_SHOW = 3;
   const [showAll, setShowAll] = useState(false);
   const [expandedVersions, setExpandedVersions] = useState<Set<string>>(
@@ -1442,7 +1446,7 @@ function VersionHistory({ changelog }: { changelog: any[] }) {
       viewport={{ once: true }}
       className="mb-20"
     >
-      <SectionLabel>Version History</SectionLabel>
+      <SectionLabel>{t('tools.ui.versionHistory')}</SectionLabel>
 
       <div className="space-y-2">
         {visible.map((entry: any, idx: number) => {
@@ -1463,31 +1467,31 @@ function VersionHistory({ changelog }: { changelog: any[] }) {
               {/* Header row */}
               <button
                 onClick={() => toggle(entry.version)}
-                className="w-full flex items-center gap-3 px-5 py-4 text-left hover:bg-white/2 transition-colors"
+                className="w-full flex items-center gap-3 px-5 py-4 text-start hover:bg-white/2 transition-colors"
               >
                 {/* Version pill */}
                 <span className={`font-mono text-xs font-bold px-2.5 py-1 rounded-full border shrink-0
                   ${isLatest ? 'bg-purple-500/15 border-purple-400/30 text-purple-300' : 'bg-white/5 border-white/12 text-white/55'}`}>
                   v{entry.version}
                   {isLatest && (
-                    <span className="ml-1.5 text-[9px] tracking-widest uppercase text-purple-400/70">latest</span>
+                    <span className="ms-1.5 text-[9px] tracking-widest uppercase text-purple-400/70">{t('tools.ui.latest')}</span>
                   )}
                 </span>
 
                 {/* Release type badge */}
                 <span className={`hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-widest border shrink-0
                   ${relCfg.bg} ${relCfg.border} ${relCfg.color}`}>
-                  {relCfg.label}
+                  {t(`tools.ui.release.${RELEASE_TYPE_CFG[entry.type] ? entry.type : 'patch'}`)}
                 </span>
 
                 {/* Title + date */}
-                <div className="flex-1 min-w-0 text-left">
+                <div className="flex-1 min-w-0 text-start">
                   {entry.title && (
                     <span className="block text-white/75 text-sm font-medium truncate">{entry.title}</span>
                   )}
                   <span className="text-white/30 text-xs">
-                    {new Date(entry.releaseDate).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })}
-                    {entry.changes?.length > 0 && ` · ${entry.changes.length} change${entry.changes.length !== 1 ? 's' : ''}`}
+                    {new Date(entry.releaseDate).toLocaleDateString(dateLocale(i18n.language), { year: 'numeric', month: 'long', day: 'numeric' })}
+                    {entry.changes?.length > 0 && ` · ${t('tools.ui.changes', { count: entry.changes.length })}`}
                   </span>
                 </div>
 
@@ -1514,7 +1518,7 @@ function VersionHistory({ changelog }: { changelog: any[] }) {
                           <div key={ci} className="flex items-start gap-2.5">
                             <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 mt-0.5 border ${cfg.bg} ${cfg.border} ${cfg.color}`}>
                               {cfg.icon}
-                              {cfg.label}
+                              {t(`tools.ui.change.${CHANGE_TYPE_CFG[change.type] ? change.type : 'new'}`)}
                             </span>
                             <span className="text-white/55 text-sm leading-relaxed">{change.description}</span>
                           </div>
@@ -1537,9 +1541,9 @@ function VersionHistory({ changelog }: { changelog: any[] }) {
             className="inline-flex items-center gap-1.5 text-sm text-white/35 hover:text-white/65 transition-colors"
           >
             {showAll ? (
-              <><ChevronUp className="w-4 h-4" /> Show fewer releases</>
+              <><ChevronUp className="w-4 h-4" /> {t('tools.ui.showFewer')}</>
             ) : (
-              <><ChevronDown className="w-4 h-4" /> Show {changelog.length - INITIAL_SHOW} older release{changelog.length - INITIAL_SHOW !== 1 ? 's' : ''}</>
+              <><ChevronDown className="w-4 h-4" /> {t('tools.ui.showOlder', { count: changelog.length - INITIAL_SHOW })}</>
             )}
           </button>
         </div>
@@ -1762,12 +1766,12 @@ export function ToolDetail() {
       fresh = true;
       if (!showTool(lang, result.data, settingsData?.data?.toolStatuses, trans, categoryTrans)) {
         setTool(null);
-        setError('Tool not found');
+        setError(t('tools.ui.toolNotFound'));
       }
     } catch (err) {
       console.error(err);
       // The saved copy stays on screen if it is there.
-      if (!shown && id === loadId.current) setError('Failed to load tool');
+      if (!shown && id === loadId.current) setError(t('tools.ui.loadFailed'));
     } finally {
       if (id === loadId.current) setLoading(false);
     }
@@ -1831,7 +1835,7 @@ export function ToolDetail() {
   useEffect(() => {
     if (reviewParamHandled.current || !tool) return;
     if (new URLSearchParams(window.location.search).get('review') !== '1') return;
-    if (!user) { openAuthModal('Sign in to write your review'); return; }
+    if (!user) { openAuthModal(t('tools.ui.signInToReview')); return; }
     if (myReview === null) return; // still checking eligibility
     reviewParamHandled.current = true;
     if (myReview.licensed) setReviewModalOpen(true);
@@ -1875,7 +1879,7 @@ export function ToolDetail() {
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center">
-        <div className="text-white/30 text-sm animate-pulse">Loading…</div>
+        <div className="text-white/30 text-sm animate-pulse">{t('tools.ui.loading')}</div>
       </div>
     );
   }
@@ -1883,8 +1887,8 @@ export function ToolDetail() {
   if (error || !tool) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center gap-4 px-6">
-        <p className="text-white/50">{error || 'Tool not found'}</p>
-        <NeonButton href="/tools"><ArrowLeft className="w-4 h-4 mr-2 rtl:mr-0 rtl:ml-2 rtl:rotate-180" />Back to Tools</NeonButton>
+        <p className="text-white/50">{error || t('tools.ui.toolNotFound')}</p>
+        <NeonButton href="/tools"><ArrowLeft className="w-4 h-4 mr-2 rtl:mr-0 rtl:ml-2 rtl:rotate-180" />{t('tools.detail.backToTools')}</NeonButton>
       </div>
     );
   }
@@ -1953,7 +1957,7 @@ export function ToolDetail() {
           {tool.featured && (
             <span className="px-2.5 py-1 text-[11px] font-bold tracking-widest uppercase rounded-full
               border border-purple-500/40 text-purple-300 bg-purple-500/10 flex items-center gap-1 rtl:flex-row-reverse">
-              <Star className="w-2.5 h-2.5 fill-current" />Featured
+              <Star className="w-2.5 h-2.5 fill-current" />{t('tools.statuses.Featured')}
             </span>
           )}
         </motion.div>
@@ -2024,14 +2028,14 @@ export function ToolDetail() {
                   onClick={() => {
                     const demoSection = document.getElementById('demo-section');
                     demoSection?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                    demoSection?.querySelector<HTMLButtonElement>('button[aria-label="Play demo"]')?.click();
+                    demoSection?.querySelector<HTMLButtonElement>('button[data-play-demo]')?.click();
                   }}
                 >
                   {t('tools.detail.watchDemo')}
                 </Cta>
               )}
               {guideExists && tool.slug && (
-                <Cta size="lg" icon={<BookOpen />} to={`/tools/${tool.slug}/guide`}>User Guide</Cta>
+                <Cta size="lg" icon={<BookOpen />} to={`/tools/${tool.slug}/guide`}>{t('tools.ui.userGuide')}</Cta>
               )}
             </div>
           </div>
@@ -2142,7 +2146,7 @@ export function ToolDetail() {
             {tool.versions.length > 1 && (
               <div className="flex justify-center mt-8">
                 <Cta size="sm" icon={<ArrowLeftRight />} onClick={() => setCompareOpen(true)}>
-                  {t('tools.detail.seeFullComparison', { defaultValue: 'See full comparison' })}
+                  {t('tools.ui.seeFullComparison')}
                 </Cta>
               </div>
             )}
@@ -2343,7 +2347,7 @@ export function ToolDetail() {
                       <Star key={n} className={`w-4 h-4 ${n <= Math.round(avg) ? 'text-yellow-400 fill-yellow-400' : 'text-white/15'}`} />
                     ))}
                   </div>
-                  <p className="text-white/35 text-xs mt-1">{reviews.length} review{reviews.length !== 1 ? 's' : ''}</p>
+                  <p className="text-white/35 text-xs mt-1">{t('tools.ui.reviewCount', { count: reviews.length })}</p>
                 </div>
 
                 {/* Distribution bars */}
@@ -2394,7 +2398,7 @@ export function ToolDetail() {
                           "{review.comment}"
                         </p>
                       ) : (
-                        <p className="text-white/25 text-sm italic flex-1">No written review.</p>
+                        <p className="text-white/25 text-sm italic flex-1">{t('tools.ui.noWrittenReview')}</p>
                       )}
 
                       {/* Author */}
@@ -2405,23 +2409,23 @@ export function ToolDetail() {
                           </span>
                         </div>
                         <div className="min-w-0">
-                          <p className="text-white/60 text-xs font-semibold truncate">{review.userName || 'Anonymous'}</p>
+                          <p className="text-white/60 text-xs font-semibold truncate">{review.userName || t('tools.ui.anonymous')}</p>
                           <p className="text-white/25 text-[10px]">
                             {review.updatedAt
-                              ? new Date(review.updatedAt).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })
+                              ? new Date(review.updatedAt).toLocaleDateString(dateLocale(i18n.language), { month: 'short', year: 'numeric' })
                               : ''}
                           </p>
                         </div>
                         {/* Verified badge */}
                         <span className="ml-auto rtl:ml-0 rtl:mr-auto flex-shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/10 border border-emerald-500/20 text-emerald-400">
-                          ✓ Verified
+                          ✓ {t('tools.ui.verified')}
                         </span>
                       </div>
 
                       {/* Public reply from Fastoosh */}
                       {review.reply?.text && (
                         <div className="mt-3 rounded-lg bg-purple-500/8 border border-purple-500/20 px-3 py-2.5">
-                          <p className="text-[11px] font-semibold text-purple-300 mb-1">Response from Fastoosh</p>
+                          <p className="text-[11px] font-semibold text-purple-300 mb-1">{t('tools.ui.reply')}</p>
                           <p className="text-white/60 text-xs leading-relaxed whitespace-pre-line">{review.reply.text}</p>
                         </div>
                       )}

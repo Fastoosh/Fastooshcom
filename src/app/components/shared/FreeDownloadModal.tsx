@@ -6,6 +6,8 @@ import {
   X, Mail, AlertCircle, CheckCircle, Loader2, Download,
   RotateCcw, KeyRound,
 } from 'lucide-react';
+import { Trans, useTranslation } from 'react-i18next';
+import { serverError } from '../../utils/toolText';
 import { GlassCard } from './GlassCard';
 import { Cta } from './Cta';
 import { projectId, publicAnonKey } from '/utils/supabase/info';
@@ -32,6 +34,7 @@ export function FreeDownloadModal({
   toolVersionId,
   onClose,
 }: FreeDownloadModalProps) {
+  const { t } = useTranslation();
   const { track } = useTracker();
 
   // ── Step 1: email ────────────────────────────────────────────────────────
@@ -76,11 +79,11 @@ export function FreeDownloadModal({
     e.preventDefault();
     setError('');
     if (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      setError('Please enter a valid email address');
+      setError(t('tools.ui.errors.email'));
       return;
     }
     if (!acceptedTerms) {
-      setError('Please accept the Terms of Service to continue');
+      setError(t('tools.ui.errors.terms'));
       return;
     }
 
@@ -92,10 +95,10 @@ export function FreeDownloadModal({
         body:    JSON.stringify({ email: email.trim().toLowerCase(), toolVersionId, toolName, toolSlug, attribution: getAttribution() }),
       });
       const data = await res.json();
-      if (!data.success) throw new Error(data.error || 'Failed to send code');
+      if (!data.success) throw new Error(data.error);
       setStep('otp');
     } catch (err: any) {
-      setError(err.message || 'Something went wrong. Please try again.');
+      setError(serverError(err.message));
     } finally {
       setLoading(false);
     }
@@ -114,10 +117,10 @@ export function FreeDownloadModal({
         body:    JSON.stringify({ email: email.trim().toLowerCase(), toolVersionId, toolName, toolSlug, attribution: getAttribution() }),
       });
       const data = await res.json();
-      if (!data.success) throw new Error(data.error || 'Failed to resend code');
+      if (!data.success) throw new Error(data.error);
       startResendCooldown();
     } catch (err: any) {
-      setError(err.message || 'Could not resend code. Try again.');
+      setError(serverError(err.message, 'tools.ui.errors.resend'));
     } finally {
       setLoading(false);
     }
@@ -129,7 +132,7 @@ export function FreeDownloadModal({
     setError('');
     const clean = otp.replace(/\s/g, '');
     if (clean.length !== OTP_LENGTH) {
-      setError(`Please enter the full ${OTP_LENGTH}-digit code`);
+      setError(t('tools.ui.errors.fullCode', { n: OTP_LENGTH }));
       return;
     }
 
@@ -145,11 +148,11 @@ export function FreeDownloadModal({
       if (data.expired || data.tooMany) {
         setStep('email');
         setOtp('');
-        setError(data.error || 'Please request a new code.');
+        setError(serverError(data.error, 'tools.ui.errors.newCode'));
         return;
       }
       if (!data.success) {
-        setError(data.error || 'Incorrect code. Please try again.');
+        setError(serverError(data.error, 'tools.ui.errors.wrongCode'));
         return;
       }
 
@@ -161,7 +164,7 @@ export function FreeDownloadModal({
         window.location.href = data.downloadUrl;
       }
     } catch (err: any) {
-      setError(err.message || 'Something went wrong. Please try again.');
+      setError(serverError(err.message));
     } finally {
       setLoading(false);
     }
@@ -211,7 +214,7 @@ export function FreeDownloadModal({
             {/* Close */}
             <button onClick={onClose}
               className="absolute top-4 right-4 z-10 text-white/25 hover:text-white transition-colors"
-              aria-label="Close">
+              aria-label={t('tools.ui.close')}>
               <X className="w-5 h-5" />
             </button>
 
@@ -251,28 +254,25 @@ export function FreeDownloadModal({
               <AnimatePresence mode="wait">
                 {step === 'done' ? (
                   <motion.div key="h-done" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}>
-                    <h2 className="text-xl font-bold text-white mb-1">Download started!</h2>
+                    <h2 className="text-xl font-bold text-white mb-1">{t('tools.ui.download.started')}</h2>
                     <p className="text-white/40 text-xs leading-relaxed">
-                      Your file{' '}<span className="text-white/65 font-medium">{toolName}</span>{' '}
-                      is downloading. Check your browser's download bar.
+                      <Trans i18nKey="tools.ui.download.startedText" values={{ tool: toolName }} components={{ b: <span className="text-white/65 font-medium" /> }} />
                     </p>
                   </motion.div>
                 ) : step === 'otp' ? (
                   <motion.div key="h-otp" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}>
-                    <h2 className="text-xl font-bold text-white mb-1">Check your inbox</h2>
+                    <h2 className="text-xl font-bold text-white mb-1">{t('tools.ui.download.inbox')}</h2>
                     <p className="text-white/40 text-xs leading-relaxed">
-                      We sent a 6-digit code to{' '}
-                      <span className="text-white/65 font-medium">{email}</span>.
-                      <br />Enter it below to start your download.
+                      <Trans i18nKey="tools.ui.download.sent" values={{ email }} components={{ b: <span className="text-white/65 font-medium" dir="ltr" /> }} />
+                      <br />{t('tools.ui.download.enter')}
                     </p>
                   </motion.div>
                 ) : (
                   <motion.div key="h-email" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}>
-                    <h2 className="text-xl font-bold text-white mb-1">Get Free Download</h2>
+                    <h2 className="text-xl font-bold text-white mb-1">{t('tools.ui.download.title')}</h2>
                     <p className="text-white/40 text-xs leading-relaxed">
-                      Enter your email — we'll send you a code to verify and download{' '}
-                      <span className="text-white/65 font-medium">{toolName}</span>.
-                      <br />No spam, ever.
+                      <Trans i18nKey="tools.ui.download.intro" values={{ tool: toolName }} components={{ b: <span className="text-white/65 font-medium" /> }} />
+                      <br />{t('tools.ui.download.noSpam')}
                     </p>
                   </motion.div>
                 )}
@@ -290,14 +290,14 @@ export function FreeDownloadModal({
                     className="space-y-3 pt-1"
                   >
                     {downloadUrl && (
-                      <Cta tone="go" full icon={<Download />} download={downloadUrl}>Download again</Cta>
+                      <Cta tone="go" full icon={<Download />} download={downloadUrl}>{t('tools.ui.download.again')}</Cta>
                     )}
                     <button
                       onClick={onClose}
                       className="w-full py-2.5 rounded-xl border border-white/10 text-white/50
                         hover:text-white hover:border-white/20 text-sm transition-colors"
                     >
-                      Close
+                      {t('tools.ui.close')}
                     </button>
                   </motion.div>
                 )}
@@ -342,8 +342,8 @@ export function FreeDownloadModal({
 
                     <Cta tone="go" full type="submit" disabled={loading || otp.length < OTP_LENGTH} icon={loading ? undefined : <Download />}>
                       {loading
-                        ? <span className="inline-flex items-center gap-2"><Loader2 className="animate-spin" />Verifying…</span>
-                        : 'Verify & Download'}
+                        ? <span className="inline-flex items-center gap-2"><Loader2 className="animate-spin" />{t('tools.ui.download.verifying')}</span>
+                        : t('tools.ui.download.verify')}
                     </Cta>
 
                     {/* Resend */}
@@ -353,7 +353,7 @@ export function FreeDownloadModal({
                         onClick={() => { setStep('email'); setError(''); setOtp(''); }}
                         className="text-xs text-white/30 hover:text-white/60 transition-colors flex items-center gap-1"
                       >
-                        <Mail className="w-3 h-3" /> Change email
+                        <Mail className="w-3 h-3" /> {t('tools.ui.download.changeEmail')}
                       </button>
                       <button
                         type="button"
@@ -364,7 +364,7 @@ export function FreeDownloadModal({
                           text-white/40 hover:text-white/70 enabled:text-violet-400"
                       >
                         <RotateCcw className="w-3 h-3" />
-                        {resendLeft > 0 ? `Resend in ${resendLeft}s` : 'Resend code'}
+                        {resendLeft > 0 ? t('tools.ui.download.resendIn', { s: resendLeft }) : t('tools.ui.download.resend')}
                       </button>
                     </div>
                   </motion.form>
@@ -413,36 +413,21 @@ export function FreeDownloadModal({
                           focus:ring-2 focus:ring-emerald-500/30 focus:ring-offset-0 cursor-pointer"
                       />
                       <span className="text-xs text-white/50 group-hover:text-white/70 transition-colors leading-relaxed">
-                        I agree to the{' '}
-                        <Link 
-                          to="/terms" 
-                          target="_blank" 
-                          className="text-emerald-400 hover:text-emerald-300 underline"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          Terms of Service
-                        </Link>
-                        {' '}and{' '}
-                        <Link 
-                          to="/privacy" 
-                          target="_blank" 
-                          className="text-emerald-400 hover:text-emerald-300 underline"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          Privacy Policy
-                        </Link>
+                        <Trans i18nKey="tools.ui.download.agree" components={{
+                          terms: <Link to="/terms" target="_blank" className="text-emerald-400 hover:text-emerald-300 underline" onClick={(e) => e.stopPropagation()} />,
+                          privacy: <Link to="/privacy" target="_blank" className="text-emerald-400 hover:text-emerald-300 underline" onClick={(e) => e.stopPropagation()} />,
+                        }} />
                       </span>
                     </label>
 
                     <Cta tone="go" full type="submit" disabled={loading || !acceptedTerms} icon={loading ? undefined : <Mail />}>
                       {loading
-                        ? <span className="inline-flex items-center gap-2"><Loader2 className="animate-spin" />Sending code…</span>
-                        : 'Send Download Code'}
+                        ? <span className="inline-flex items-center gap-2"><Loader2 className="animate-spin" />{t('tools.ui.download.sending')}</span>
+                        : t('tools.ui.download.send')}
                     </Cta>
 
                     <p className="text-center text-white/20 text-[11px] leading-relaxed pt-1">
-                      By submitting you agree to receive occasional updates about{' '}
-                      {toolName} and Fastoosh tools. Unsubscribe anytime.
+                      {t('tools.ui.download.news', { tool: toolName })}
                     </p>
                   </motion.form>
                 )}

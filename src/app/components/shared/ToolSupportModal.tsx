@@ -1,18 +1,21 @@
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { X, Send, CheckCircle2, Loader2, Wrench, Bug, Lightbulb, Key, HelpCircle } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import { serverError } from '../../utils/toolText';
 import { GlassCard } from './GlassCard';
 import { NeonButton } from './NeonButton';
 import { projectId, publicAnonKey } from '/utils/supabase/info';
 
 const API_BASE = `https://${projectId}.supabase.co/functions/v1/make-server-e07959ec`;
 
+// `value` is what the support email shows, so it stays in English.
 const INQUIRY_TYPES = [
-  { value: 'Technical Support', icon: Wrench,    color: 'text-blue-400',   bg: 'bg-blue-400/10 border-blue-400/20' },
-  { value: 'Bug Report',        icon: Bug,        color: 'text-red-400',    bg: 'bg-red-400/10 border-red-400/20' },
-  { value: 'Licensing',         icon: Key,        color: 'text-yellow-400', bg: 'bg-yellow-400/10 border-yellow-400/20' },
-  { value: 'Feature Request',   icon: Lightbulb,  color: 'text-emerald-400',bg: 'bg-emerald-400/10 border-emerald-400/20' },
-  { value: 'Other',             icon: HelpCircle, color: 'text-violet-300', bg: 'bg-violet-400/10 border-violet-400/30' },
+  { value: 'Technical Support', key: 'technical', icon: Wrench,    color: 'text-blue-400',   bg: 'bg-blue-400/10 border-blue-400/20' },
+  { value: 'Bug Report', key: 'bug',        icon: Bug,        color: 'text-red-400',    bg: 'bg-red-400/10 border-red-400/20' },
+  { value: 'Licensing', key: 'licensing',         icon: Key,        color: 'text-yellow-400', bg: 'bg-yellow-400/10 border-yellow-400/20' },
+  { value: 'Feature Request', key: 'feature',   icon: Lightbulb,  color: 'text-emerald-400',bg: 'bg-emerald-400/10 border-emerald-400/20' },
+  { value: 'Other', key: 'other',             icon: HelpCircle, color: 'text-violet-300', bg: 'bg-violet-400/10 border-violet-400/30' },
 ];
 
 interface Props {
@@ -21,6 +24,7 @@ interface Props {
 }
 
 export function ToolSupportModal({ toolName, onClose }: Props) {
+  const { t } = useTranslation();
   const [form, setForm] = useState({ name: '', email: '', inquiryType: '', otherDetail: '', message: '' });
   const [submitting, setSubmitting] = useState(false);
   const [status, setStatus] = useState<'idle' | 'success' | 'error'>('idle');
@@ -48,12 +52,12 @@ export function ToolSupportModal({ toolName, onClose }: Props) {
       if (data.success) {
         setStatus('success');
       } else {
-        setErrorMsg(data.error || 'Something went wrong.');
+        setErrorMsg(serverError(data.error));
         setStatus('error');
       }
     } catch (err) {
       console.error('Tool support form error:', err);
-      setErrorMsg('Network error. Please try again.');
+      setErrorMsg(t('tools.ui.errors.network'));
       setStatus('error');
     } finally {
       setSubmitting(false);
@@ -106,16 +110,16 @@ export function ToolSupportModal({ toolName, onClose }: Props) {
                   <CheckCircle2 className="w-7 h-7 text-emerald-400" />
                 </div>
                 <div>
-                  <h3 className="text-lg font-bold text-white mb-1">Message sent!</h3>
+                  <h3 className="text-lg font-bold text-white mb-1">{t('tools.ui.support.sent')}</h3>
                   <p className="text-white/50 text-sm">
-                    We'll get back to you within 24 hours. Check your inbox.
+                    {t('tools.ui.support.sentText')}
                   </p>
                 </div>
                 <button
                   onClick={onClose}
                   className="mt-2 text-sm text-white/40 hover:text-white/70 transition-colors"
                 >
-                  Close
+                  {t('tools.ui.close')}
                 </button>
               </motion.div>
             ) : (
@@ -123,17 +127,17 @@ export function ToolSupportModal({ toolName, onClose }: Props) {
               <form onSubmit={handleSubmit} className="space-y-5">
                 {/* Header */}
                 <div className="mb-2 pr-6 rtl:pr-0 rtl:pl-6">
-                  <p className="text-xs font-bold tracking-widest uppercase text-white/30 mb-1">Tool support</p>
+                  <p className="text-xs font-bold tracking-widest uppercase text-white/30 mb-1">{t('tools.ui.support.heading')}</p>
                   <h2 className="text-xl font-black text-white leading-tight">{toolName}</h2>
                 </div>
 
                 {/* Inquiry type selector */}
                 <div>
                   <label className="text-xs font-semibold text-white/40 uppercase tracking-widest mb-2.5 block">
-                    What can we help with?
+                    {t('tools.ui.support.question')}
                   </label>
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                    {INQUIRY_TYPES.map(({ value, icon: Icon, color, bg }) => (
+                    {INQUIRY_TYPES.map(({ value, key, icon: Icon, color, bg }) => (
                       <button
                         key={value}
                         type="button"
@@ -146,7 +150,7 @@ export function ToolSupportModal({ toolName, onClose }: Props) {
                           }`}
                       >
                         <Icon className={`w-3.5 h-3.5 flex-shrink-0 ${form.inquiryType === value ? color : ''}`} />
-                        {value}
+                        {t(`tools.ui.support.${key}`)}
                       </button>
                     ))}
                   </div>
@@ -164,7 +168,7 @@ export function ToolSupportModal({ toolName, onClose }: Props) {
                         type="text"
                         value={form.otherDetail}
                         onChange={e => set('otherDetail', e.target.value)}
-                        placeholder="Please specify…"
+                        placeholder={t('tools.ui.support.specify')}
                         autoFocus
                         className="w-full px-3.5 py-2.5 rounded-xl bg-white/5 border border-white/15
                           text-white placeholder-white/25 text-sm
@@ -178,8 +182,8 @@ export function ToolSupportModal({ toolName, onClose }: Props) {
                 {/* Name + Email */}
                 <div className="grid grid-cols-2 gap-3">
                   {[
-                    { key: 'name',  label: 'Your name',  type: 'text',  placeholder: 'Jane Doe' },
-                    { key: 'email', label: 'Email',       type: 'email', placeholder: 'jane@studio.com' },
+                    { key: 'name',  label: t('tools.ui.support.name'),  type: 'text',  placeholder: 'Jane Doe' },
+                    { key: 'email', label: t('tools.ui.support.email'), type: 'email', placeholder: 'jane@studio.com' },
                   ].map(({ key, label, type, placeholder }) => (
                     <div key={key}>
                       <label className="text-xs font-semibold text-white/40 uppercase tracking-widest mb-1.5 block">
@@ -203,12 +207,12 @@ export function ToolSupportModal({ toolName, onClose }: Props) {
                 {/* Message */}
                 <div>
                   <label className="text-xs font-semibold text-white/40 uppercase tracking-widest mb-1.5 block">
-                    Message
+                    {t('tools.ui.support.message')}
                   </label>
                   <textarea
                     value={form.message}
                     onChange={e => set('message', e.target.value)}
-                    placeholder="Describe your issue or question in detail…"
+                    placeholder={t('tools.ui.support.placeholder')}
                     required
                     rows={4}
                     className="w-full px-3.5 py-2.5 rounded-xl bg-white/5 border border-white/10
@@ -230,9 +234,9 @@ export function ToolSupportModal({ toolName, onClose }: Props) {
                   disabled={submitting || !form.inquiryType}
                 >
                   {submitting ? (
-                    <><Loader2 className="w-3.5 h-3.5 mr-2 rtl:mr-0 rtl:ml-2 animate-spin" />Sending…</>
+                    <><Loader2 className="w-3.5 h-3.5 mr-2 rtl:mr-0 rtl:ml-2 animate-spin" />{t('tools.ui.support.sending')}</>
                   ) : (
-                    <><Send className="w-3.5 h-3.5 mr-2 rtl:mr-0 rtl:ml-2" />Send message</>
+                    <><Send className="w-3.5 h-3.5 mr-2 rtl:mr-0 rtl:ml-2" />{t('tools.ui.support.send')}</>
                   )}
                 </NeonButton>
               </form>

@@ -2,6 +2,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { X, Loader2, Eye, EyeOff, Mail, Lock, User, AlertCircle, ArrowLeft, CheckCircle, ShieldCheck, RefreshCw } from 'lucide-react';
 import { useState, useRef, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
+import { serverError } from '../../utils/toolText';
 import { GlassCard } from './GlassCard';
 import { projectId, publicAnonKey } from '/utils/supabase/info';
 
@@ -310,7 +311,7 @@ export function UserAuthModal({
           setVerifyError(data.error);
           setTimeout(() => setPanel('signup'), 2500);
         } else {
-          setVerifyError(data.error || 'Incorrect code. Please try again.');
+          setVerifyError(serverError(data.error, 'tools.ui.errors.wrongCode'));
         }
         return;
       }
@@ -319,7 +320,7 @@ export function UserAuthModal({
       await onSignInEmail(pendingEmail, pendingPassword);
       setTimeout(onClose, 1000);
     } catch (err: any) {
-      setVerifyError(err.message || 'Something went wrong. Please try again.');
+      setVerifyError(serverError(err.message));
     } finally {
       setVerifyLoading(false);
     }
@@ -339,10 +340,10 @@ export function UserAuthModal({
         setVerifyError('');
         startResendCooldown();
       } else {
-        setVerifyError(data.error || 'Failed to resend code.');
+        setVerifyError(serverError(data.error, 'tools.ui.errors.resend'));
       }
     } catch {
-      setVerifyError('Failed to resend code. Please try again.');
+      setVerifyError(t('tools.ui.errors.resend'));
     }
   };
 
@@ -392,7 +393,7 @@ export function UserAuthModal({
             {/* Close */}
             <button onClick={onClose}
               className="absolute top-4 right-4 z-10 text-white/25 hover:text-white transition-colors"
-              aria-label="Close">
+              aria-label={t('tools.ui.close')}>
               <X className="w-5 h-5" />
             </button>
 
@@ -418,12 +419,12 @@ export function UserAuthModal({
               <h2 className="text-xl font-bold text-white">
                 {panel === 'signin'  ? t('auth.welcomeBack')       :
                  panel === 'signup'  ? t('auth.createYourAccount') :
-                 panel === 'verify'  ? 'Check your inbox'          :
+                 panel === 'verify'  ? t('auth.checkYourInbox')    :
                                       t('auth.resetYourPassword')}
               </h2>
               {panel === 'verify' && (
                 <p className="text-white/40 text-xs mt-1.5 leading-relaxed">
-                  We sent a 6-digit code to{' '}
+                  {t('auth.codeSent')}{' '}
                   <span className="text-purple-300 font-medium">{pendingEmail}</span>
                 </p>
               )}
@@ -643,8 +644,8 @@ export function UserAuthModal({
                           flex items-center justify-center mx-auto mb-3">
                           <CheckCircle className="w-6 h-6 text-emerald-400" />
                         </div>
-                        <p className="text-white font-semibold">Account verified!</p>
-                        <p className="text-white/45 text-xs mt-1">Signing you in…</p>
+                        <p className="text-white font-semibold">{t('auth.accountVerified')}</p>
+                        <p className="text-white/45 text-xs mt-1">{t('auth.signingYouIn')}</p>
                       </motion.div>
                     ) : (
                       <form onSubmit={handleVerifySignup} className="space-y-4">
@@ -685,8 +686,8 @@ export function UserAuthModal({
                             transition-all shadow-lg shadow-purple-500/20 disabled:opacity-60
                             flex items-center justify-center gap-2">
                           {verifyLoading
-                            ? <><Loader2 className="w-4 h-4 animate-spin" />Verifying…</>
-                            : 'Verify & Create Account'}
+                            ? <><Loader2 className="w-4 h-4 animate-spin" />{t('tools.ui.download.verifying')}</>
+                            : t('auth.verifyAndCreate')}
                         </button>
 
                         {/* Resend + back */}
@@ -694,13 +695,13 @@ export function UserAuthModal({
                           <button type="button" onClick={() => setPanel('signup')}
                             className="flex items-center gap-1.5 text-xs text-white/35 hover:text-white/65 transition-colors">
                             <ArrowLeft className="w-3.5 h-3.5" />
-                            Back
+                            {t('auth.back')}
                           </button>
                           <button type="button" onClick={handleResendOtp} disabled={resendCooldown > 0}
                             className="flex items-center gap-1.5 text-xs text-purple-400/80
                               hover:text-purple-300 disabled:text-white/25 disabled:cursor-not-allowed transition-colors">
                             <RefreshCw className="w-3 h-3" />
-                            {resendCooldown > 0 ? `Resend in ${resendCooldown}s` : 'Resend code'}
+                            {resendCooldown > 0 ? t('tools.ui.download.resendIn', { s: resendCooldown }) : t('tools.ui.download.resend')}
                           </button>
                         </div>
                       </form>
