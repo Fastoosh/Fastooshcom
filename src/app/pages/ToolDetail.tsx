@@ -27,7 +27,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import useEmblaCarousel from 'embla-carousel-react';
 import { useTracker } from '../hooks/useTracker';
 import { useTranslation } from 'react-i18next';
-import { fetchTranslations, deepMergeTranslations } from '../utils/translations';
+import { fetchTranslations, deepMergeTranslations, mergeCardNotes } from '../utils/translations';
 import { api } from '../utils/api';
 import { ToolPreview, hasToolPreview } from '../components/tools/ToolPreview';
 
@@ -97,6 +97,8 @@ interface Tool {
   paidCtaText?: string;
   paidCtaIcon?: string;
   showcasePaidCtaText?: string;
+  /** Lines above the animated cards, written in the admin. */
+  cardNotes?: { tool?: string; free?: string; paid?: string } | null;
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -878,7 +880,7 @@ function PricingCard({
         : undefined
       }
     >
-      <LiveCard onClick={choose} accent={isFree ? '16, 185, 129' : isLifetimeActive ? '251, 191, 36' : rgbString} note={isFree ? t('tools.cardNote.free') : tool?.slug === 'fastoosh-data-automator' ? t('tools.cardNote.automatorPro') : isLifetimeActive ? t('tools.cardNote.once') : undefined}>
+      <LiveCard onClick={choose} accent={isFree ? '16, 185, 129' : isLifetimeActive ? '251, 191, 36' : rgbString} note={(isFree ? tool?.cardNotes?.free : tool?.cardNotes?.paid)?.trim()}>
       <GlassCard
         className="relative p-7 h-full flex flex-col"
         style={!isFree && !isLifetimeActive ? {
@@ -1715,6 +1717,7 @@ export function ToolDetail() {
           // ── Merge translations before first setState so UI never shows English ──
           if (lang !== 'en' && trans && Object.keys(trans).length > 0 && trans[found.id]) {
             const merged = deepMergeTranslations(found, trans[found.id]) as Tool;
+            merged.cardNotes = mergeCardNotes(found.cardNotes, merged.cardNotes);
             // Restore non-translatable version fields (prices, URLs, IDs)
             if (merged.versions && found.versions) {
               merged.versions = merged.versions.map((mv: ToolVersion, i: number) => {

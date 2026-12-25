@@ -8,7 +8,7 @@ import { Textarea } from '../ui/textarea';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs';
 import { AdminSelect } from './AdminSelect';
 import { IconPicker } from './IconPicker';
-import { Plus, Save, X, Upload, Copy, Trash2, Sparkles, ChevronLeft, ChevronRight, GripVertical, ImageIcon, BookOpen, FileCode, CheckCircle2, AlertCircle, Pencil, Maximize2, Minimize2, Eye, Code2, PackageOpen, MousePointer2, Tag } from 'lucide-react';
+import { Plus, Save, X, Upload, Copy, Trash2, Sparkles, ChevronLeft, ChevronRight, GripVertical, ImageIcon, BookOpen, FileCode, CheckCircle2, AlertCircle, Pencil, Maximize2, Minimize2, Eye, Code2, PackageOpen, Tag } from 'lucide-react';
 import { GumroadImportModal, type GumroadImportPayload } from './GumroadImportModal';
 import { projectId, publicAnonKey } from '/utils/supabase/info';
 import { AIImproveModal, type AIImproveContext } from './AIImproveModal';
@@ -134,7 +134,11 @@ interface Tool {
   paidCtaText?: string;       // Default: "Buy Now" (pricing cards) / "View Pricing" (showcase)
   paidCtaIcon?: string;       // Default: "ShoppingCart"
   showcasePaidCtaText?: string; // Specific text for showcase section, default: "View Pricing"
+  // Short lines that slide out of the animated cards. Column tools.card_notes (tool_card_notes.sql).
+  cardNotes?: CardNotes | null;
 }
+
+export interface CardNotes { tool?: string; free?: string; paid?: string }
 
 // If a tool has no tool-level richFeatures yet but versions have old-style richFeatures,
 // collect all unique features from versions into the tool-level pool (migration).
@@ -199,6 +203,8 @@ export function ToolFormNew({
     paidCtaIcon: tool.paidCtaIcon || '',
     showcasePaidCtaText: tool.showcasePaidCtaText || '',
   });
+  const setNote = (key: keyof CardNotes, value: string) =>
+    setFormData(prev => ({ ...prev, cardNotes: { ...(prev.cardNotes ?? {}), [key]: value } }));
   const formDataRef = useRef(formData);
   formDataRef.current = formData;
   const [activeVersionTab, setActiveVersionTab] = useState<string>('');
@@ -214,7 +220,6 @@ export function ToolFormNew({
   const [formMessage, setFormMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
   const [generating, setGenerating] = useState(false);
-  const [generatingVersionId, setGeneratingVersionId] = useState<string | null>(null);
   const [gumroadModalOpen, setGumroadModalOpen] = useState(false);
   const [versionTypeModalOpen, setVersionTypeModalOpen] = useState(false);
   // AI options (bulk)
@@ -617,12 +622,7 @@ export function ToolFormNew({
             howItWorks: formData.howItWorks,
             faqs: formData.faqs,
           },
-          versions: (formData.versions || []).map(v => ({
-            id: v.id,
-            versionType: v.versionType,
-            whatsIncluded: v.whatsIncluded,
-            activationSteps: v.activationSteps,
-          })),
+          versions: [],
           instruction: aiInstruction,
           improveExisting,
         }),
@@ -682,25 +682,6 @@ export function ToolFormNew({
         setHowItWorksText(howItWorksToText(data.howItWorks));
       }
 
-      // Version-level fields
-      if (data.versions && Array.isArray(data.versions)) {
-        const updatedVersions = (formData.versions || []).map(v => {
-          const gv = data.versions.find((x: any) => x.id === v.id);
-          if (!gv) return v;
-          const vUpdates: Partial<ToolVersion> = {};
-          if (gv.whatsIncluded && (improveExisting || !v.whatsIncluded || v.whatsIncluded.filter((f: string) => f.trim()).length === 0)) {
-            vUpdates.whatsIncluded = gv.whatsIncluded;
-            changedFields.push(`${v.id}:whatsIncluded`);
-          }
-          if (gv.activationSteps && (improveExisting || !v.activationSteps || v.activationSteps.filter((s: string) => s.trim()).length === 0)) {
-            vUpdates.activationSteps = gv.activationSteps;
-            changedFields.push(`${v.id}:activationSteps`);
-          }
-          return { ...v, ...vUpdates };
-        });
-        updates.versions = updatedVersions;
-      }
-
       setFormData(prev => ({ ...prev, ...updates }));
       applyHighlight(changedFields);
       const modeLabel = improveExisting ? 'Content rewritten' : 'Content generated';
@@ -710,63 +691,6 @@ export function ToolFormNew({
       setFormMessage({ type: 'error', text: 'Could not reach the server. The service may be starting up — please wait a moment and try again.' });
     } finally {
       setGenerating(false);
-    }
-  };
-
-  // Regenerate only one version's AI content independently
-  const handleRegenerateVersion = async (versionId: string) => {
-    const version = formData.versions?.find(v => v.id === versionId);
-    if (!version) return;
-    setGeneratingVersionId(versionId);
-    setFormMessage(null);
-    try {
-      const token = localStorage.getItem('admin_token');
-      const response = await fetchWithRetry(`${API_BASE}/admin/generate-tool-content`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${publicAnonKey}`,
-          'X-Admin-Token': token || '',
-        },
-        body: JSON.stringify({
-          tool: {
-            name: formData.name,
-            category: formData.category,
-            description: formData.description,
-            tagline: formData.tagline,
-          },
-          versions: [{
-            id: version.id,
-            versionType: version.versionType,
-            whatsIncluded: version.whatsIncluded,
-            activationSteps: version.activationSteps,
-          }],
-          instruction: aiInstruction,
-          improveExisting: true, // per-version regen always rewrites
-        }),
-      });
-
-      const result = await response.json();
-      if (!result.success) {
-        setFormMessage({ type: 'error', text: result.error || 'Version regeneration failed.' });
-        return;
-      }
-
-      const gv = result.data?.versions?.find((x: any) => x.id === versionId);
-      if (gv) {
-        const vUpdates: Partial<ToolVersion> = {};
-        const changedFields: string[] = [];
-        if (gv.whatsIncluded)   { vUpdates.whatsIncluded   = gv.whatsIncluded;   changedFields.push(`${versionId}:whatsIncluded`); }
-        if (gv.activationSteps) { vUpdates.activationSteps = gv.activationSteps; changedFields.push(`${versionId}:activationSteps`); }
-        updateVersion(versionId, vUpdates);
-        applyHighlight(changedFields);
-        setFormMessage({ type: 'success', text: `✨ ${version.versionType} version regenerated!` });
-      }
-    } catch (err) {
-      console.warn('Version regeneration failed:', err);
-      setFormMessage({ type: 'error', text: 'Could not reach the server. Please try again.' });
-    } finally {
-      setGeneratingVersionId(null);
     }
   };
 
@@ -801,16 +725,13 @@ export function ToolFormNew({
     const existingCount = formData.versions?.length ?? 0;
     const newVersion: ToolVersion = {
       id: `version-${Date.now()}`,
-      versionType: `Version ${existingCount + 1}`,
+      versionType: `Plan ${existingCount + 1}`,
       color: VERSION_COLORS[existingCount % VERSION_COLORS.length],
       pricingModel: 'lifetime',
       downloadUrl: '',
       gumroadVariantId: '',
       gumroadProductId: '',
-      whatsIncluded: [],
-      activationSteps: [],
       includedFeatureIds: [],
-      demoUrl: '',
       monthlyPrice: '',
       yearlyPrice: '',
       lifetimePrice: '',
@@ -823,32 +744,18 @@ export function ToolFormNew({
     setActiveVersionTab(newVersion.id);
   };
 
-  const addVersionByType = (type: 'subscription' | 'lifetime' | 'free') => {
-    const existingCount = formData.versions?.length ?? 0;
-    
+  const addVersionByType = (type: 'lifetime' | 'free') => {    
     if (type === 'free') {
       addVersion({
         versionType: 'Free',
+        licenseType: 'free',
         pricingModel: 'lifetime',
-        monthlyPrice: '',
-        yearlyPrice: '',
-        lifetimePrice: '',
-      });
-    } else if (type === 'subscription') {
-      addVersion({
-        versionType: `Pro ${existingCount + 1}`,
-        pricingModel: 'subscription',
-        monthlyPrice: '9.99',
-        yearlyPrice: '99.99',
-        lifetimePrice: '',
       });
     } else {
       addVersion({
-        versionType: `Version ${existingCount + 1}`,
+        versionType: 'Pro Lifetime',
+        licenseType: 'lifetime',
         pricingModel: 'lifetime',
-        monthlyPrice: '',
-        yearlyPrice: '',
-        lifetimePrice: '49.99',
       });
     }
     
@@ -904,10 +811,7 @@ export function ToolFormNew({
       downloadUrl:      p.checkoutUrl,
       gumroadProductId: p.gumroadProductId,
       gumroadVariantId: p.gumroadVariantId,
-      whatsIncluded:    [],
-      activationSteps:  [],
       includedFeatureIds: [],
-      demoUrl:          '',
     }));
     const updated = [...base, ...newVersions];
     setFormData(prev => ({ ...prev, versions: updated }));
@@ -915,7 +819,7 @@ export function ToolFormNew({
   };
 
   const deleteVersion = (versionId: string) => {
-    if (!confirm('Are you sure you want to delete this version?')) return;
+    if (!confirm('Delete this plan?')) return;
 
     const updatedVersions = (formData.versions || []).filter(v => v.id !== versionId);
     setFormData(prev => ({ ...prev, versions: updatedVersions }));
@@ -1035,10 +939,8 @@ export function ToolFormNew({
         )}
       </div>
 
-      {/* TOOL-WIDE FIELDS */}
-      <div className="space-y-6 mb-8 pb-8 border-b border-white/20">
-        <h4 className="text-lg font-semibold text-white">General Information</h4>
-
+      <div className="space-y-5">
+      <FormSection title="Top of the page" hint="Name, short text and picture. The Tools page uses them too.">
         <div>
           <label className="block text-sm font-medium text-gray-300 mb-2">
             Tool Name *
@@ -1048,8 +950,8 @@ export function ToolFormNew({
             value={formData.name}
             onChange={(e) => {
               const name = e.target.value;
-              const slug = createSlug(name);
-              setFormData(prev => ({ ...prev, name, slug }));
+              // Renaming a tool that is already online must not change its address.
+              setFormData(prev => ({ ...prev, name, slug: tool.slug || createSlug(name) }));
               setErrors(prev => ({ ...prev, name: '' }));
             }}
             className={`bg-black/50 border-white/20 text-white ${errors.name ? 'border-red-500' : ''}`}
@@ -1057,6 +959,20 @@ export function ToolFormNew({
           {errors.name && (
             <p className="text-red-400 text-sm mt-1">{errors.name}</p>
           )}
+        </div>
+
+        {/* Tagline (tool-wide) */}
+        <div>
+          <div className="flex items-center justify-between mb-2">
+            <label className="block text-sm font-medium text-gray-300">Tagline</label>
+            <button type="button" onClick={() => openToolAiModal('tagline', 'Tagline', formData.tagline || '', (v) => setFormData(prev => ({ ...prev, tagline: v })))} className="flex items-center gap-1 px-2 py-0.5 rounded text-xs text-purple-300 hover:text-white bg-purple-500/10 hover:bg-purple-500/20 border border-purple-400/15 transition-all duration-150"><Sparkles className="w-3 h-3" />Improve</button>
+          </div>
+          <Input
+            placeholder="Perfect for freelancers and small studios"
+            value={formData.tagline || ''}
+            onChange={(e) => setFormData(prev => ({ ...prev, tagline: e.target.value }))}
+            className={`bg-black/50 border-white/20 text-white transition-all duration-700 ${hlClass('tagline')}`}
+          />
         </div>
 
         <div>
@@ -1114,46 +1030,6 @@ export function ToolFormNew({
           {errors.description && (
             <p className="text-red-400 text-sm mt-1">{errors.description}</p>
           )}
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div>
-            <label className="block text-sm font-medium text-gray-300 mb-2">
-              Status
-            </label>
-            <AdminSelect
-              value={formData.category}
-              onChange={(v) => setFormData(prev => ({ ...prev, category: v }))}
-              options={statuses.map((s) => ({ value: s, label: s }))}
-            />
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-gray-300 mb-2">
-              Tool Category
-            </label>
-            <AdminSelect
-              value={formData.toolCategory}
-              onChange={(v) => setFormData(prev => ({ ...prev, toolCategory: v }))}
-              options={[
-                { value: '', label: '— None —' },
-                ...toolCategories.map((c) => ({ value: c, label: c })),
-              ]}
-            />
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-gray-300 mb-2">
-              URL Slug (auto-generated)
-            </label>
-            <Input
-              placeholder="tool-slug"
-              value={formData.slug || ''}
-              onChange={(e) => setFormData(prev => ({ ...prev, slug: e.target.value }))}
-              className="bg-black/50 border-white/20 text-white"
-            />
-            <p className="text-xs text-white/40 mt-1">Used in URL: /tools/{formData.slug || 'tool-name'}</p>
-          </div>
         </div>
 
         {/* Tool Image */}
@@ -1235,10 +1111,246 @@ export function ToolFormNew({
           )}
         </div>
 
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div>
+            <label className="block text-sm font-medium text-gray-300 mb-2">
+              Status
+            </label>
+            <AdminSelect
+              value={formData.category}
+              onChange={(v) => setFormData(prev => ({ ...prev, category: v }))}
+              options={statuses.map((s) => ({ value: s, label: s }))}
+            />
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-gray-300 mb-2">
+              Tool Category
+            </label>
+            <AdminSelect
+              value={formData.toolCategory}
+              onChange={(v) => setFormData(prev => ({ ...prev, toolCategory: v }))}
+              options={[
+                { value: '', label: '— None —' },
+                ...toolCategories.map((c) => ({ value: c, label: c })),
+              ]}
+            />
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-gray-300 mb-2">
+              URL Slug (auto-generated)
+            </label>
+            <Input
+              placeholder="tool-slug"
+              value={formData.slug || ''}
+              onChange={(e) => setFormData(prev => ({ ...prev, slug: e.target.value }))}
+              className="bg-black/50 border-white/20 text-white"
+            />
+            <p className="text-xs text-white/40 mt-1">Used in URL: /tools/{formData.slug || 'tool-name'}</p>
+          </div>
+        </div>
+
+        <label className="flex items-center gap-2 text-white">
+          <input
+            type="checkbox"
+            checked={formData.featured}
+            onChange={(e) => setFormData(prev => ({ ...prev, featured: e.target.checked }))}
+            className="w-4 h-4"
+          />
+          Show the “Featured” badge
+        </label>
+      </FormSection>
+
+      <FormSection title="Demo" hint="Fastoosh Data Automator and CEP Packager also have an animated demo, which is part of the site itself.">
+        {/* Demo video */}
+        <div>
+          <label className="block text-sm font-medium text-gray-300 mb-2">
+            Demo video <span className="text-white/40 font-normal">(optional)</span>
+          </label>
+          <Input
+            placeholder="https://youtu.be/…"
+            value={formData.demoUrl || ''}
+            onChange={(e) => setFormData(prev => ({ ...prev, demoUrl: e.target.value }))}
+            className="bg-black/50 border-white/20 text-white"
+          />
+          <p className="text-xs text-white/40 mt-1">Leave empty to hide the video button and the player.</p>
+        </div>
+      </FormSection>
+
+      {/* PLANS */}
+      <div className="rounded-xl border border-white/10 bg-white/3 p-5">
+      <div className="space-y-6">
+        <div className="flex justify-between items-center">
+          <h4 className="text-base font-semibold text-white">Plans and prices</h4>
+          <div className="flex gap-2">
+            <Button
+              type="button"
+              onClick={() => setVersionTypeModalOpen(true)}
+              size="sm"
+              className="cursor-pointer bg-violet-600 hover:bg-violet-500 text-white"
+            >
+              <Plus className="w-4 h-4 mr-1" />
+              Add plan
+            </Button>
+            <Button
+              type="button"
+              onClick={() => setGumroadModalOpen(true)}
+              size="sm"
+              variant="outline"
+              className="cursor-pointer border-pink-500/30 text-pink-300 hover:bg-pink-500/10 hover:border-pink-500/50"
+            >
+              <PackageOpen className="w-4 h-4 mr-1" />
+              Import from Gumroad
+            </Button>
+          </div>
+        </div>
+
+        {formData.versions && formData.versions.length > 0 ? (
+          <Tabs value={activeVersionTab} onValueChange={setActiveVersionTab}>
+            <div className="flex items-center gap-2">
+              <TabsList className="flex-1">
+                {formData.versions.map((version) => (
+                  <TabsTrigger key={version.id} value={version.id}>
+                    <span
+                      className="inline-block w-2 h-2 rounded-full mr-2"
+                      style={{ backgroundColor: version.color || '#a855f7' }}
+                    ></span>
+                    {version.versionType}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+              {/* Reorder arrows — move the active card left / right in the displayed order */}
+              {formData.versions.length > 1 && (
+                <div className="flex items-center gap-1 shrink-0">
+                  <span className="text-xs text-white/40 mr-1 select-none">Card order:</span>
+                  <button
+                    type="button"
+                    title="Move card left"
+                    disabled={!activeVersionTab || formData.versions.findIndex(v => v.id === activeVersionTab) === 0}
+                    onClick={() => activeVersionTab && reorderVersion(activeVersionTab, 'left')}
+                    className="p-1.5 rounded bg-white/5 hover:bg-white/15 disabled:opacity-30 disabled:cursor-not-allowed transition-colors text-white"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    title="Move card right"
+                    disabled={!activeVersionTab || formData.versions.findIndex(v => v.id === activeVersionTab) === formData.versions.length - 1}
+                    onClick={() => activeVersionTab && reorderVersion(activeVersionTab, 'right')}
+                    className="p-1.5 rounded bg-white/5 hover:bg-white/15 disabled:opacity-30 disabled:cursor-not-allowed transition-colors text-white"
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {formData.versions.map((version) => (
+              <TabsContent key={version.id} value={version.id}>
+                {currentVersion && currentVersion.id === version.id && (
+                  <VersionEditor
+                    version={currentVersion}
+                    onUpdate={(updates) => updateVersion(version.id, updates)}
+                    onDuplicate={() => duplicateVersion(version.id)}
+                    onDelete={() => deleteVersion(version.id)}
+                    toolRichFeatures={formData.richFeatures || []}
+                    allVersions={formData.versions}
+                  />
+                )}
+              </TabsContent>
+            ))}
+          </Tabs>
+        ) : (
+          <div className="text-center py-12 border border-white/10 rounded-lg border-dashed">
+            <p className="text-white/60 mb-4">No plans yet. Add one, or import it from Gumroad.</p>
+          </div>
+        )}
+      </div>
+      </div>
+
+      <FormSection title="Lines on the animated cards" hint="One short line slides out above each card when the mouse is over it. Phones show it all the time.">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <CardNoteField label="Free plan" accent="rgb(16, 185, 129)" placeholder="No card needed" value={formData.cardNotes?.free ?? ''} onChange={v => setNote('free', v)} />
+          <CardNoteField label="Paid plans" accent="rgb(251, 191, 36)" placeholder="Pay once, keep it" value={formData.cardNotes?.paid ?? ''} onChange={v => setNote('paid', v)} />
+          <CardNoteField label="Tools page" accent="rgb(168, 85, 247)" placeholder="Free for up to 10 rows per run" value={formData.cardNotes?.tool ?? ''} onChange={v => setNote('tool', v)} />
+        </div>
+        <p className="text-xs text-white/40">Leave a line empty to hide it. French and Arabic are in the Translations tab.</p>
+      </FormSection>
+
+      {/* FEATURES SECTION — tool-level pool */}
+      <div className="rounded-xl border border-white/10 bg-white/3 p-5">
+      <div className="space-y-4">
+        <div className="flex items-center gap-2.5">
+          <Sparkles className="w-4 h-4 text-purple-400" />
+          <h4 className="text-base font-semibold text-white">Features</h4>
+          <span className="text-white/30 text-xs">The Free or Pro choice is made in Plans. Showcase ones get a big picture on the page.</span>
+        </div>
+        <FeaturesEditor
+          versionId=""
+          versionType=""
+          toolName={formData.name}
+          richFeatures={formData.richFeatures || []}
+          onChange={(rf) => setFormData(prev => ({ ...prev, richFeatures: rf }))}
+          highlightClass=""
+        />
+      </div>
+      </div>
+
+      <FormSection title="Lower part of the page" hint="In the same order as on the page.">
+        {/* How It Works (tool-wide) */}
+        <div>
+          <div className="flex items-center justify-between mb-2">
+            <label className="block text-sm font-medium text-gray-300">How It Works</label>
+            <button type="button" onClick={() => openToolAiModal('howItWorks', 'How It Works', howItWorksText, (v) => {
+              setHowItWorksText(v);
+              const lines = v.split('\n').filter(l => l.trim());
+              const steps = lines.map((line) => {
+                const [title, description] = line.split('|').map(s => s.trim());
+                const cleanTitle = (title || '').replace(/^Step \d+:\s*/, '');
+                return { title: cleanTitle || '', description: description || '' };
+              });
+              setFormData(prev => ({ ...prev, howItWorks: steps }));
+            })} className="flex items-center gap-1 px-2 py-0.5 rounded text-xs text-purple-300 hover:text-white bg-purple-500/10 hover:bg-purple-500/20 border border-purple-400/15 transition-all duration-150"><Sparkles className="w-3 h-3" />Improve</button>
+          </div>
+          <Textarea
+            placeholder={"Step 1: Install | Run the installer and restart After Effects\nStep 2: Access panel | Find the toolkit in Window > Extensions\nStep 3: Automate | Select tasks and let it handle the rest"}
+            value={howItWorksText}
+            onChange={(e) => setHowItWorksText(e.target.value)}
+            onBlur={() => {
+              const lines = howItWorksText.split('\n').filter(l => l.trim());
+              const steps = lines.map((line) => {
+                const [title, description] = line.split('|').map(s => s.trim());
+                const cleanTitle = (title || '').replace(/^Step \d+:\s*/, '');
+                return { title: cleanTitle || '', description: description || '' };
+              });
+              setFormData(prev => ({ ...prev, howItWorks: steps }));
+            }}
+            className={`bg-black/50 border-white/20 text-white transition-all duration-700 ${hlClass('howItWorks')}`}
+            rows={5}
+          />
+          <p className="text-xs text-white/40 mt-1">Format: Step X: Title | Description (one per line) — parsed on blur</p>
+        </div>
+
+        {/* System Requirements (tool-wide) */}
+        <div>
+          <div className="flex items-center justify-between mb-2">
+            <label className="block text-sm font-medium text-gray-300">System Requirements</label>
+            <button type="button" onClick={() => openToolAiModal('systemRequirements', 'System Requirements', formData.systemRequirements || '', (v) => setFormData(prev => ({ ...prev, systemRequirements: v })))} className="flex items-center gap-1 px-2 py-0.5 rounded text-xs text-purple-300 hover:text-white bg-purple-500/10 hover:bg-purple-500/20 border border-purple-400/15 transition-all duration-150"><Sparkles className="w-3 h-3" />Improve</button>
+          </div>
+          <Textarea
+            placeholder="After Effects 2022 or later, macOS 11+ or Windows 10+"
+            value={formData.systemRequirements || ''}
+            onChange={(e) => setFormData(prev => ({ ...prev, systemRequirements: e.target.value }))}
+            className={`bg-black/50 border-white/20 text-white transition-all duration-700 ${hlClass('systemRequirements')}`}
+            rows={3}
+          />
+        </div>
+
         {/* FAQs (tool-wide) */}
         <div>
           <div className="flex items-center justify-between mb-2">
-            <label className="block text-sm font-medium text-gray-300">FAQs <span className="text-white/30 font-normal">(applies to all versions)</span></label>
+            <label className="block text-sm font-medium text-gray-300">FAQs</label>
             <button type="button" onClick={() => openToolAiModal('faqs', 'FAQs', faqText, (v) => { setFaqText(v); setFormData(prev => ({ ...prev, faqs: parseFaqText(v) })); })} className="flex items-center gap-1 px-2 py-0.5 rounded text-xs text-purple-300 hover:text-white bg-purple-500/10 hover:bg-purple-500/20 border border-purple-400/15 transition-all duration-150"><Sparkles className="w-3 h-3" />Improve</button>
           </div>
           <Textarea
@@ -1282,44 +1394,13 @@ export function ToolFormNew({
           />
           <p className="text-xs text-white/40 mt-1">Type question after "Q:", press Enter → goes to "A:", type answer, press Enter → new "Q:"</p>
         </div>
+      </FormSection>
 
-        {/* Tagline (tool-wide) */}
-        <div>
-          <div className="flex items-center justify-between mb-2">
-            <label className="block text-sm font-medium text-gray-300">Tagline <span className="text-white/30 font-normal">(applies to all versions)</span></label>
-            <button type="button" onClick={() => openToolAiModal('tagline', 'Tagline', formData.tagline || '', (v) => setFormData(prev => ({ ...prev, tagline: v })))} className="flex items-center gap-1 px-2 py-0.5 rounded text-xs text-purple-300 hover:text-white bg-purple-500/10 hover:bg-purple-500/20 border border-purple-400/15 transition-all duration-150"><Sparkles className="w-3 h-3" />Improve</button>
-          </div>
-          <Input
-            placeholder="Perfect for freelancers and small studios"
-            value={formData.tagline || ''}
-            onChange={(e) => setFormData(prev => ({ ...prev, tagline: e.target.value }))}
-            className={`bg-black/50 border-white/20 text-white transition-all duration-700 ${hlClass('tagline')}`}
-          />
-        </div>
-
-        {/* System Requirements (tool-wide) */}
-        <div>
-          <div className="flex items-center justify-between mb-2">
-            <label className="block text-sm font-medium text-gray-300">System Requirements <span className="text-white/30 font-normal">(applies to all versions)</span></label>
-            <button type="button" onClick={() => openToolAiModal('systemRequirements', 'System Requirements', formData.systemRequirements || '', (v) => setFormData(prev => ({ ...prev, systemRequirements: v })))} className="flex items-center gap-1 px-2 py-0.5 rounded text-xs text-purple-300 hover:text-white bg-purple-500/10 hover:bg-purple-500/20 border border-purple-400/15 transition-all duration-150"><Sparkles className="w-3 h-3" />Improve</button>
-          </div>
-          <Textarea
-            placeholder="After Effects 2022 or later, macOS 11+ or Windows 10+"
-            value={formData.systemRequirements || ''}
-            onChange={(e) => setFormData(prev => ({ ...prev, systemRequirements: e.target.value }))}
-            className={`bg-black/50 border-white/20 text-white transition-all duration-700 ${hlClass('systemRequirements')}`}
-            rows={3}
-          />
-        </div>
-
-        {/* CTA Customization */}
-        <div className="space-y-4 p-4 rounded-xl bg-purple-500/5 border border-purple-500/20">
-          <div className="flex items-center gap-2.5 mb-1">
-            <MousePointer2 className="w-4 h-4 text-purple-400" />
-            <h4 className="text-sm font-semibold text-white">CTA Button Customization</h4>
-            <span className="text-[10px] text-white/40">(applies to all detail page CTAs)</span>
-          </div>
-
+      <details className="group rounded-xl border border-white/10 bg-white/3 p-5">
+        <summary className="cursor-pointer select-none text-base font-semibold text-white">
+          Button texts and icons <span className="text-white/40 text-xs font-normal ml-1">Optional. The site already has these texts in three languages; a text written here replaces them in all three.</span>
+        </summary>
+        <div className="mt-4">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {/* Free Version CTA */}
             <div className="space-y-3 p-3 rounded-lg bg-emerald-500/5 border border-emerald-500/15">
@@ -1391,53 +1472,10 @@ export function ToolFormNew({
             </div>
           </div>
         </div>
-
-        {/* How It Works (tool-wide) */}
-        <div>
-          <div className="flex items-center justify-between mb-2">
-            <label className="block text-sm font-medium text-gray-300">How It Works <span className="text-white/30 font-normal">(applies to all versions)</span></label>
-            <button type="button" onClick={() => openToolAiModal('howItWorks', 'How It Works', howItWorksText, (v) => {
-              setHowItWorksText(v);
-              const lines = v.split('\n').filter(l => l.trim());
-              const steps = lines.map((line) => {
-                const [title, description] = line.split('|').map(s => s.trim());
-                const cleanTitle = (title || '').replace(/^Step \d+:\s*/, '');
-                return { title: cleanTitle || '', description: description || '' };
-              });
-              setFormData(prev => ({ ...prev, howItWorks: steps }));
-            })} className="flex items-center gap-1 px-2 py-0.5 rounded text-xs text-purple-300 hover:text-white bg-purple-500/10 hover:bg-purple-500/20 border border-purple-400/15 transition-all duration-150"><Sparkles className="w-3 h-3" />Improve</button>
-          </div>
-          <Textarea
-            placeholder={"Step 1: Install | Run the installer and restart After Effects\nStep 2: Access panel | Find the toolkit in Window > Extensions\nStep 3: Automate | Select tasks and let it handle the rest"}
-            value={howItWorksText}
-            onChange={(e) => setHowItWorksText(e.target.value)}
-            onBlur={() => {
-              const lines = howItWorksText.split('\n').filter(l => l.trim());
-              const steps = lines.map((line) => {
-                const [title, description] = line.split('|').map(s => s.trim());
-                const cleanTitle = (title || '').replace(/^Step \d+:\s*/, '');
-                return { title: cleanTitle || '', description: description || '' };
-              });
-              setFormData(prev => ({ ...prev, howItWorks: steps }));
-            }}
-            className={`bg-black/50 border-white/20 text-white transition-all duration-700 ${hlClass('howItWorks')}`}
-            rows={5}
-          />
-          <p className="text-xs text-white/40 mt-1">Format: Step X: Title | Description (one per line) — parsed on blur</p>
-        </div>
-
-        <label className="flex items-center gap-2 text-white">
-          <input
-            type="checkbox"
-            checked={formData.featured}
-            onChange={(e) => setFormData(prev => ({ ...prev, featured: e.target.checked }))}
-            className="w-4 h-4"
-          />
-          Featured Tool
-        </label>
-      </div>
+      </details>
 
       {/* ── User Guide section ───────────────────────────────────────────────── */}
+      <div className="rounded-xl border border-white/10 bg-white/3 p-5">
       <div className="mb-8 pb-8 border-b border-white/10">
 
         {/* Header */}
@@ -1724,131 +1762,23 @@ export function ToolFormNew({
           </div>
         )}
       </div>
+      </div>
 
       {/* ── Changelog section ─────────────────────────────────────────────── */}
-      <div className="space-y-4 mb-8 pb-8 border-b border-white/10">
+      <div className="rounded-xl border border-white/10 bg-white/3 p-5">
+      <div className="space-y-4">
         <div className="flex items-center gap-2.5">
           <Tag className="w-4 h-4 text-purple-400" />
-          <h4 className="text-base font-semibold text-white">Version Changelog</h4>
+          <h4 className="text-base font-semibold text-white">Changelog</h4>
         </div>
         <ChangelogTab toolSlug={formData.slug || tool.slug || ''} toolId={tool.id || ''} />
       </div>
-
-      {/* FEATURES SECTION — tool-level pool */}
-      <div className="space-y-4 mb-8 pb-8 border-b border-white/10">
-        <div className="flex items-center gap-2.5">
-          <Sparkles className="w-4 h-4 text-purple-400" />
-          <h4 className="text-base font-semibold text-white">Features</h4>
-          <span className="text-white/30 text-xs">Define all features here — then select which appear per version below</span>
-        </div>
-        <FeaturesEditor
-          versionId=""
-          versionType=""
-          toolName={formData.name}
-          richFeatures={formData.richFeatures || []}
-          onChange={(rf) => setFormData(prev => ({ ...prev, richFeatures: rf }))}
-          highlightClass=""
-        />
       </div>
 
-      {/* VERSIONS SECTION */}
-      <div className="space-y-6">
-        <div className="flex justify-between items-center">
-          <h4 className="text-lg font-semibold text-white">Versions & Pricing</h4>
-          <div className="flex gap-2">
-            <Button
-              type="button"
-              onClick={() => setVersionTypeModalOpen(true)}
-              size="sm"
-              className="cursor-pointer bg-violet-600 hover:bg-violet-500 text-white"
-            >
-              <Plus className="w-4 h-4 mr-1" />
-              Add Version
-            </Button>
-            <Button
-              type="button"
-              onClick={() => setGumroadModalOpen(true)}
-              size="sm"
-              variant="outline"
-              className="cursor-pointer border-pink-500/30 text-pink-300 hover:bg-pink-500/10 hover:border-pink-500/50"
-            >
-              <PackageOpen className="w-4 h-4 mr-1" />
-              Import from Gumroad
-            </Button>
-          </div>
-        </div>
-
-        {formData.versions && formData.versions.length > 0 ? (
-          <Tabs value={activeVersionTab} onValueChange={setActiveVersionTab}>
-            <div className="flex items-center gap-2">
-              <TabsList className="flex-1">
-                {formData.versions.map((version) => (
-                  <TabsTrigger key={version.id} value={version.id}>
-                    <span
-                      className="inline-block w-2 h-2 rounded-full mr-2"
-                      style={{ backgroundColor: version.color || '#a855f7' }}
-                    ></span>
-                    {version.versionType}
-                  </TabsTrigger>
-                ))}
-              </TabsList>
-              {/* Reorder arrows — move the active card left / right in the displayed order */}
-              {formData.versions.length > 1 && (
-                <div className="flex items-center gap-1 shrink-0">
-                  <span className="text-xs text-white/40 mr-1 select-none">Card order:</span>
-                  <button
-                    type="button"
-                    title="Move card left"
-                    disabled={!activeVersionTab || formData.versions.findIndex(v => v.id === activeVersionTab) === 0}
-                    onClick={() => activeVersionTab && reorderVersion(activeVersionTab, 'left')}
-                    className="p-1.5 rounded bg-white/5 hover:bg-white/15 disabled:opacity-30 disabled:cursor-not-allowed transition-colors text-white"
-                  >
-                    <ChevronLeft className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
-                    title="Move card right"
-                    disabled={!activeVersionTab || formData.versions.findIndex(v => v.id === activeVersionTab) === formData.versions.length - 1}
-                    onClick={() => activeVersionTab && reorderVersion(activeVersionTab, 'right')}
-                    className="p-1.5 rounded bg-white/5 hover:bg-white/15 disabled:opacity-30 disabled:cursor-not-allowed transition-colors text-white"
-                  >
-                    <ChevronRight className="w-4 h-4" />
-                  </button>
-                </div>
-              )}
-            </div>
-
-            {formData.versions.map((version) => (
-              <TabsContent key={version.id} value={version.id}>
-                {currentVersion && currentVersion.id === version.id && (
-                  <VersionEditor
-                    version={currentVersion}
-                    onUpdate={(updates) => updateVersion(version.id, updates)}
-                    onDuplicate={() => duplicateVersion(version.id)}
-                    onDelete={() => deleteVersion(version.id)}
-                    toolDemoUrl={formData.demoUrl || ''}
-                    onUpdateDemoUrl={(url) => setFormData(prev => ({ ...prev, demoUrl: url }))}
-                    toolName={formData.name}
-                    toolRichFeatures={formData.richFeatures || []}
-                    allVersions={formData.versions}
-                    onRegenerate={() => handleRegenerateVersion(version.id)}
-                    isRegenerating={generatingVersionId === version.id}
-                    highlightedFields={highlightedFields}
-                    onOpenAiModal={(fk, fl, cv, apply) => openToolAiModal(fk, fl, cv, apply, version.versionType, version.pricingModel)}
-                  />
-                )}
-              </TabsContent>
-            ))}
-          </Tabs>
-        ) : (
-          <div className="text-center py-12 border border-white/10 rounded-lg border-dashed">
-            <p className="text-white/60 mb-4">No versions yet. Add your first version above.</p>
-          </div>
-        )}
       </div>
 
       {/* Save/Cancel Buttons */}
-      <div className="mt-8 pt-6 border-t border-white/20 space-y-3">
+      <div className="sticky bottom-0 z-20 -mx-6 -mb-6 mt-6 px-6 py-4 rounded-b-lg border-t border-white/15 bg-[#15121c]/95 backdrop-blur space-y-3">
         {/* Inline form message */}
         {formMessage && (
           <div className={`flex items-center gap-2 px-4 py-3 rounded-lg text-sm font-medium ${
@@ -1869,6 +1799,7 @@ export function ToolFormNew({
             <X className="w-4 h-4 mr-2" />
             Cancel
           </Button>
+          <p className="hidden sm:block self-center text-xs text-white/40 ml-2">Changed a text, a feature or a plan? Update French and Arabic in the Translations tab too.</p>
         </div>
       </div>
 
@@ -1897,7 +1828,7 @@ export function ToolFormNew({
         <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-[9999] p-4">
           <div className="bg-[#0a0a0a] border border-white/10 rounded-xl shadow-2xl max-w-md w-full p-6">
             <div className="flex items-center justify-between mb-6">
-              <h3 className="text-xl font-semibold text-white">Choose Version Type</h3>
+              <h3 className="text-xl font-semibold text-white">Add a plan</h3>
               <button
                 onClick={() => setVersionTypeModalOpen(false)}
                 className="text-white/60 hover:text-white transition-colors"
@@ -1907,28 +1838,10 @@ export function ToolFormNew({
             </div>
             
             <p className="text-white/60 text-sm mb-6">
-              Select the pricing model for this version. You can configure the details after creation.
+              You can change everything afterwards.
             </p>
             
             <div className="space-y-3">
-              {/* Subscription Option */}
-              <button
-                onClick={() => addVersionByType('subscription')}
-                className="w-full p-4 rounded-lg border border-violet-500/30 bg-violet-500/5 hover:bg-violet-500/10 hover:border-violet-500/50 transition-all group text-left"
-              >
-                <div className="flex items-start gap-3">
-                  <div className="w-10 h-10 rounded-lg bg-violet-500/20 flex items-center justify-center shrink-0 group-hover:bg-violet-500/30 transition-colors">
-                    <svg className="w-5 h-5 text-violet-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-                    </svg>
-                  </div>
-                  <div className="flex-1">
-                    <h4 className="text-white font-medium mb-1">Subscription</h4>
-                    <p className="text-white/50 text-sm">Recurring monthly or yearly payments</p>
-                  </div>
-                </div>
-              </button>
-              
               {/* Lifetime Option */}
               <button
                 onClick={() => addVersionByType('lifetime')}
@@ -1941,8 +1854,8 @@ export function ToolFormNew({
                     </svg>
                   </div>
                   <div className="flex-1">
-                    <h4 className="text-white font-medium mb-1">Lifetime</h4>
-                    <p className="text-white/50 text-sm">One-time payment for permanent access</p>
+                    <h4 className="text-white font-medium mb-1">Pay once</h4>
+                    <p className="text-white/50 text-sm">One payment, and the customer keeps it</p>
                   </div>
                 </div>
               </button>
@@ -1960,7 +1873,7 @@ export function ToolFormNew({
                   </div>
                   <div className="flex-1">
                     <h4 className="text-white font-medium mb-1">Free</h4>
-                    <p className="text-white/50 text-sm">No payment required, free forever</p>
+                    <p className="text-white/50 text-sm">A download that costs nothing</p>
                   </div>
                 </div>
               </button>
@@ -1968,7 +1881,7 @@ export function ToolFormNew({
             
             <div className="mt-6 pt-4 border-t border-white/5">
               <p className="text-white/40 text-xs text-center">
-                You can also import versions from Gumroad using the "Import from Gumroad" button
+                Already on Gumroad? Use “Import from Gumroad” instead: name, price and links are filled in for you.
               </p>
             </div>
           </div>
@@ -2353,41 +2266,61 @@ function FeatureLabelEditor({
   );
 }
 
+// A titled part of the form, in the same order as the public page.
+function FormSection({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
+  return (
+    <section className="rounded-xl border border-white/10 bg-white/3 p-5 space-y-5">
+      <div>
+        <h4 className="text-base font-semibold text-white">{title}</h4>
+        {hint && <p className="text-xs text-white/40 mt-0.5">{hint}</p>}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+// One line of the animated cards, with a small picture of how it looks.
+function CardNoteField({ label, accent, placeholder, value, onChange }: {
+  label: string; accent: string; placeholder: string; value: string; onChange: (v: string) => void;
+}) {
+  return (
+    <div>
+      <label className="block text-sm font-medium text-gray-300 mb-2">
+        {label}
+        <Input
+          placeholder={placeholder}
+          value={value}
+          maxLength={45}
+          onChange={(e) => onChange(e.target.value)}
+          className="mt-2 bg-black/50 border-white/20 text-white"
+        />
+      </label>
+      <div className="mt-3 h-14 flex flex-col items-center justify-end" aria-hidden="true">
+        {value.trim() && (
+          <span className="px-3 pt-1.5 pb-1 rounded-t-lg text-[11px] font-bold text-center leading-tight" style={{ background: accent, color: '#14142b' }}>{value}</span>
+        )}
+        <span className="block w-full h-5 rounded-t-xl border border-b-0" style={{ borderColor: accent }} />
+      </div>
+    </div>
+  );
+}
+
 // Version Editor Component
 function VersionEditor({
   version,
   onUpdate,
   onDuplicate,
   onDelete,
-  toolDemoUrl,
-  onUpdateDemoUrl,
-  toolName: _toolName,
   toolRichFeatures = [],
   allVersions = [],
-  onRegenerate,
-  isRegenerating = false,
-  highlightedFields = new Set<string>(),
-  onOpenAiModal,
 }: {
   version: ToolVersion;
   onUpdate: (updates: Partial<ToolVersion>) => void;
   onDelete: () => void;
   onDuplicate: () => void;
-  toolDemoUrl: string;
-  onUpdateDemoUrl: (url: string) => void;
-  toolName: string;
   toolRichFeatures?: RichFeature[];
   allVersions?: ToolVersion[];
-  onRegenerate?: () => void;
-  isRegenerating?: boolean;
-  highlightedFields?: Set<string>;
-  onOpenAiModal?: (fieldKey: string, fieldLabel: string, currentValue: string, onApply: (v: string) => void) => void;
 }) {
-  const vhl = (subKey: string) =>
-    highlightedFields.has(`${version.id}:${subKey}`)
-      ? 'ring-2 ring-purple-400/70 shadow-[0_0_14px_rgba(192,132,252,0.45)]'
-      : '';
-
   return (
     <div className="space-y-6 p-6 bg-white/5 rounded-lg">
       <div className="flex justify-between items-center mb-4">
@@ -2396,39 +2329,9 @@ function VersionEditor({
             className="inline-block w-3 h-3 rounded-full"
             style={{ backgroundColor: version.color || '#a855f7' }}
           ></span>
-          {version.versionType} Version
+          {version.versionType}
         </h5>
         <div className="flex gap-2">
-          {/* Per-version AI regenerate button */}
-          {onRegenerate && (
-            <button
-              type="button"
-              onClick={onRegenerate}
-              disabled={isRegenerating}
-              title={`Regenerate ${version.versionType} version content with AI`}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-all duration-200 select-none
-                disabled:opacity-40 disabled:cursor-not-allowed
-                ${isRegenerating
-                  ? 'bg-purple-500/20 border border-purple-400/30 text-purple-300 cursor-wait'
-                  : 'bg-purple-500/15 border border-purple-400/25 text-purple-300 hover:bg-purple-500/30 hover:text-white active:scale-95'
-                }`}
-            >
-              {isRegenerating ? (
-                <>
-                  <svg className="w-3 h-3 animate-spin" fill="none" viewBox="0 0 24 24">
-                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z" />
-                  </svg>
-                  <span>Generating…</span>
-                </>
-              ) : (
-                <>
-                  <Sparkles className="w-3 h-3" />
-                  <span>✨ Regen</span>
-                </>
-              )}
-            </button>
-          )}
           <Button
             type="button"
             onClick={onDuplicate}
@@ -2455,18 +2358,21 @@ function VersionEditor({
       <div className="grid grid-cols-2 gap-4">
         <div>
           <label className="block text-sm font-medium text-gray-300 mb-2">
-            Version Name (English) *
+            Plan name *
           </label>
           <Input
-            placeholder="e.g., Starter, Pro, Agency"
+            placeholder="Free, Pro Lifetime…"
             value={version.versionType}
             onChange={(e) => onUpdate({ versionType: e.target.value })}
             className="bg-black/50 border-white/20 text-white"
           />
+          {!isVersionFree(version) && (
+            <p className="text-xs text-amber-300/70 mt-1">Keep the same name as on Gumroad: license keys are matched with it. It is not translated.</p>
+          )}
         </div>
         <div>
           <label className="block text-sm font-medium text-gray-300 mb-2">
-            Accent Color
+            Color
           </label>
           <div className="flex gap-2">
             <input
@@ -2482,11 +2388,11 @@ function VersionEditor({
               className="bg-black/50 border-white/20 text-white flex-1"
             />
           </div>
-          <p className="text-xs text-white/30 mt-1">Used for badges and pricing card accents</p>
+          <p className="text-xs text-white/30 mt-1">Used for the buttons and badges of this plan</p>
         </div>
       </div>
 
-      {/* Licensing type */}
+      {/* Type and price */}
       {(() => {
         const lt = resolveLicenseType(version);
         const choose = (next: LicenseTypeChoice) => {
@@ -2494,8 +2400,6 @@ function VersionEditor({
           // (which reads pricingModel + prices) stays consistent.
           if (next === 'free') {
             onUpdate({ licenseType: 'free', pricingModel: 'lifetime', monthlyPrice: '', yearlyPrice: '', lifetimePrice: '', trialDays: undefined });
-          } else if (next === 'trial') {
-            onUpdate({ licenseType: 'trial', pricingModel: 'subscription', monthlyPrice: '', yearlyPrice: '', lifetimePrice: '', trialDays: version.trialDays || 7 });
           } else if (next === 'subscription') {
             onUpdate({ licenseType: 'subscription', pricingModel: 'subscription', lifetimePrice: '', trialDays: undefined });
           } else {
@@ -2503,16 +2407,16 @@ function VersionEditor({
           }
         };
         const OPTIONS: { v: LicenseTypeChoice; label: string; hint: string }[] = [
-          { v: 'free',         label: 'Free',         hint: 'No payment' },
-          { v: 'trial',        label: 'Trial',        hint: 'Time-limited free' },
-          { v: 'subscription', label: 'Subscription', hint: 'Recurring' },
-          { v: 'lifetime',     label: 'Lifetime',     hint: 'One-time' },
+          { v: 'free',     label: 'Free',     hint: 'No payment' },
+          { v: 'lifetime', label: 'Pay once', hint: 'One payment, kept for good' },
         ];
+        // Not offered any more, but a Gumroad import can still bring one.
+        if (lt === 'subscription') OPTIONS.push({ v: 'subscription', label: 'Subscription', hint: 'From Gumroad' });
         return (
           <div className="space-y-4">
             <div>
-              <label className="block text-sm font-medium text-gray-300 mb-2">Licensing type</label>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <label className="block text-sm font-medium text-gray-300 mb-2">Type</label>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                 {OPTIONS.map(o => (
                   <button
                     key={o.v}
@@ -2532,20 +2436,6 @@ function VersionEditor({
             </div>
 
             {/* Conditional fields per type */}
-            {lt === 'trial' && (
-              <div>
-                <label className="block text-sm font-medium text-gray-300 mb-2">Trial duration (days)</label>
-                <Input
-                  type="number" min={1}
-                  placeholder="7"
-                  value={version.trialDays ?? ''}
-                  onChange={(e) => onUpdate({ trialDays: Number(e.target.value) || undefined })}
-                  className="bg-black/50 border-white/20 text-white w-32"
-                />
-                <p className="text-xs text-white/30 mt-1">Free access that expires after this many days.</p>
-              </div>
-            )}
-
             {lt === 'subscription' && (
               <div className="grid grid-cols-2 gap-4">
                 <div>
@@ -2561,8 +2451,8 @@ function VersionEditor({
 
             {lt === 'lifetime' && (
               <div>
-                <label className="block text-sm font-medium text-gray-300 mb-2">Lifetime Price (e.g., $49)</label>
-                <Input placeholder="$49 one-time" value={version.lifetimePrice || ''} onChange={(e) => onUpdate({ lifetimePrice: e.target.value })} className="bg-black/50 border-white/20 text-white" />
+                <label className="block text-sm font-medium text-gray-300 mb-2">Price</label>
+                <Input placeholder="$79" value={version.lifetimePrice || ''} onChange={(e) => onUpdate({ lifetimePrice: e.target.value })} className="bg-black/50 border-white/20 text-white" />
               </div>
             )}
           </div>
@@ -2572,7 +2462,7 @@ function VersionEditor({
       {/* Download / Checkout URL */}
       <div>
         <label className="block text-sm font-medium text-gray-300 mb-2">
-          {isVersionFree(version) ? 'Download URL' : 'Gumroad Checkout URL'}
+          {isVersionFree(version) ? 'Download link' : 'Gumroad checkout link'}
         </label>
         <Input
           placeholder={
@@ -2586,8 +2476,8 @@ function VersionEditor({
         />
         <p className="text-xs text-white/30 mt-1">
           {isVersionFree(version)
-            ? 'Direct file URL (e.g. .zip) for instant download.'
-            : 'Gumroad checkout link. Opens in an overlay on the site; user email is pre-filled.'}
+            ? 'The file visitors download.'
+            : 'The Buy button opens this link. The Gumroad import fills it in.'}
         </p>
       </div>
 
@@ -2596,7 +2486,7 @@ function VersionEditor({
         <div className="grid grid-cols-2 gap-4">
           <div>
             <label className="block text-sm font-medium text-gray-300 mb-2">
-              Gumroad Product ID <span className="text-white/30 font-normal">(optional)</span>
+              Gumroad product
             </label>
             <Input
               placeholder="data-automator"
@@ -2607,31 +2497,18 @@ function VersionEditor({
           </div>
           <div>
             <label className="block text-sm font-medium text-gray-300 mb-2">
-              Gumroad Variant ID <span className="text-white/30 font-normal">(optional)</span>
+              Gumroad variant
             </label>
             <Input
-              placeholder="Pro Monthly"
+              placeholder="Pro Lifetime"
               value={version.gumroadVariantId || ''}
               onChange={(e) => onUpdate({ gumroadVariantId: e.target.value })}
               className="bg-black/50 border-white/20 text-white"
             />
-            <p className="text-xs text-white/30 mt-1">Maps the purchase to this version</p>
+            <p className="text-xs text-white/30 mt-1">Filled in by the import. It links a purchase to this plan.</p>
           </div>
         </div>
       )}
-
-      {/* Demo URL — stored at tool level (shared across all versions) */}
-      <div>
-        <label className="block text-sm font-medium text-gray-300 mb-2">
-          Demo URL <span className="text-white/40 font-normal">(optional · applies to all versions)</span>
-        </label>
-        <Input
-          placeholder="https://demo.example.com"
-          value={toolDemoUrl}
-          onChange={(e) => onUpdateDemoUrl(e.target.value)}
-          className="bg-black/50 border-white/20 text-white"
-        />
-      </div>
 
       {/* Features transfer — two-column picker */}
       <FeatureTransfer
@@ -2648,48 +2525,6 @@ function VersionEditor({
         onUpdate={onUpdate}
       />
 
-      {/* What's Included */}
-      <div>
-        <div className="flex items-center justify-between mb-2">
-          <label className="block text-sm font-medium text-gray-300">What's Included <span className="text-white/30 font-normal">(Optional)</span></label>
-          {onOpenAiModal && (
-            <button type="button" onClick={() => onOpenAiModal('whatsIncluded', "What's Included", (version.whatsIncluded || []).join('\n'), (v) => onUpdate({ whatsIncluded: v.split('\n').filter(Boolean) }))} className="flex items-center gap-1 px-2 py-0.5 rounded text-xs text-purple-300 hover:text-white bg-purple-500/10 hover:bg-purple-500/20 border border-purple-400/15 transition-all duration-150"><Sparkles className="w-3 h-3" />Improve</button>
-          )}
-        </div>
-        <Textarea
-          placeholder="Enter items (one per line)"
-          value={(version.whatsIncluded || []).join('\n')}
-          onChange={(e) =>
-            onUpdate({ whatsIncluded: e.target.value.split('\n') })
-          }
-          className={`bg-black/50 border-white/20 text-white transition-all duration-700 ${vhl('whatsIncluded')}`}
-          rows={4}
-        />
-        <p className="text-xs text-white/40 mt-1">One item per line</p>
-      </div>
-
-      {/* Activation Steps */}
-      <div>
-        <div className="flex items-center justify-between mb-1">
-          <label className="block text-sm font-medium text-gray-300">🔑 How to Activate <span className="text-white/30 font-normal">(Optional)</span></label>
-          {onOpenAiModal && (
-            <button type="button" onClick={() => onOpenAiModal('activationSteps', 'Activation Steps', (version.activationSteps || []).join('\n'), (v) => onUpdate({ activationSteps: v.split('\n').filter(Boolean) }))} className="flex items-center gap-1 px-2 py-0.5 rounded text-xs text-purple-300 hover:text-white bg-purple-500/10 hover:bg-purple-500/20 border border-purple-400/15 transition-all duration-150"><Sparkles className="w-3 h-3" />Improve</button>
-          )}
-        </div>
-        <p className="text-xs text-white/40 mb-2">
-          Step-by-step instructions shown to the user in their Account page after purchase. One step per line. Leave empty to use the site default.
-        </p>
-        <Textarea
-          placeholder={`Install the .jsx file via File → Scripts → Install Script File.\nOpen the panel in Window → Extensions → ${version.versionType ?? 'Plugin'} Name.\nPaste your license key and click Activate.\nRestart After Effects if prompted.`}
-          value={(version.activationSteps || []).join('\n')}
-          onChange={(e) =>
-            onUpdate({ activationSteps: e.target.value.split('\n') })
-          }
-          className={`bg-black/50 border-white/20 text-white transition-all duration-700 ${vhl('activationSteps')}`}
-          rows={5}
-        />
-        <p className="text-xs text-white/40 mt-1">One step per line — numbered automatically</p>
-      </div>
     </div>
   );
 }

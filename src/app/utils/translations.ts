@@ -79,3 +79,10 @@ export function deepMergeTranslations<T = any>(original: T, translations: any): 
   }
   return result as T;
 }
+
+/** Card lines after translation: a line emptied in the admin stays hidden in every language. */
+export function mergeCardNotes<T extends object>(original: T | null | undefined, merged: T | null | undefined): T | null {
+  if (!original) return null;
+  return Object.fromEntries(Object.entries(original).map(([k, v]) =>
+    [k, typeof v === 'string' && v.trim() ? (merged as any)?.[k] ?? v : ''])) as T;
+}

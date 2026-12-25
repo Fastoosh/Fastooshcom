@@ -9,7 +9,7 @@ import { CustomToolRequestModal } from "../components/shared/CustomToolRequestMo
 import { ArrowRight, Zap, Star, Crown } from "lucide-react";
 import { usePageOverrides } from "../utils/pageContent";
 import { useTranslation } from "react-i18next";
-import { fetchTranslations, deepMergeTranslations } from "../utils/translations";
+import { fetchTranslations, deepMergeTranslations, mergeCardNotes } from "../utils/translations";
 import { api } from "../utils/api";
 import { projectId, publicAnonKey } from '/utils/supabase/info';
 
@@ -17,7 +17,7 @@ const API_BASE = `https://${projectId}.supabase.co/functions/v1/make-server-e079
 
 // Fallback tools (used if API fails or returns no data)
 // Fields the API adds on top of the fallback list.
-type ListTool = (typeof fallbackTools)[number] & { imageUrl?: string; oldPrice?: string; pricingSuffix?: string };
+type ListTool = (typeof fallbackTools)[number] & { imageUrl?: string; oldPrice?: string; pricingSuffix?: string; cardNotes?: { tool?: string } | null };
 
 const fallbackTools = [
   {
@@ -167,7 +167,7 @@ export function Tools() {
 
         const toolTrans = (trans as Record<string, any>)[tool.id];
         return toolTrans
-          ? { ...transformed, ...deepMergeTranslations(transformed, toolTrans) }
+          ? { ...transformed, ...deepMergeTranslations(transformed, toolTrans), cardNotes: mergeCardNotes(tool.cardNotes, deepMergeTranslations(tool.cardNotes ?? {}, toolTrans.cardNotes)) }
           : transformed;
       });
       setTools(transformedTools);
@@ -274,7 +274,7 @@ export function Tools() {
                 transition={{ duration: 0.5, delay: index * 0.1 }}
                 className="w-full md:w-[calc(50%-1rem)] lg:w-[calc(33.333%-1.334rem)]"
               >
-                <LiveCard onClick={() => navigate(`/tools/${tool.slug || tool.id}`)} note={tool.slug === 'fastoosh-data-automator' ? t('tools.cardNote.automator') : tool.slug === 'cep-packager' ? t('tools.cardNote.once') : undefined}>
+                <LiveCard onClick={() => navigate(`/tools/${tool.slug || tool.id}`)} note={tool.cardNotes?.tool?.trim()}>
                 <GlassCard
                   neonBorder
                   className="p-0 h-full flex flex-col overflow-hidden"

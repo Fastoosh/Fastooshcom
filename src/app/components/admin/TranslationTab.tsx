@@ -69,7 +69,9 @@ const SKIP_KEYS = new Set([
   // Version-specific non-translatable fields
   'color', 'pricingModel', 'monthlyPrice', 'yearlyPrice', 'lifetimePrice',
   'pricingDisplay', 'downloadUrl', 'lifetimeBuyUrl', 'lemonSqueezyVariantId',
-  'versionTypeOriginal',
+  'versionTypeOriginal', 'includedFeatureIds', 'licenseType', 'screenshots',
+  // Old plan fields the site no longer shows
+  'whatsIncluded', 'activationSteps',
 ]);
 
 /** Key suffixes that signal IDs or URLs regardless of prefix. */
@@ -208,11 +210,13 @@ function flattenItems(
               if (!isTranslatableKey(subKey)) continue;
               if (typeof subVal === 'string') {
                 if (!isTranslatableValue(subVal)) continue;
+                // Paid plans keep their name in every language (it must match Gumroad).
+                if (f.key === 'versions' && subKey === 'versionType' && (arrItem.monthlyPrice || arrItem.yearlyPrice || arrItem.lifetimePrice)) continue;
                 
                 // Enhanced label for version name translations
                 let displayLabel = `${f.label} ${i + 1} - ${subKey}`;
                 if (f.key === 'versions' && subKey === 'versionType' && arrItem.versionType) {
-                  displayLabel = `Version Name: \"${arrItem.versionType}\"`;
+                  displayLabel = `Plan name: \"${arrItem.versionType}\"`;
                 }
                 
                 rows.push({
@@ -235,10 +239,6 @@ function flattenItems(
                       const versionName = arrItem.versionType || `Version ${i + 1}`;
                       if (subKey === 'features') {
                         nestedLabel = `${versionName} - Feature ${j + 1}`;
-                      } else if (subKey === 'whatsIncluded') {
-                        nestedLabel = `${versionName} - What's Included ${j + 1}`;
-                      } else if (subKey === 'activationSteps') {
-                        nestedLabel = `${versionName} - Activation Step ${j + 1}`;
                       } else {
                         nestedLabel = `${versionName} - ${subKey} ${j + 1}`;
                       }
@@ -316,7 +316,11 @@ const TOOL_FIELDS = [
   { key: 'systemRequirements',label: 'System Requirements', multiline: true },
   { key: 'howItWorks',        label: 'How It Works',      multiline: false },
   { key: 'faqs',              label: 'FAQ',               multiline: false },
-  { key: 'versions',          label: 'Version',           multiline: false },
+  { key: 'richFeatures',      label: 'Feature',           multiline: false },
+  { key: 'versions',          label: 'Plan',              multiline: false },
+  { key: 'cardNotes.free',    label: 'Animated card - Free plan'  },
+  { key: 'cardNotes.paid',    label: 'Animated card - Paid plans' },
+  { key: 'cardNotes.tool',    label: 'Animated card - Tools page' },
 ];
 const TEAM_FIELDS = [
   { key: 'role', label: 'Role' },
@@ -650,15 +654,6 @@ export function TranslationTab() {
     if (contentType === 'legal')      return []; // legal uses bespoke UI
     // Ensure sourceData is an array before passing to flattenItems
     const itemsArray = Array.isArray(sourceData) ? sourceData : [];
-    
-    // Debug: log first tool to see what fields exist
-    if (contentType === 'tools' && itemsArray.length > 0) {
-      console.log('[TranslationTab] First tool data:', itemsArray[0]);
-      console.log('[TranslationTab] Tool keys:', Object.keys(itemsArray[0]));
-      if (itemsArray[0].versions && itemsArray[0].versions.length > 0) {
-        console.log('[TranslationTab] First version keys:', Object.keys(itemsArray[0].versions[0]));
-      }
-    }
     
     if (contentType === 'projects') return flattenItems(itemsArray, PROJECT_FIELDS, 'id', 'title');
     if (contentType === 'tools')    return flattenItems(itemsArray, TOOL_FIELDS,    'id', 'name');
