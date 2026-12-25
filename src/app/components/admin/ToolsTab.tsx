@@ -8,6 +8,8 @@ import { ToolFormNew } from './ToolFormNew';
 import { DraggableToolCard } from './DraggableToolCard';
 import { STATUS_COLOR_OPTIONS, type Tool, type Settings } from './adminShared';
 
+export type OrderState = 'idle' | 'saving' | 'saved' | 'error';
+
 export interface ToolsTabProps {
   tools: Tool[];
   settings: Settings;
@@ -27,13 +29,14 @@ export interface ToolsTabProps {
   moveTool: (dragIndex: number, hoverIndex: number) => void;
   stepTool: (index: number, dir: -1 | 1) => void;
   reorderTools: (idsOverride?: string[]) => void | Promise<void>;
+  orderState: OrderState;
   addToolCategory: () => void | Promise<void>;
   removeToolCategory: (index: number) => void | Promise<void>;
   addToolStatus: () => void | Promise<void>;
   removeToolStatus: (index: number) => void | Promise<void>;
 }
 
-export function ToolsTab({ tools, settings, setFormDirty, leaveForm, newToolCat, setNewToolCat, newToolStatusLabel, setNewToolStatusLabel, newToolStatusColor, setNewToolStatusColor, catSaving, editingTool, setEditingTool, saveTool, deleteTool, moveTool, stepTool, reorderTools, addToolCategory, removeToolCategory, addToolStatus, removeToolStatus }: ToolsTabProps) {
+export function ToolsTab({ tools, settings, setFormDirty, leaveForm, newToolCat, setNewToolCat, newToolStatusLabel, setNewToolStatusLabel, newToolStatusColor, setNewToolStatusColor, catSaving, editingTool, setEditingTool, saveTool, deleteTool, moveTool, stepTool, reorderTools, orderState, addToolCategory, removeToolCategory, addToolStatus, removeToolStatus }: ToolsTabProps) {
   return (
     <>
     <div className="flex flex-col lg:flex-row gap-0 lg:h-[calc(100vh-4rem)] -m-3 sm:-m-5 lg:-m-8">
@@ -65,7 +68,19 @@ export function ToolsTab({ tools, settings, setFormDirty, leaveForm, newToolCat,
         {/* Tool list */}
         <div className="flex-1 px-3 pt-4 pb-3 lg:p-3 space-y-1">
           {tools.length > 0 && (
-            <p className="text-xs text-white/30 px-2 pb-2">Drag to reorder</p>
+            <div className="px-2 pb-2 text-xs text-white/50">
+              <p><span className="hidden lg:inline">Drag or use ▲▼</span><span className="lg:hidden">Use ▲▼</span> to choose the order of the cards on the Tools page.</p>
+              <p role="status" className="min-h-4 mt-1">
+                {orderState === 'saving' && 'Saving the order…'}
+                {orderState === 'saved' && <span className="text-emerald-400">Order saved</span>}
+                {orderState === 'error' && (
+                  <span className="text-red-400">
+                    The order was not saved.{' '}
+                    <button type="button" onClick={() => reorderTools()} className="underline cursor-pointer">Try again</button>
+                  </span>
+                )}
+              </p>
+            </div>
           )}
           <DndProvider backend={HTML5Backend}>
             <div className="space-y-2 lg:space-y-1">

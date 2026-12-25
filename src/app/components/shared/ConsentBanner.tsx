@@ -32,15 +32,16 @@ export function ConsentBanner() {
       role="dialog"
       aria-live="polite"
       aria-label={t('consent.title')}
-      className="fixed z-[90] bottom-3 inset-x-3 sm:inset-x-auto sm:start-5 sm:bottom-5 sm:max-w-[26rem] rounded-2xl bg-[#1e1a5a] text-[#efeefb] shadow-[0_18px_50px_-12px_rgba(0,0,0,.6)] ring-1 ring-white/10 p-5"
+      className="fixed z-[90] bottom-3 inset-x-3 sm:inset-x-auto sm:start-5 sm:bottom-5 sm:max-w-[26rem] rounded-2xl bg-[#1e1a5a] text-[#efeefb] shadow-[0_18px_50px_-12px_rgba(0,0,0,.6)] ring-1 ring-white/10 px-3.5 py-3 sm:p-5"
     >
+      {/* Phones: no title and tighter, so it does not cover the page's own buttons */}
       <p
-        className="text-lg leading-tight mb-2"
+        className="hidden sm:block text-lg leading-tight mb-2"
         style={{ fontFamily: "'Archivo', 'Arial Narrow', sans-serif", fontVariationSettings: "'wdth' 80", fontWeight: 800 }}
       >
         {t('consent.title')}
       </p>
-      <p className="text-sm leading-relaxed text-[#efeefb]/80">
+      <p className="text-xs leading-snug sm:text-sm sm:leading-relaxed text-[#efeefb]/80">
         {t('consent.text')}{' '}
         <Link to="/privacy" className="underline underline-offset-2 font-semibold text-white" onClick={() => setOpen(false)}>
           {t('consent.privacy')}
@@ -51,18 +52,18 @@ export function ConsentBanner() {
           {current === 'accepted' ? t('consent.nowAccepted') : t('consent.nowDeclined')}
         </p>
       )}
-      <div className="mt-4 flex flex-wrap gap-2">
+      <div className="mt-2.5 sm:mt-4 flex flex-wrap gap-2">
         <button
           type="button"
           onClick={() => choose('accepted')}
-          className="min-h-11 px-5 rounded-[10px] bg-[#ffd23f] text-[#17152b] font-bold text-sm hover:-translate-y-0.5 transition-transform"
+          className="min-h-9 sm:min-h-11 px-4 sm:px-5 rounded-[10px] bg-[#ffd23f] text-[#17152b] font-bold text-xs sm:text-sm hover:-translate-y-0.5 transition-transform"
         >
           {t('consent.accept')}
         </button>
         <button
           type="button"
           onClick={() => choose('declined')}
-          className="min-h-11 px-4 rounded-[10px] bg-white/10 hover:bg-white/20 text-white font-semibold text-sm transition-colors"
+          className="min-h-9 sm:min-h-11 px-3 sm:px-4 rounded-[10px] bg-white/10 hover:bg-white/20 text-white font-semibold text-xs sm:text-sm transition-colors"
         >
           {t('consent.decline')}
         </button>

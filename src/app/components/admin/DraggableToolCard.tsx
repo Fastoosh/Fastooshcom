@@ -137,10 +137,12 @@ export function DraggableToolCard({
         <div
           ref={(node) => { drag(node); }}
           onClick={(e) => e.stopPropagation()}
-          className="hidden lg:block cursor-grab active:cursor-grabbing text-white/20 hover:text-white/50 transition-colors flex-shrink-0"
+          className="hidden lg:block cursor-grab active:cursor-grabbing text-white/40 hover:text-white/70 transition-colors flex-shrink-0"
         >
           <GripVertical className="w-3.5 h-3.5" />
         </div>
+
+        <span className="w-4 text-center text-xs tabular-nums text-white/50 flex-shrink-0">{index + 1}</span>
 
         {tool.imageUrl ? (
           <div className="w-7 h-7 rounded overflow-hidden bg-white/5 flex-shrink-0">
@@ -155,8 +157,8 @@ export function DraggableToolCard({
           <p className="text-white/30 text-[10px] truncate">{tool.category}</p>
         </div>
 
-        {/* Move up / down — always visible on touch screens, on hover with a mouse */}
-        <div className="flex flex-col flex-shrink-0 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity">
+        {/* Move up / down */}
+        <div className="flex flex-col flex-shrink-0">
           <button
             type="button"
             onClick={(e) => { e.stopPropagation(); onMoveUp?.(); }}

@@ -1914,6 +1914,22 @@ export function ToolDetail() {
   const HeroFreeCtaIcon = getIconComponent(tool.freeCtaIcon, Download);
   const HeroPaidCtaIcon = getIconComponent(tool.paidCtaIcon, Sparkles);
 
+  // One paid plan: the top button goes straight to checkout, with the price on
+  // it. Several: the visitor chooses on the cards first.
+  const onlyPaidPlan = !!paidVersion?.downloadUrl?.trim() && tool.versions?.filter(v =>
+    v.monthlyPrice?.trim() || v.yearlyPrice?.trim() || v.lifetimePrice?.trim()
+  ).length === 1;
+  const buyFromTop = () => {
+    if (!paidVersion || !onlyPaidPlan) {
+      document.getElementById('pricing-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
+    trackBuy(paidVersion);
+    openGumroadCheckout(buildGumroadCheckoutUrl({
+      baseUrl: paidVersion.downloadUrl, email: user?.email, userId: user?.id, toolVersionId: paidVersion.id, sessionId,
+    }));
+  };
+
   return (
     <div className="min-h-screen pt-8 pb-24">
       <SeoHead
@@ -1931,7 +1947,7 @@ export function ToolDetail() {
           <Link
             to="/tools"
             className="inline-flex items-center gap-1.5 rtl:flex-row-reverse text-sm text-white/40
-              hover:text-white/80 transition-colors mb-10"
+              hover:text-white/80 transition-colors mb-5 sm:mb-10"
           >
             <ArrowLeft className="w-3.5 h-3.5 rtl:rotate-180" />
             {t('tools.detail.allTools')}
@@ -1974,7 +1990,7 @@ export function ToolDetail() {
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.1 }}
           className="text-4xl sm:text-5xl md:text-6xl lg:text-7xl font-black tracking-tight
-            text-white leading-[0.95] mb-10"
+            text-white leading-[0.95] mb-5 sm:mb-10"
         >
           {tool.name}
         </motion.h1>
@@ -2023,8 +2039,8 @@ export function ToolDetail() {
                 <Cta tone="free" size="lg" icon={<HeroFreeCtaIcon />} onClick={() => handleFreeDownload(freeVersion)}>{heroFreeCtaText}</Cta>
               )}
               {paidVersion && (
-                <Cta tone="buy" size="lg" icon={<HeroPaidCtaIcon />} onClick={() => document.getElementById('pricing-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
-                  {heroPaidCtaText}
+                <Cta tone="buy" size="lg" icon={<HeroPaidCtaIcon />} onClick={buyFromTop}>
+                  {heroPaidCtaText}{onlyPaidPlan && <> · <bdi>{parsePricing(paidVersion, [], naturalCycle(paidVersion)).mainPrice}</bdi></>}
                 </Cta>
               )}
               {tool.demoUrl && (

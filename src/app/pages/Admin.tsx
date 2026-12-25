@@ -36,7 +36,7 @@ import { ScrollingGradientBackground } from '../components/shared/ScrollingGradi
 import { API_BASE, createSlug, type Project, type Tool, type TeamMember, type Settings, ADMIN_NAV, ADMIN_TAB_VALUES, fetchAdminProjects, fetchWithRetry } from '../components/admin/adminShared';
 import { SettingsTab } from '../components/admin/SettingsTab';
 import { TeamTab } from '../components/admin/TeamTab';
-import { ToolsTab } from '../components/admin/ToolsTab';
+import { ToolsTab, type OrderState } from '../components/admin/ToolsTab';
 import { ProjectsTab } from '../components/admin/ProjectsTab';
 import { useAdminDirection } from '../hooks/useAdminDirection';
 
@@ -469,8 +469,11 @@ export function Admin() {
     try {
       
       // Ensure slug is set - auto-generate from name if empty
-      const toolToSave = {
-        ...tool,
+      // The place in the list is saved by the list itself (reorderTools). The form
+      // holds the place the tool had when it was opened, which may be old.
+      const { orderIndex: _oldPlace, ...toolFields } = tool as Tool & { orderIndex?: number };
+      const toolToSave: typeof toolFields & { orderIndex?: number } = {
+        ...toolFields,
         slug: tool.slug || createSlug(tool.name),
       };
       
@@ -478,6 +481,10 @@ export function Admin() {
       // Any temporary stub id (e.g. "tool-<ts>") must POST.
       const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
       const isEditing = !!tool.id && UUID_RE.test(tool.id);
+      // A new tool goes last
+      if (!isEditing) {
+        toolToSave.orderIndex = 1 + Math.max(tools.length - 1, ...tools.map(t => (t as { orderIndex?: number }).orderIndex ?? 0));
+      }
       const url = isEditing ? `${API_BASE}/tools/${tool.id}` : `${API_BASE}/tools`;
       const method = isEditing ? 'PUT' : 'POST';
       
@@ -534,13 +541,16 @@ export function Admin() {
     }
   };
 
+  // The list as it is now: when a drag ends, `tools` can still be one step behind.
+  const toolsNow = useRef(tools);
+  useEffect(() => { toolsNow.current = tools; }, [tools]);
+
   const moveTool = useCallback((dragIndex: number, hoverIndex: number) => {
-    setTools((prevTools) => {
-      const newTools = [...prevTools];
-      const [removed] = newTools.splice(dragIndex, 1);
-      newTools.splice(hoverIndex, 0, removed);
-      return newTools;
-    });
+    const newTools = [...toolsNow.current];
+    const [removed] = newTools.splice(dragIndex, 1);
+    newTools.splice(hoverIndex, 0, removed);
+    toolsNow.current = newTools;
+    setTools(newTools);
   }, []);
 
   const stepTool = (index: number, dir: -1 | 1) => {
@@ -553,38 +563,42 @@ export function Admin() {
     reorderTools(next.map(t => t.id));
   };
 
+  // Saves the order shown in the list. One request at a time: quick clicks on the
+  // arrows would otherwise overlap on the server. Only the newest order is sent.
+  const [toolOrderState, setToolOrderState] = useState<OrderState>('idle');
+  const orderToSave = useRef<string[] | null>(null);
+  const orderSaving = useRef(false);
+
   const reorderTools = async (idsOverride?: string[]) => {
-    try {
-      const token = localStorage.getItem('admin_token');
-      const toolIds = idsOverride ?? tools.map(t => t.id);
-      
-      
-      const response = await fetch(`${API_BASE}/tools/reorder`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${publicAnonKey}`,
-          'X-Admin-Token': token || '',
-        },
-        body: JSON.stringify({ toolIds }),
-      });
-
-      if (!response.ok) {
-        console.error('❌ Reorder response not OK:', response.status, response.statusText);
-        const text = await response.text();
-        console.error('Response body:', text);
-        return;
+    orderToSave.current = idsOverride ?? toolsNow.current.map(t => t.id);
+    if (orderSaving.current) return;
+    orderSaving.current = true;
+    setToolOrderState('saving');
+    let saved = false;
+    while (orderToSave.current) {
+      const toolIds = orderToSave.current;
+      orderToSave.current = null;
+      try {
+        const response = await fetch(`${API_BASE}/tools/reorder`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${publicAnonKey}`,
+            'X-Admin-Token': localStorage.getItem('admin_token') || '',
+          },
+          body: JSON.stringify({ toolIds }),
+        });
+        const result = await response.json().catch(() => null);
+        saved = response.ok && !!result?.success;
+        if (saved) bustApiCache('tools');
+        else console.error('Error reordering tools:', response.status, result?.error);
+      } catch (error) {
+        saved = false;
+        console.error('Error reordering tools:', error);
       }
-
-      const result = await response.json();
-      if (result.success) {
-        bustApiCache('tools');
-      } else {
-        console.error('❌ Reorder failed:', result.error);
-      }
-    } catch (error) {
-      console.error('❌ Error reordering tools:', error);
     }
+    orderSaving.current = false;
+    setToolOrderState(saved ? 'saved' : 'error');
   };
 
   // ========== TEAM HANDLERS ==========
@@ -1036,6 +1050,7 @@ export function Admin() {
               moveTool={moveTool}
               stepTool={stepTool}
               reorderTools={reorderTools}
+              orderState={toolOrderState}
               addToolCategory={addToolCategory}
               removeToolCategory={removeToolCategory}
               addToolStatus={addToolStatus}
