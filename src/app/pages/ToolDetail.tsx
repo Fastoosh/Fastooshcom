@@ -67,7 +67,6 @@ interface ToolVersion {
   monthlyPrice?: string;
   yearlyPrice?: string;
   lifetimePrice?: string;
-  lifetimeBuyUrl?: string;
   pricingDisplay?: string;
   downloadUrl: string;
   lemonSqueezyVariantId?: string;
@@ -646,7 +645,7 @@ function ComparisonModal({
                         const paidCtaText = tool.paidCtaText || t('tools.detail.buyNow');
 
                         const buildUrl = () => buildGumroadCheckoutUrl({
-                          baseUrl: (isLifetimeColumn && v.lifetimeBuyUrl?.trim()) ? v.lifetimeBuyUrl : v.downloadUrl,
+                          baseUrl: v.downloadUrl,
                           email: user?.email,
                           userId: user?.id,
                           toolVersionId: v.id,
@@ -1095,8 +1094,7 @@ function PricingCard({
                   e.stopPropagation();
                   if (!user) { onSignInRequired('Sign in to purchase and access your license key.'); return; }
                   onBuyClick?.(version);
-                  const baseUrl = (billingCycle === 'lifetime' && version.lifetimeBuyUrl?.trim()) ? version.lifetimeBuyUrl : version.downloadUrl;
-                  openGumroadCheckout(buildGumroadCheckoutUrl({ baseUrl, email: user?.email, userId: user?.id, toolVersionId: version.id, sessionId }));
+                  openGumroadCheckout(buildGumroadCheckoutUrl({ baseUrl: version.downloadUrl, email: user?.email, userId: user?.id, toolVersionId: version.id, sessionId }));
                 }}
                 className="w-full inline-flex items-center justify-center gap-2 rtl:flex-row-reverse
                   px-5 py-3 rounded-xl text-sm font-semibold transition-all active:scale-[0.98]

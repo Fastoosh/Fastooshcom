@@ -777,6 +777,8 @@ export function ToolFormNew({
       const latest = formDataRef.current;
       const cleanedData = {
         ...latest,
+        // Old Lemon Squeezy checkout links: checkout is Gumroad only (downloadUrl), so a save clears them.
+        versions: (latest.versions || []).map(v => ({ ...v, lifetimeBuyUrl: '' })),
         faqs: (latest.faqs || []).filter(faq => faq.question || faq.answer),
         richFeatures: (latest.richFeatures || []).map((f: RichFeature) => ({
           ...f,
