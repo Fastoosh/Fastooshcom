@@ -515,10 +515,9 @@ const PREVIEWS: Record<string, { title: string; kind: 'ae' | 'app'; scenes: Comp
 
 export const hasToolPreview = (slug?: string) => !!slug && slug in PREVIEWS;
 
-export function ToolPreview({ slug }: { slug?: string }) {
+export function ToolPreview({ slug, steps }: { slug?: string; steps: { title: string; text: string }[] }) {
   const { t } = useTranslation();
   const preview = slug ? PREVIEWS[slug] : undefined;
-  const steps = (slug && t(`tools.preview.${slug}`, { returnObjects: true, defaultValue: [] })) as { title: string; text: string }[];
   const [step, setStep] = useState(0);
   const [round, setRound] = useState(0);
   const [stopped, setStopped] = useState(false);

@@ -30,6 +30,7 @@ import { useTranslation } from 'react-i18next';
 import { fetchTranslations, deepMergeTranslations, mergeCardNotes } from '../utils/translations';
 import { api } from '../utils/api';
 import { ToolPreview, hasToolPreview } from '../components/tools/ToolPreview';
+import { demoTexts, type DemoTexts } from '../utils/toolDemo';
 
 const API_BASE = `https://${projectId}.supabase.co/functions/v1/make-server-e07959ec`;
 
@@ -98,7 +99,9 @@ interface Tool {
   paidCtaIcon?: string;
   showcasePaidCtaText?: string;
   /** Lines above the animated cards, written in the admin. */
-  cardNotes?: { tool?: string; free?: string; paid?: string } | null;
+  cardNotes?: ({ tool?: string; free?: string; paid?: string } & DemoTexts) | null;
+  /** Texts of "See it work" in the page's language. */
+  demoTexts?: ReturnType<typeof demoTexts>;
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -1714,6 +1717,8 @@ export function ToolDetail() {
             }));
           }
 
+          found = { ...found, demoTexts: demoTexts(found.slug, lang, found.cardNotes, trans?.[found.id]?.cardNotes) };
+
           // ── Merge translations before first setState so UI never shows English ──
           if (lang !== 'en' && trans && Object.keys(trans).length > 0 && trans[found.id]) {
             const merged = deepMergeTranslations(found, trans[found.id]) as Tool;
@@ -2146,10 +2151,10 @@ export function ToolDetail() {
         </motion.div>
 
         {/* ── See it work: an animated copy of the tool's window ─────────────── */}
-        {hasToolPreview(tool.slug) && (
+        {hasToolPreview(tool.slug) && tool.demoTexts && (
           <section className="mb-20">
-            <SectionLabel>{t('tools.preview.title')}</SectionLabel>
-            <ToolPreview slug={tool.slug} />
+            <SectionLabel>{tool.demoTexts.demoTitle}</SectionLabel>
+            <ToolPreview slug={tool.slug} steps={tool.demoTexts.demo} />
           </section>
         )}
 

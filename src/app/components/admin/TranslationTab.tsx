@@ -11,6 +11,7 @@ import {
 import { projectId, publicAnonKey } from '/utils/supabase/info';
 import { adminHeaders } from './adminShared';
 import { bustTranslationCache } from '../../utils/translations';
+import { demoDefaults, demoTexts } from '../../utils/toolDemo';
 
 const API_BASE = `https://${projectId}.supabase.co/functions/v1/make-server-e07959ec`;
 
@@ -321,6 +322,8 @@ const TOOL_FIELDS = [
   { key: 'cardNotes.free',    label: 'Animated card - Free plan'  },
   { key: 'cardNotes.paid',    label: 'Animated card - Paid plans' },
   { key: 'cardNotes.tool',    label: 'Animated card - Tools page' },
+  { key: 'cardNotes.demoTitle', label: 'See it work - heading' },
+  { key: 'cardNotes.demo',    label: 'See it work - scene' },
 ];
 const TEAM_FIELDS = [
   { key: 'role', label: 'Role' },
@@ -529,6 +532,22 @@ function flattenStoredCategories(stored: Record<string, any>): Record<string, st
   return r;
 }
 
+/** The site's own translation of each "See it work" text whose English is unchanged: [field key, text]. */
+function ownDemoTranslations(tools: any[], lang: Lang): [string, string][] {
+  const rows: [string, string][] = [];
+  for (const x of tools) {
+    const en = demoDefaults(x.slug, 'en'), own = demoDefaults(x.slug, lang);
+    if (!en.demo.length) continue;
+    const add = (key: string, now: string, was: string, value?: string) => {
+      if (now === was && value) rows.push([`${x.id}.cardNotes.${key}`, value]);
+    };
+    add('demoTitle', x.cardNotes?.demoTitle, en.demoTitle, own.demoTitle);
+    en.demo.forEach((d, i) => (['title', 'text'] as const).forEach(f =>
+      add(`demo.${i}.${f}`, x.cardNotes?.demo?.[i]?.[f], d[f], own.demo[i]?.[f])));
+  }
+  return rows;
+}
+
 // ─── Main component ────────────────────────────────────────────────────────
 export function TranslationTab() {
   const [lang,        setLang]        = useState<Lang>('fr');
@@ -612,6 +631,11 @@ export function TranslationTab() {
         const rawData = srcJson.success ? srcJson.data : null;
         src = Array.isArray(rawData) ? rawData : [];
       }
+      // "See it work": list every text of the demo, also the ones never changed in the admin.
+      if (contentType === 'tools') {
+        src = src.map((x: any) => demoDefaults(x.slug, 'en').demo.length
+          ? { ...x, cardNotes: { ...(x.cardNotes ?? {}), ...demoTexts(x.slug, 'en', x.cardNotes) } } : x);
+      }
       setSourceData(src);
 
       // 2. Fetch stored translations
@@ -635,6 +659,10 @@ export function TranslationTab() {
         };
       } else {
         flat = flattenStoredItems(stored);
+        // The site's own translation shows as long as the English text is unchanged.
+        if (contentType === 'tools') for (const [k, own] of ownDemoTranslations(src, lang)) {
+          if (!flat[k]?.trim()) flat[k] = own;
+        }
       }
       setFlatTrans(flat);
     } catch (err) {
@@ -822,7 +850,12 @@ export function TranslationTab() {
           disclaimerContent: flatTrans.disclaimerContent || '',
         };
       } else {
-        body = unflattenItems(flatTrans);
+        const flat = { ...flatTrans };
+        // Demo texts that are still the site's own ones are not saved.
+        if (contentType === 'tools') for (const [k, own] of ownDemoTranslations(sourceData ?? [], lang)) {
+          if (flat[k]?.trim() === own) delete flat[k];
+        }
+        body = unflattenItems(flat);
       }
       const res  = await fetch(`${API_BASE}/translations/${lang}/${contentType}`, {
         method: 'PUT',

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { lazy, Suspense, useState, useEffect, useRef } from 'react';
 import { useDirtyTracking } from '../../hooks/useDirtyTracking';
 import { compressImage, formatBytes } from '../../utils/compressImage';
 import { createPortal } from 'react-dom';
@@ -11,6 +11,7 @@ import { IconPicker } from './IconPicker';
 import { Plus, Save, X, Upload, Copy, Trash2, Sparkles, ChevronLeft, ChevronRight, GripVertical, ImageIcon, BookOpen, FileCode, CheckCircle2, AlertCircle, Pencil, Maximize2, Minimize2, Eye, Code2, PackageOpen, Tag } from 'lucide-react';
 import { GumroadImportModal } from './GumroadImportModal';
 import { describeUpdate, importUpdates, licenseTypeFromImport, matchImport, type GumroadImportPayload } from '../../utils/gumroadImport';
+import { changedDemoTexts, demoDefaults, type DemoTexts } from '../../utils/toolDemo';
 import { projectId, publicAnonKey } from '/utils/supabase/info';
 import { AIImproveModal, type AIImproveContext } from './AIImproveModal';
 import { ChangelogTab } from './ChangelogTab';
@@ -18,6 +19,7 @@ import CodeMirror from '@uiw/react-codemirror';
 import { html as htmlLang } from '@codemirror/lang-html';
 import { oneDark } from '@codemirror/theme-one-dark';
 
+const ToolPreview = lazy(() => import('../tools/ToolPreview').then(m => ({ default: m.ToolPreview })));
 
 // ── Rich Feature type ─────────────────────────────────────────────────────────
 export interface RichFeature {
@@ -139,7 +141,7 @@ interface Tool {
   cardNotes?: CardNotes | null;
 }
 
-export interface CardNotes { tool?: string; free?: string; paid?: string }
+export interface CardNotes extends DemoTexts { tool?: string; free?: string; paid?: string }
 
 // If a tool has no tool-level richFeatures yet but versions have old-style richFeatures,
 // collect all unique features from versions into the tool-level pool (migration).
@@ -204,8 +206,23 @@ export function ToolFormNew({
     paidCtaIcon: tool.paidCtaIcon || '',
     showcasePaidCtaText: tool.showcasePaidCtaText || '',
   });
-  const setNote = (key: keyof CardNotes, value: string) =>
+  const setNote = (key: 'tool' | 'free' | 'paid' | 'demoTitle', value: string) =>
     setFormData(prev => ({ ...prev, cardNotes: { ...(prev.cardNotes ?? {}), [key]: value } }));
+  // "See it work": the text typed here, or the site's own one while it is unchanged.
+  const demoOwn = demoDefaults(formData.slug, 'en');
+  const demoShown = demoOwn.demo.map((d, i) => ({
+    title: formData.cardNotes?.demo?.[i]?.title ?? d.title,
+    text:  formData.cardNotes?.demo?.[i]?.text  ?? d.text,
+  }));
+  const setDemoStep = (index: number, key: 'title' | 'text', value: string) =>
+    setFormData(prev => ({
+      ...prev,
+      cardNotes: {
+        ...(prev.cardNotes ?? {}),
+        demo: demoOwn.demo.map((_, i) => ({ ...(prev.cardNotes?.demo?.[i] ?? {}), ...(i === index ? { [key]: value } : {}) })),
+      },
+    }));
+  const [demoOpen, setDemoOpen] = useState(false);
   const formDataRef = useRef(formData);
   formDataRef.current = formData;
   const [activeVersionTab, setActiveVersionTab] = useState<string>('');
@@ -704,6 +721,7 @@ export function ToolFormNew({
         ...latest,
         // Old Lemon Squeezy checkout links: checkout is Gumroad only (downloadUrl), so a save clears them.
         versions: (latest.versions || []).map(v => ({ ...v, lifetimeBuyUrl: '' })),
+        cardNotes: changedDemoTexts(latest.cardNotes, latest.slug),
         faqs: (latest.faqs || []).filter(faq => faq.question || faq.answer),
         richFeatures: (latest.richFeatures || []).map((f: RichFeature) => ({
           ...f,
@@ -1166,11 +1184,59 @@ export function ToolFormNew({
         </label>
       </FormSection>
 
-      <FormSection title="Demo" hint="Fastoosh Data Automator and CEP Packager also have an animated demo, which is part of the site itself.">
+      {demoOwn.demo.length > 0 && (
+        <FormSection title="See it work (animated demo)" hint="The heading, and the text under each scene. An emptied text goes back to the original one.">
+          <label className="block text-sm font-medium text-gray-300">
+            Section heading
+            <Input
+              placeholder={demoOwn.demoTitle}
+              value={formData.cardNotes?.demoTitle ?? demoOwn.demoTitle}
+              maxLength={40}
+              onChange={(e) => setNote('demoTitle', e.target.value)}
+              className="mt-2 bg-black/50 border-white/20 text-white"
+            />
+          </label>
+          <ol className="space-y-3">
+            {demoShown.map((s, i) => (
+              <li key={i} className="grid grid-cols-1 sm:grid-cols-[1.5rem_minmax(0,2fr)_minmax(0,5fr)] gap-2 sm:gap-3 sm:items-center">
+                <span className="text-sm font-semibold text-white/60" aria-hidden="true">{i + 1}</span>
+                <Input
+                  aria-label={`Scene ${i + 1}, title`}
+                  placeholder={demoOwn.demo[i].title}
+                  value={s.title}
+                  maxLength={40}
+                  onChange={(e) => setDemoStep(i, 'title', e.target.value)}
+                  className="bg-black/50 border-white/20 text-white"
+                />
+                <Textarea
+                  rows={2}
+                  aria-label={`Scene ${i + 1}, text`}
+                  placeholder={demoOwn.demo[i].text}
+                  value={s.text}
+                  maxLength={130}
+                  onChange={(e) => setDemoStep(i, 'text', e.target.value.replace(/\n/g, ' '))}
+                  className="min-h-0 resize-none bg-black/50 border-white/20 text-white"
+                />
+              </li>
+            ))}
+          </ol>
+          <Button type="button" variant="outline" size="sm" aria-expanded={demoOpen} onClick={() => setDemoOpen(o => !o)} className="border-white/20 text-white/80">
+            <Eye className="w-4 h-4 mr-2" /> {demoOpen ? 'Hide the demo' : 'Show the demo with these texts'}
+          </Button>
+          {demoOpen && (
+            <Suspense fallback={<p className="text-xs text-white/60">Loading the demo…</p>}>
+              <ToolPreview slug={formData.slug} steps={demoShown.map((s, i) => ({ title: s.title.trim() || demoOwn.demo[i].title, text: s.text.trim() || demoOwn.demo[i].text }))} />
+            </Suspense>
+          )}
+          <p className="text-xs text-white/60">The window itself is an animation drawn in the site’s code, so it can’t be edited here. French and Arabic are in the Translations tab.</p>
+        </FormSection>
+      )}
+
+      <FormSection title="Demo video" hint="Shown under the animated demo, if there is one.">
         {/* Demo video */}
         <div>
           <label className="block text-sm font-medium text-gray-300 mb-2">
-            Demo video <span className="text-white/40 font-normal">(optional)</span>
+            Video link <span className="text-white/40 font-normal">(optional)</span>
           </label>
           <Input
             placeholder="https://youtu.be/…"
@@ -1275,9 +1341,9 @@ export function ToolFormNew({
 
       <FormSection title="Lines on the animated cards" hint="One short line slides out above each card when the mouse is over it. Phones show it all the time.">
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <CardNoteField label="Free plan" accent="rgb(16, 185, 129)" placeholder="No card needed" value={formData.cardNotes?.free ?? ''} onChange={v => setNote('free', v)} />
-          <CardNoteField label="Paid plans" accent="rgb(251, 191, 36)" placeholder="Pay once, keep it" value={formData.cardNotes?.paid ?? ''} onChange={v => setNote('paid', v)} />
-          <CardNoteField label="Tools page" accent="rgb(168, 85, 247)" placeholder="Free for up to 10 rows per run" value={formData.cardNotes?.tool ?? ''} onChange={v => setNote('tool', v)} />
+          <CardNoteField label="Tool’s page: Free plan" accent="rgb(16, 185, 129)" placeholder="No card needed" value={formData.cardNotes?.free ?? ''} onChange={v => setNote('free', v)} />
+          <CardNoteField label="Tool’s page: paid plans" accent="rgb(251, 191, 36)" placeholder="Pay once, keep it" value={formData.cardNotes?.paid ?? ''} onChange={v => setNote('paid', v)} />
+          <CardNoteField label="Tools page: this tool’s card" accent="rgb(168, 85, 247)" placeholder="Free for up to 10 rows per run" value={formData.cardNotes?.tool ?? ''} onChange={v => setNote('tool', v)} />
         </div>
         <p className="text-xs text-white/40">Leave a line empty to hide it. French and Arabic are in the Translations tab.</p>
       </FormSection>
