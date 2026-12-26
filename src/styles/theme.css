@@ -198,3 +198,32 @@
     -ms-user-select: text;
   }
 }
+/* Guide articles (/use-cases/…). The HTML comes from articleMarkdown.mjs and
+   carries no classes of its own, so it is styled here. */
+.article-body { color: rgb(255 255 255 / 0.72); font-size: 1.0625rem; line-height: 1.75; }
+.article-body > * + * { margin-top: 1.1rem; }
+.article-body h2 { color: #fff; font-size: 1.65rem; line-height: 1.25; font-weight: 600; margin-top: 3.25rem; scroll-margin-top: 6rem; }
+.article-body h3 { color: #fff; font-size: 1.15rem; line-height: 1.4; font-weight: 600; margin-top: 2rem; scroll-margin-top: 6rem; }
+.article-body h2 + *, .article-body h3 + * { margin-top: 0.75rem; }
+.article-body h3 + * { margin-top: 0.35rem; }
+.article-body strong { color: #fff; font-weight: 600; }
+.article-body a:not(.article-button), .article-inline a { color: #c4b5fd; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: rgb(196 181 253 / 0.45); }
+.article-body a:not(.article-button):hover, .article-inline a:hover { color: #ddd6fe; }
+.article-body ul, .article-body ol { padding-inline-start: 1.4rem; }
+.article-body ul { list-style: disc; }
+.article-body ol { list-style: decimal; }
+.article-body li + li { margin-top: 0.55rem; }
+.article-body li::marker { color: #a78bfa; }
+.article-body code, .article-inline code { background: rgb(255 255 255 / 0.1); padding: 0.12em 0.4em; border-radius: 5px; font-size: 0.88em; overflow-wrap: anywhere; }
+.article-body .article-table { overflow-x: auto; }
+.article-body table { width: 100%; border-collapse: collapse; font-size: 0.95rem; line-height: 1.55; }
+.article-body th, .article-body td { text-align: start; vertical-align: top; padding: 0.65rem 0.9rem; border-bottom: 1px solid rgb(255 255 255 / 0.12); min-width: 7rem; }
+.article-body th { color: #fff; font-weight: 600; }
+.article-body figure { margin-top: 1.75rem; margin-bottom: 1.75rem; }
+.article-body figure img { display: block; width: 100%; height: auto; border-radius: 14px; }
+.article-body figcaption { margin-top: 0.6rem; font-size: 0.875rem; color: rgb(255 255 255 / 0.55); }
+.article-body .article-cta { margin-top: 2.5rem; padding: 1.5rem; border-radius: 16px; background: rgb(139 92 246 / 0.12); border: 1px solid rgb(139 92 246 / 0.35); }
+.article-body .article-cta p + p { margin-top: 0.6rem; }
+.article-body .article-cta-title { color: #fff; font-size: 1.2rem; font-weight: 600; }
+.article-body .article-button { display: inline-block; margin-top: 0.5rem; padding: 0.7rem 1.4rem; border-radius: 999px; background: #047857; color: #fff; font-weight: 600; text-decoration: none; }
+.article-body .article-button:hover { background: #065f46; }

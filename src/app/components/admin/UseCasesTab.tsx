@@ -6,8 +6,9 @@ import { ArrowDown, ArrowUp, ExternalLink, FileText, Loader2, Plus, Save, Sparkl
 import { GlassCard } from '../shared/GlassCard';
 import { Input } from '../ui/input';
 import { projectId, publicAnonKey } from '/utils/supabase/info';
+import { renderArticle } from '../../utils/articleMarkdown.mjs';
 import {
-  DRAFT_TOOL_EXTRAS, DRAFT_USE_CASES, slugify,
+  DRAFT_TOOL_EXTRAS, DRAFT_USE_CASES, hasArticle, slugify,
   type ToolExtras, type UseCase,
 } from '../../utils/useCases';
 
@@ -22,6 +23,20 @@ const area = 'w-full rounded-md bg-black/50 border border-white/20 text-white te
 const lines = (s: string) => s.split('\n').map(x => x.trim()).filter(Boolean);
 const newId = () => (crypto as any).randomUUID?.() || String(Date.now() + Math.random());
 
+const ARTICLE_HELP = `## Big heading
+### Small heading
+Normal text with **bold**, \`code\` and a [link](/tools/fastoosh-data-automator)
+- bullet
+1. numbered step
+| Column | Column |
+| --- | --- |
+| cell | cell |
+![What the picture shows](/tool-images/picture.webp "Caption" 2560x1440)
+:::cta Title of the box
+Text of the box
+[Button text](/tools/fastoosh-data-automator)
+:::`;
+
 export function UseCasesTab() {
   const [items, setItems] = useState<UseCase[]>([]);
   const [extras, setExtras] = useState<Record<string, ToolExtras>>({});
@@ -30,6 +45,7 @@ export function UseCasesTab() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [dirty, setDirty] = useState(false);
+  const [preview, setPreview] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
 
   useEffect(() => {
@@ -235,6 +251,26 @@ export function UseCasesTab() {
               <label className="block text-sm text-gray-300 mb-1.5">Short answer (1–2 sentences, shown first and used as the description)</label>
               <textarea rows={3} value={current.summary} onChange={e => update({ summary: e.target.value })} className={area} />
             </div>
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <label htmlFor="uc-article" className="text-sm text-gray-300">Article</label>
+                <button type="button" onClick={() => setPreview(p => !p)} disabled={!hasArticle(current)} className="text-xs text-purple-300 hover:text-purple-200 disabled:opacity-40">
+                  {preview && hasArticle(current) ? 'Back to editing' : 'Preview'}
+                </button>
+              </div>
+              {preview && hasArticle(current) ? (
+                <div className="article-body rounded-lg border border-white/10 bg-black/30 p-5 max-h-[70vh] overflow-y-auto" dangerouslySetInnerHTML={{ __html: renderArticle(current.body) }} />
+              ) : (
+                <textarea id="uc-article" rows={22} value={current.body || ''} onChange={e => { setPreview(false); update({ body: e.target.value }); }} className={`${area} font-mono leading-relaxed`} />
+              )}
+              <details className="mt-2 text-xs text-white/50">
+                <summary className="cursor-pointer hover:text-white/70">How to format the text</summary>
+                <pre className="mt-2 p-3 rounded-lg bg-black/40 overflow-x-auto leading-relaxed">{ARTICLE_HELP}</pre>
+              </details>
+              {!hasArticle(current) && <p className="mt-2 text-xs text-white/45">When this is filled in, it replaces the short form below (who it's for, problem, steps, example).</p>}
+            </div>
+
+            {!hasArticle(current) && <>
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
                 <label className="block text-sm text-gray-300 mb-1.5">Who it's for <span className="text-gray-500">(one per line)</span></label>
@@ -273,6 +309,7 @@ export function UseCasesTab() {
               <label className="block text-sm text-gray-300 mb-1.5">Example (concrete numbers help)</label>
               <textarea rows={2} value={current.example || ''} onChange={e => update({ example: e.target.value })} className={area} />
             </div>
+            </>}
 
             <div>
               <div className="flex items-center justify-between mb-2">

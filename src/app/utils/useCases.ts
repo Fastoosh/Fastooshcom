@@ -15,6 +15,8 @@ export interface UseCase {
   title: string;          // the question people search, phrased as a task
   toolSlug: string;       // which tool solves it
   summary: string;        // 1–2 sentence answer shown first
+  body?: string;          // the full article (utils/articleMarkdown.mjs); replaces
+                          // audience, problem, steps and example when filled in
   audience: string[];     // who has this problem
   problem: string;        // why doing it by hand hurts
   steps: UseCaseStep[];
@@ -23,6 +25,9 @@ export interface UseCase {
   published: boolean;
   updatedAt?: string;
 }
+
+/** True when the guide is a full article instead of the short form. */
+export const hasArticle = (u: Pick<UseCase, 'body'>) => !!u.body?.trim();
 
 export interface ToolExtras {
   audience?: string[];    // "Who it's for"

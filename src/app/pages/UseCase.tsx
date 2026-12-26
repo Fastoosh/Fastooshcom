@@ -1,18 +1,21 @@
-// /use-cases/:slug — one "how to automate X" guide: short answer first, who
-// it's for, the problem, numbered steps, an example, the tool, and an FAQ.
-// The same content is prerendered for crawlers with HowTo + FAQPage data.
-import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router';
+// /use-cases/:slug — one "how to automate X" guide: short answer first, then
+// the article, an FAQ and related guides. Guides without an article text keep
+// the short form (who it's for, the problem, steps, an example).
+// The same content is prerendered for crawlers (scripts/prerender.mjs).
+import { useEffect, useMemo, useState, type MouseEvent } from 'react';
+import { Link, useNavigate, useParams } from 'react-router';
 import { motion } from 'motion/react';
 import { ArrowLeft, ArrowRight, Check, Users } from 'lucide-react';
 import { GlassCard } from '../components/shared/GlassCard';
 import { NeonButton } from '../components/shared/NeonButton';
 import { SeoHead } from '../components/shared/SeoHead';
 import { api } from '../utils/api';
-import { publishedUseCases, type UseCase as UseCaseT } from '../utils/useCases';
+import { firstImage, renderArticle, renderInline } from '../utils/articleMarkdown.mjs';
+import { hasArticle, publishedUseCases, type UseCase as UseCaseT } from '../utils/useCases';
 
 export function UseCase() {
   const { slug } = useParams();
+  const navigate = useNavigate();
   const [all, setAll] = useState<UseCaseT[] | null>(null);
   const [tool, setTool] = useState<any>(null);
 
@@ -34,6 +37,15 @@ export function UseCase() {
   }, [slug]);
 
   const uc = all?.find(u => u.slug === slug);
+  const articleHtml = useMemo(() => (uc && hasArticle(uc) ? renderArticle(uc.body) : ''), [uc]);
+
+  // Links inside the article text open without reloading the site.
+  const followLink = (e: MouseEvent) => {
+    const href = (e.target as HTMLElement).closest('a')?.getAttribute('href') || '';
+    if (!href.startsWith('/') || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    navigate(href);
+  };
 
   if (all === null) return <div className="min-h-screen py-32 text-center text-white/40">Loading…</div>;
   if (!uc) {
@@ -62,7 +74,9 @@ export function UseCase() {
           <p className="text-lg text-white/70 leading-relaxed">{uc.summary}</p>
         </motion.header>
 
-        {(uc.audience || []).length > 0 && (
+        {articleHtml && <div className="article-body mb-14" onClick={followLink} dangerouslySetInnerHTML={{ __html: articleHtml }} />}
+
+        {!articleHtml && (uc.audience || []).length > 0 && (
           <GlassCard className="p-6 mb-8">
             <h2 className="flex items-center gap-2 text-sm font-semibold text-white/80 mb-3"><Users className="w-4 h-4 text-purple-300" /> Who this is for</h2>
             <div className="flex flex-wrap gap-2">
@@ -71,14 +85,14 @@ export function UseCase() {
           </GlassCard>
         )}
 
-        {uc.problem && (
+        {!articleHtml && uc.problem && (
           <section className="mb-10">
             <h2 className="text-2xl mb-3">The problem</h2>
             <p className="text-white/65 leading-relaxed">{uc.problem}</p>
           </section>
         )}
 
-        {(uc.steps || []).length > 0 && (
+        {!articleHtml && (uc.steps || []).length > 0 && (
           <section className="mb-10">
             <h2 className="text-2xl mb-5">How to do it{tool ? ` with ${tool.name}` : ''}</h2>
             <ol className="space-y-4">
@@ -95,14 +109,14 @@ export function UseCase() {
           </section>
         )}
 
-        {uc.example && (
+        {!articleHtml && uc.example && (
           <GlassCard className="p-6 mb-10 border-purple-500/20">
             <h2 className="text-sm font-semibold uppercase tracking-wider text-purple-300/80 mb-2">Example</h2>
             <p className="text-white/75 leading-relaxed">{uc.example}</p>
           </GlassCard>
         )}
 
-        {tool && (
+        {!articleHtml && tool && (
           <GlassCard className="p-6 mb-10 flex flex-col sm:flex-row gap-5 items-start sm:items-center">
             {tool.imageUrl && <img src={tool.imageUrl} alt={tool.name} className="w-20 h-20 rounded-xl object-cover flex-shrink-0" />}
             <div className="flex-1">
@@ -123,7 +137,7 @@ export function UseCase() {
               {faq.map(f => (
                 <div key={f.q} className="p-5">
                   <h3 className="text-white font-medium mb-1">{f.q}</h3>
-                  <p className="text-white/60 leading-relaxed">{f.a}</p>
+                  <p className="article-inline text-white/65 leading-relaxed" onClick={followLink} dangerouslySetInnerHTML={{ __html: renderInline(f.a) }} />
                 </div>
               ))}
             </div>

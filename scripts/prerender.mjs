@@ -22,6 +22,7 @@ import { readFileSync, writeFileSync, mkdirSync, copyFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { firstImage, markdownToText, renderArticle, renderInline } from '../src/app/utils/articleMarkdown.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = join(ROOT, 'dist');
@@ -616,7 +617,10 @@ async function main() {
 
   for (const u of useCases) {
     const tool = toolBySlug[u.toolSlug];
-    const toolImage = tool ? ((await bestImage(`tool-${tool.slug}`, tool.imageUrl)) || DEFAULT_IMAGE) : DEFAULT_IMAGE;
+    const article = String(u.body || '').trim();
+    const articleImage = firstImage(article);
+    const toolImage = articleImage ? (articleImage.startsWith('/') ? url(articleImage) : articleImage)
+      : tool ? ((await bestImage(`tool-${tool.slug}`, tool.imageUrl)) || DEFAULT_IMAGE) : DEFAULT_IMAGE;
     const steps = (u.steps || []).filter(st => st?.title || st?.text);
     const faq = (u.faq || []).filter(f => f?.q?.trim() && f?.a?.trim());
     const pageUrl = url(`/use-cases/${u.slug}`);
@@ -624,7 +628,13 @@ async function main() {
       title: `${u.title} | Fastoosh`.slice(0, 100),
       description: clip(u.summary, 160), image: toolImage, canonical: pageUrl, ogType: 'article',
       jsonLd: [
-        {
+        article ? {
+          '@context': 'https://schema.org', '@type': 'Article', '@id': `${pageUrl}#article`,
+          headline: u.title, description: plain(u.summary), url: pageUrl, mainEntityOfPage: pageUrl, image: [toolImage],
+          ...(u.updatedAt ? { dateModified: u.updatedAt } : {}),
+          author: { '@id': `${SITE}/#organization` }, publisher: { '@id': `${SITE}/#organization` },
+          ...(tool ? { about: { '@id': `${url(`/tools/${tool.slug}`)}#app` } } : {}),
+        } : {
           '@context': 'https://schema.org', '@type': 'HowTo', '@id': `${pageUrl}#howto`,
           name: u.title, description: plain(u.summary), url: pageUrl, image: toolImage,
           ...(tool ? { tool: [{ '@type': 'HowToTool', name: tool.name }, { '@type': 'HowToTool', name: 'Adobe After Effects' }] } : {}),
@@ -635,7 +645,7 @@ async function main() {
         },
         ...(faq.length ? [{
           '@context': 'https://schema.org', '@type': 'FAQPage',
-          mainEntity: faq.map(f => ({ '@type': 'Question', name: plain(f.q), acceptedAnswer: { '@type': 'Answer', text: plain(f.a) } })),
+          mainEntity: faq.map(f => ({ '@type': 'Question', name: plain(f.q), acceptedAnswer: { '@type': 'Answer', text: markdownToText(f.a) } })),
         }] : []),
         crumbs([['Home', '/'], ['Automation guides', '/use-cases'], [u.title, `/use-cases/${u.slug}`]]),
       ],
@@ -643,12 +653,13 @@ async function main() {
         <h1 style="color:#fff;font-size:30px">${esc(u.title)}</h1>
         ${tool ? `<p style="color:#c4b5fd">With ${esc(tool.name)}</p>` : ''}
         ${para(u.summary)}
-        ${(u.audience || []).length ? h2('Who this is for') + list(u.audience.map(esc)) : ''}
-        ${u.problem ? h2('The problem') + para(u.problem) : ''}
-        ${steps.length ? h2(`How to do it${tool ? ` with ${tool.name}` : ''}`) + `<ol>${steps.map((st, i) => `<li id="step-${i + 1}"><strong>${esc(st.title)}</strong>${st.text ? ` — ${esc(st.text)}` : ''}</li>`).join('')}</ol>` : ''}
-        ${u.example ? h2('Example') + para(u.example) : ''}
+        ${article ? `<div class="article-body">${renderArticle(article)}</div>` : ''}
+        ${!article && (u.audience || []).length ? h2('Who this is for') + list(u.audience.map(esc)) : ''}
+        ${!article && u.problem ? h2('The problem') + para(u.problem) : ''}
+        ${!article && steps.length ? h2(`How to do it${tool ? ` with ${tool.name}` : ''}`) + `<ol>${steps.map((st, i) => `<li id="step-${i + 1}"><strong>${esc(st.title)}</strong>${st.text ? ` — ${esc(st.text)}` : ''}</li>`).join('')}</ol>` : ''}
+        ${!article && u.example ? h2('Example') + para(u.example) : ''}
         ${tool ? `<p><a href="/tools/${esc(tool.slug)}" style="color:#c4b5fd">See ${esc(tool.name)}</a>${tool.tagline ? ` — ${esc(tool.tagline)}` : ''}</p>` : ''}
-        ${faq.length ? h2('Questions') + faq.map(f => `<h3 style="color:#fff;font-size:16px;margin:16px 0 4px">${esc(plain(f.q))}</h3>${para(f.a)}`).join('') : ''}`,
+        ${faq.length ? h2('Questions') + faq.map(f => `<h3 style="color:#fff;font-size:16px;margin:16px 0 4px">${esc(plain(f.q))}</h3><p class="article-inline">${renderInline(f.a)}</p>`).join('') : ''}`,
     }, sitemap: { priority: '0.7', lastmod: u.updatedAt, images: [toolImage].filter(Boolean) } });
   }
 
