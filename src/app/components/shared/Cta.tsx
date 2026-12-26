@@ -17,6 +17,8 @@ export interface CtaProps {
   children: ReactNode;
   /** An arrow after the text. Always there on `buy`, unless false. */
   arrow?: boolean;
+  /** Shines when it comes into view. Always on `buy`; for a `go` that ends a page. */
+  shine?: boolean;
   /** Fills the width it is given. */
   full?: boolean;
   /** Route of the site. Makes it a link. */
@@ -29,18 +31,18 @@ export interface CtaProps {
   className?: string;
 }
 
-export function Cta({ tone = 'plain', size = 'md', icon, children, arrow = tone === 'buy', full, to, download, type = 'button', disabled, onClick, className = '' }: CtaProps) {
+export function Cta({ tone = 'plain', size = 'md', icon, children, arrow = tone === 'buy', shine = tone === 'buy', full, to, download, type = 'button', disabled, onClick, className = '' }: CtaProps) {
   const ref = useRef<HTMLElement | null>(null);
   const set = (el: HTMLElement | null) => { ref.current = el; };
 
-  // A short call for attention each time a buy button comes into view, then it rests.
+  // A short call for attention each time the button comes into view, then it rests.
   useEffect(() => {
     const el = ref.current;
-    if (!el || tone !== 'buy' || typeof IntersectionObserver === 'undefined') return;
+    if (!el || !shine || typeof IntersectionObserver === 'undefined') return;
     const io = new IntersectionObserver(([e]) => el.classList.toggle('is-seen', e.isIntersecting), { threshold: 0.9 });
     io.observe(el);
     return () => io.disconnect();
-  }, [tone]);
+  }, [shine]);
 
   const cls = `cta cta-${tone} cta-${size} ${full ? 'is-full' : ''} ${className}`;
   const inside = (

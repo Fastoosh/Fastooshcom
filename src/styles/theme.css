@@ -225,5 +225,11 @@
 .article-body .article-cta { margin-top: 2.5rem; padding: 1.5rem; border-radius: 16px; background: rgb(139 92 246 / 0.12); border: 1px solid rgb(139 92 246 / 0.35); }
 .article-body .article-cta p + p { margin-top: 0.6rem; }
 .article-body .article-cta-title { color: #fff; font-size: 1.2rem; font-weight: 600; }
-.article-body .article-button { display: inline-block; margin-top: 0.5rem; padding: 0.7rem 1.4rem; border-radius: 999px; background: #047857; color: #fff; font-weight: 600; text-decoration: none; }
-.article-body .article-button:hover { background: #065f46; }
+.article-body .article-button { display: inline-block; margin-top: 0.5rem; padding: 0.7rem 1.4rem; border-radius: 999px; background: #047857; color: #fff; font-weight: 600; text-decoration: none; position: relative; overflow: hidden; transition: transform .25s cubic-bezier(.3, 1.4, .5, 1), box-shadow .25s; }
+.article-body .article-button::after { content: ''; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 32%, rgb(255 255 255 / 0.45) 50%, transparent 68%); transform: translateX(-110%); pointer-events: none; }
+.article-body .article-button:hover { box-shadow: 0 14px 36px -6px rgb(16 185 129 / 0.85); }
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .article-body .article-button:hover { transform: translateY(-3px) scale(1.03); }
+  .article-body .article-button:hover::after { animation: article-shine 1.5s ease-in-out infinite; }
+}
+@keyframes article-shine { 0% { transform: translateX(-110%); } 60%, 100% { transform: translateX(110%); } }

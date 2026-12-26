@@ -151,6 +151,11 @@ export function Footer() {
                 </Link>
               </li>
               <li>
+                <Link to="/use-cases" className="text-white/60 hover:text-white transition-colors">
+                  {t('footer.useCases')}
+                </Link>
+              </li>
+              <li>
                 <Link to="/about" className="text-white/60 hover:text-white transition-colors">
                   {t('nav.about')}
                 </Link>

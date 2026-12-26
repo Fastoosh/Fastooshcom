@@ -24,6 +24,7 @@
 .cta-buy .cta-bg::after, .cta-go .cta-bg::after { background: linear-gradient(105deg, transparent 32%, rgba(255, 255, 255, .5) 50%, transparent 68%); transform: translateX(-110%); }
 /* The ring that leaves the button when it comes into view. */
 .cta-buy::before { content: ''; position: absolute; inset: -1px; border-radius: inherit; border: 2px solid #a855f7; opacity: 0; pointer-events: none; }
+.cta-go::before { content: ''; position: absolute; inset: -1px; border-radius: inherit; border: 2px solid #10b981; opacity: 0; pointer-events: none; }
 
 /* Free: the green rises from the bottom */
 .cta-free { color: #6ee7b7; border-color: rgba(16, 185, 129, .45); background: rgba(16, 185, 129, .09); }
@@ -39,24 +40,24 @@
   .cta-buy:not(:disabled):hover, .lc:hover .cta-buy { box-shadow: 0 14px 40px -6px rgba(var(--glow), .95), inset 0 1px 0 rgba(255, 255, 255, .35); }
   .cta-free:not(:disabled):hover, .lc:hover .cta-free { color: #fff; border-color: #10b981; box-shadow: 0 12px 30px -10px rgba(16, 185, 129, .8); }
   .cta-free:not(:disabled):hover .cta-bg::before, .lc:hover .cta-free .cta-bg::before { transform: none; }
-  .cta-go:not(:disabled):hover { box-shadow: 0 14px 36px -6px rgba(16, 185, 129, .85); }
+  .cta-go:not(:disabled):hover, .lc:hover .cta-go { box-shadow: 0 14px 36px -6px rgba(16, 185, 129, .85); }
   .cta-plain:not(:disabled):hover { color: #fff; border-color: rgba(192, 132, 252, .65); }
   .cta-plain:not(:disabled):hover .cta-bg::before { opacity: 1; }
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .cta-buy.is-seen .cta-bg::after { animation: cta-shine 1.5s .7s ease-in-out 3; }
-  .cta-buy.is-seen::before { animation: cta-ring 1.5s .9s ease-out 3; }
+  .cta-buy.is-seen .cta-bg::after, .cta-go.is-seen .cta-bg::after { animation: cta-shine 1.5s .7s ease-in-out 3; }
+  .cta-buy.is-seen::before, .cta-go.is-seen::before { animation: cta-ring 1.5s .9s ease-out 3; }
   .cta:not(:disabled):active { transform: scale(.95); transition-duration: .08s; }
 }
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
   .cta:not(:disabled):hover:not(:active) { transform: translateY(-3px) scale(1.03); }
   .cta-buy:not(:disabled):hover .cta-bg::before, .lc:hover .cta-buy .cta-bg::before { transform: translateX(-37%); }
-  .cta-buy:not(:disabled):hover .cta-bg::after, .lc:hover .cta-buy .cta-bg::after, .cta-go:not(:disabled):hover .cta-bg::after { animation: cta-shine 1.5s ease-in-out infinite; }
-  .cta-buy:hover::before, .lc:hover .cta-buy::before { animation: none; }
+  .cta-buy:not(:disabled):hover .cta-bg::after, .lc:hover .cta-buy .cta-bg::after, .cta-go:not(:disabled):hover .cta-bg::after, .lc:hover .cta-go .cta-bg::after { animation: cta-shine 1.5s ease-in-out infinite; }
+  .cta-buy:hover::before, .lc:hover .cta-buy::before, .cta-go:hover::before, .lc:hover .cta-go::before { animation: none; }
   .cta:not(:disabled):hover .cta-arrow, .lc:hover .cta-arrow { animation: cta-go .8s ease-in-out infinite; }
   .cta-buy:not(:disabled):hover .cta-icon, .lc:hover .cta-buy .cta-icon { animation: cta-pop .45s cubic-bezier(.3, 1.4, .5, 1); }
-  .cta-free:not(:disabled):hover .cta-icon > span, .lc:hover .cta-free .cta-icon > span, .cta-go:not(:disabled):hover .cta-icon > span { animation: cta-drop 1s cubic-bezier(.5, 0, .3, 1) infinite; }
+  .cta-free:not(:disabled):hover .cta-icon > span, .lc:hover .cta-free .cta-icon > span, .cta-go:not(:disabled):hover .cta-icon > span, .lc:hover .cta-go .cta-icon > span { animation: cta-drop 1s cubic-bezier(.5, 0, .3, 1) infinite; }
   .cta-plain:not(:disabled):hover .cta-icon { animation: cta-tilt .5s ease-in-out; }
 }
 @keyframes cta-shine { 0% { transform: translateX(-110%); } 60%, 100% { transform: translateX(110%); } }
