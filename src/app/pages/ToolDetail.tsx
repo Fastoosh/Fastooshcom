@@ -1425,6 +1425,7 @@ function VersionHistory({ changelog }: { changelog: any[] }) {
 
   return (
     <motion.section
+      id="changelog"
       initial={{ opacity: 0, y: 20 }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true }}
@@ -1580,15 +1581,18 @@ export function ToolDetail() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { loadTool(); }, [slug, i18n.language]);
 
-  // A link ending in #pricing-section (See Pro, in the panel) opens on the prices.
-  // The browser can't do it: they are not on the page yet when it looks. What is
-  // above them still grows as it loads, so follow for a moment, or until the
-  // visitor scrolls.
-  const pricesLinkDone = useRef(false);
+  // Links from the panel open on the prices (#pricing-section, See Pro) or on the
+  // versions (#changelog, View changelog). The browser can't do it: they are not
+  // on the page yet when it looks. What is above them still grows as it loads, so
+  // follow for a moment, or until the visitor scrolls.
+  const sectionLinkDone = useRef(false);
+  const hasChangelog = changelog.length > 0;
   useEffect(() => {
-    if (loading || !tool || pricesLinkDone.current || window.location.hash !== '#pricing-section') return;
+    const id = window.location.hash.slice(1);
+    if (loading || !tool || sectionLinkDone.current || !['pricing-section', 'changelog'].includes(id)) return;
+    if (id === 'changelog' && !hasChangelog) return; // it loads after the page
     const show = () => {
-      const el = document.getElementById('pricing-section');
+      const el = document.getElementById(id);
       if (el) window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 96, behavior: 'instant' as ScrollBehavior });
     };
     const inputs = ['wheel', 'touchstart', 'pointerdown', 'keydown'];
@@ -1598,13 +1602,13 @@ export function ToolDetail() {
       window.clearTimeout(timer);
       inputs.forEach(n => window.removeEventListener(n, stop));
     };
-    const stop = () => { pricesLinkDone.current = true; release(); };
+    const stop = () => { sectionLinkDone.current = true; release(); };
     const timer = window.setTimeout(stop, 4000);
     inputs.forEach(n => window.addEventListener(n, stop, { passive: true }));
     watch.observe(document.body);
     show();
     return release;
-  }, [loading, tool]);
+  }, [loading, tool, hasChangelog]);
 
   // Sync user identity into tracker when user changes
   useEffect(() => {
