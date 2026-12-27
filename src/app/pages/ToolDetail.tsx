@@ -1059,7 +1059,8 @@ function PricingCard({
           )}
         </div>
 
-        {/* CTA */}
+        {/* CTA. Guests get a note under each button, longer on the paid card: side by
+            side, both keep the same room for it so the buttons line up. */}
         <div className="mt-auto">
           {isFree ? (
             /* ── Free: email-gate for guests, direct for signed-in users ── */
@@ -1068,7 +1069,7 @@ function PricingCard({
                 {freeCtaText}
               </Cta>
               {!user && (
-                <p className="text-center text-white/35 text-xs mt-2 leading-snug">
+                <p className="text-center text-white/35 text-xs pt-2 leading-snug sm:min-h-[100px]">
                   {t('tools.detail.freeGuestHint')}
                 </p>
               )}
@@ -1080,12 +1081,12 @@ function PricingCard({
                 {paidCtaText}
               </Cta>
               {!user && (
-                <p className="text-center text-white/60 text-xs mt-3 leading-snug">
+                <p className="text-center text-white/60 text-xs pt-3 leading-snug sm:min-h-[100px]">
                   {t(KEY_BY_EMAIL.includes(tool?.slug ?? '') ? 'tools.ui.buyHintKey' : 'tools.ui.buyHint')}
                   <button
                     type="button"
                     onClick={(e) => { e.stopPropagation(); /* the card buys */ onSignInToBuy(version); }}
-                    className="block mx-auto mt-1 py-1 text-purple-300/80 hover:text-purple-200 underline underline-offset-2"
+                    className="block mx-auto mt-1 py-1 text-xs leading-snug font-normal text-purple-300/80 hover:text-purple-200 underline underline-offset-2"
                   >
                     {t('tools.ui.signInAndContinue')}
                   </button>
@@ -1578,6 +1579,32 @@ export function ToolDetail() {
   // component always renders translated content on the very first paint.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { loadTool(); }, [slug, i18n.language]);
+
+  // A link ending in #pricing-section (See Pro, in the panel) opens on the prices.
+  // The browser can't do it: they are not on the page yet when it looks. What is
+  // above them still grows as it loads, so follow for a moment, or until the
+  // visitor scrolls.
+  const pricesLinkDone = useRef(false);
+  useEffect(() => {
+    if (loading || !tool || pricesLinkDone.current || window.location.hash !== '#pricing-section') return;
+    const show = () => {
+      const el = document.getElementById('pricing-section');
+      if (el) window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 96, behavior: 'instant' as ScrollBehavior });
+    };
+    const inputs = ['wheel', 'touchstart', 'pointerdown', 'keydown'];
+    const watch = new ResizeObserver(show);
+    const release = () => {
+      watch.disconnect();
+      window.clearTimeout(timer);
+      inputs.forEach(n => window.removeEventListener(n, stop));
+    };
+    const stop = () => { pricesLinkDone.current = true; release(); };
+    const timer = window.setTimeout(stop, 4000);
+    inputs.forEach(n => window.addEventListener(n, stop, { passive: true }));
+    watch.observe(document.body);
+    show();
+    return release;
+  }, [loading, tool]);
 
   // Sync user identity into tracker when user changes
   useEffect(() => {
