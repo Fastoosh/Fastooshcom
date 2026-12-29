@@ -132,6 +132,8 @@
 .tp-b.is-off { filter: saturate(.5) brightness(.72); }
 .tp-lk { color: #c3adeb; text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }
 .tp-lks { display: flex; flex-wrap: wrap; gap: 5px 14px; }
+.tp-bin { display: inline-flex; margin-left: auto; color: #ff9a9a; }
+.tp-bin svg { width: 13px; height: 13px; }
 .tp-next { display: flex; justify-content: flex-end; }
 .tp-chips { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 9px 0 10px; }
 .tp-chips .tp-b { height: 32px; }

@@ -6,7 +6,7 @@
 // end state.
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type CSSProperties, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Check, ChevronDown, ChevronLeft, ChevronRight, ClipboardPaste, File, FolderOpen, FolderTree, Link2, ListChecks, Menu, Pause, Pencil, Play, RotateCw, Settings, Table2, Wrench } from 'lucide-react';
+import { Check, ChevronDown, ChevronLeft, ChevronRight, ClipboardPaste, File, FolderOpen, FolderTree, Link2, ListChecks, Menu, Pause, Pencil, Play, RotateCw, Settings, Table2, Trash2, Wrench } from 'lucide-react';
 import './toolPreview.css';
 
 const W = 960, H = 540;
@@ -97,7 +97,7 @@ type StepId = 'data' | 'match' | 'output';
 const STEPS: { id: StepId; name: string }[] = [{ id: 'data', name: 'Data' }, { id: 'match', name: 'Match layers' }, { id: 'output', name: 'Output' }];
 const LOADED = 'team-cards.xlsx, 3 rows';
 const MATCHED = '3 of 3 matched';
-const OUTPUT = 'Generated_Comps, Renders';
+const OUTPUT = 'FDA_Generated_Comps, Renders';
 
 const Ic = ({ children, ...rest }: { children: ReactNode; 'data-click'?: string }) => <span className="tp-ib" {...rest}>{children}</span>;
 const Sel = ({ children, wide }: { children: ReactNode; wide?: boolean }) => <span className={`tp-in-box is-select ${wide ? 'is-wide' : ''}`}><span className="tp-cut">{children}</span><ChevronDown /></span>;
@@ -129,7 +129,7 @@ function LastRun({ person }: { person: (i: number) => { className?: string; styl
   return (
     <div className="tp-foot-in">
       <div className="tp-run"><Sel>{each(i => PEOPLE[i].name)}</Sel><span className="tp-q">{each(i => `${i + 1} / 3`)}</span><Ic><ChevronLeft /></Ic><Ic data-click="forward"><ChevronRight /></Ic></div>
-      <div className="tp-lks"><span className="tp-lk">Queue this comp</span><span className="tp-lk">Queue all</span><span className="tp-lk">Show folder</span><span className="tp-lk">Remove last run</span></div>
+      <div className="tp-lks"><span className="tp-lk">Queue this comp</span><span className="tp-lk">Queue all</span><span className="tp-lk">Show in project</span><span className="tp-bin"><Trash2 /></span></div>
       <RunBar />
     </div>
   );
@@ -170,7 +170,7 @@ function ProjectItems({ extra, from = 0 }: { extra?: string[]; from?: number }) 
   return (
     <div className="tp-proj">
       <div><i className="tp-ico is-comp" />Team card</div>
-      {extra && <div className="tp-in" style={at(from)}><i className="tp-ico is-folder is-open" />Generated_Comps</div>}
+      {extra && <div className="tp-in" style={at(from)}><i className="tp-ico is-folder is-open" />FDA_Generated_Comps</div>}
       {extra?.map((n, i) => <div key={n} className="tp-in tp-indent" style={at(from + 350 + i * 600)}><i className="tp-ico is-comp" />{n}</div>)}
     </div>
   );
@@ -193,7 +193,7 @@ function DataLoaded({ source, icon, status = '— No status column —' }: { sou
 function OutputBody() {
   return (
     <>
-      <Row label="Project folder"><span className="tp-in-box is-empty">Generated_Comps</span><Ic><Pencil /></Ic><Ic><FolderTree /></Ic></Row>
+      <Row label="Project folder"><span className="tp-in-box is-empty">FDA_Generated_Comps</span><Ic><Pencil /></Ic><Ic><FolderTree /></Ic></Row>
       <Row label="Comp names"><Sel>Name</Sel></Row>
       <Row label="Empty cell"><Sel>Skip the row</Sel></Row>
       <Row label="Output To"><span className="tp-in-box"><span className="tp-cut">C:/Team/Renders</span></span><Ic><FolderOpen /></Ic></Row>
