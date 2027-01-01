@@ -340,7 +340,7 @@ async function main() {
     };
   };
 
-  const showreel = videoInfo(home?.showreelUrl || settings?.showreelUrl);
+  const showreel = videoInfo(home?.showreelUrl);
   const DEFAULT_IMAGE = await bestImage('default', settings?.defaultOgImage, home?.showreelThumbnail, showreel?.thumb);
   const SHOWREEL_THUMB = showreel ? await bestImage('showreel', home?.showreelThumbnail, showreel.thumb) : null;
   const LOGO = await bestImage('logo', settings?.logoDarkUrl, settings?.logoUrl);
@@ -370,7 +370,7 @@ async function main() {
   const aboutStory = [
     aboutCopy.story1,
     typeof aboutCopy.story2 === 'string'
-      ? aboutCopy.story2.replace(/**/g, '')
+      ? aboutCopy.story2.replace(/\*\*/g, '')
       : [aboutCopy.story2Pre, aboutCopy.story2Bold1, aboutCopy.story2Mid1, aboutCopy.story2Bold2, aboutCopy.story2Mid2, aboutCopy.story2Bold3, aboutCopy.story2Post].filter(Boolean).join(''),
     aboutCopy.story3, aboutCopy.story4,
   ].filter(Boolean);
