@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
-import { Helmet } from 'react-helmet-async';
+import { SeoHead } from '../shared/SeoHead';
 
 /**
  * An interactive guide is a complete little app in one HTML file, marked with
@@ -72,7 +72,12 @@ export function InteractiveGuide({ html, slug, name }: { html: string; slug: str
 
   return (
     <>
-      <Helmet><title>{`${name} user guide | Fastoosh`}</title></Helmet>
+      {/* Same words as the guide pages in scripts/prerender.mjs. */}
+      <SeoHead pageKey={`tool-guide--${slug}`} fallback={{
+        title: `${name} user guide | Fastoosh`,
+        description: `Click any button of the panel to see what it does. The interactive guide to ${name} for After Effects, with click-by-click tutorials.`,
+        ogImage: `https://www.fastoosh.com/og/guide-${slug}.jpg`,
+      }} />
       {/* The guide has its own scrolling; a footer under it would give two scrollbars. */}
       <style>{'#fastoosh-site > footer { display: none }'}</style>
       <iframe

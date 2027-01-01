@@ -59,6 +59,7 @@ function pageKeyToPath(pageKey: string): string {
   if (pageKey === 'work-with-us') return '/work-with-us';
   if (pageKey === 'use-cases')         return '/use-cases';
   if (pageKey.startsWith('use-case--')) return `/use-cases/${pageKey.replace('use-case--', '')}`;
+  if (pageKey.startsWith('tool-guide--')) return `/tools/${pageKey.replace('tool-guide--', '')}/guide`;
   if (pageKey.startsWith('tool--'))    return `/tools/${pageKey.replace('tool--', '')}`;
   if (pageKey.startsWith('project--')) return `/projects/${pageKey.replace('project--', '')}`;
   return `/${pageKey}`;

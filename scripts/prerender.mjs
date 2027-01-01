@@ -18,7 +18,7 @@
 // It never fails the build: if the API is unreachable it logs a warning and
 // leaves the normal SPA build in place.
 // ─────────────────────────────────────────────────────────────────────────────
-import { readFileSync, writeFileSync, mkdirSync, copyFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync, mkdirSync, copyFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -311,7 +311,7 @@ async function main() {
 
   // Admin-saved SEO overrides (Admin → SEO). Empty fields fall back to ours.
   const seoKeys = ['home', 'projects', 'tools', 'about', 'work-with-us', 'terms', 'privacy', 'refunds', 'disclaimer',
-    'use-cases', ...useCases.map(u => `use-case--${u.slug}`),
+    'use-cases', ...useCases.map(u => `use-case--${u.slug}`), ...tools.map(t => `tool-guide--${t.slug}`),
     ...projects.map(p => `project--${p.slug}`), ...tools.map(t => `tool--${t.slug}`)];
   const seo = {};
   for (let i = 0; i < seoKeys.length; i += 8) {
@@ -541,6 +541,42 @@ async function main() {
       ${useCases.length ? h2('Automation guides') + list(useCases.map(u => `<a href="/use-cases/${esc(u.slug)}" style="color:#c4b5fd">${esc(u.title)}</a>`)) : ''}`,
   }, sitemap: { priority: '0.8' } });
 
+  // ── Interactive user guides ──
+  // The guide runs in a frame, so search engines and link previews get its title,
+  // its picture (public/og/guide-<slug>.jpg) and the text of every topic here.
+  const unquote = (s) => plain(s.replace(/<[^>]*>/g, '').replace(/\\(.)/g, '$1').replace(/\{\{[^|}]*\|([^}]*)\}\}/g, '$1'))
+    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+  const toolGuides = {}; // slug → [{ id, title, group, what }]
+  await Promise.all(tools.map(async t => {
+    try {
+      const res = await fetch(`${API}/tools/${encodeURIComponent(t.slug)}/guide-html`, { headers: { Authorization: `Bearer ${ANON_KEY}` }, signal: AbortSignal.timeout(20000) });
+      const html = res.ok ? (await res.json())?.html : '';
+      if (!html || !/<meta\s+name="fastoosh-guide"\s+content="interactive"/i.test(html.slice(0, 5000))) return;
+      const str = "'((?:[^'\\\\]|\\\\.)*)'";
+      const topic = new RegExp(`'([\\w-]+)':\\s*\\{\\s*t:\\s*${str},\\s*g:\\s*${str}(?:(?!\\n  '|\\n\\n)[\\s\\S])*?what:\\s*${str}`, 'g');
+      toolGuides[t.slug] = [...html.matchAll(topic)].map(([, id, title, group, what]) => ({ id, title: unquote(title), group: unquote(group), what: unquote(what) }));
+    } catch { /* no guide, or not reachable: the page keeps the plain shell */ }
+  }));
+  for (const t of tools.filter(t => toolGuides[t.slug])) {
+    const route = `/tools/${t.slug}/guide`, topics = toolGuides[t.slug];
+    const picture = existsSync(join(DIST, 'og', `guide-${t.slug}.jpg`)) ? url(`/og/guide-${t.slug}.jpg`) : null;
+    const image = picture || (await bestImage(`tool-${t.slug}`, t.imageUrl)) || DEFAULT_IMAGE;
+    const groups = [...new Set(topics.map(x => x.group))].sort((a, b) => (b === 'Start here') - (a === 'Start here'));
+    // Same words as in src/app/components/tools/InteractiveGuide.tsx.
+    const description = `Click any button of the panel to see what it does. The interactive guide to ${t.name} for After Effects, with click-by-click tutorials.`;
+    pages.push({ route, key: `tool-guide--${t.slug}`, page: {
+      title: `${t.name} user guide | Fastoosh`, description, image, canonical: url(route),
+      jsonLd: [{
+        '@context': 'https://schema.org', '@type': 'TechArticle', headline: `${t.name} user guide`, description, url: url(route), ...(image ? { image } : {}),
+        about: { '@id': `${url(`/tools/${t.slug}`)}#app` }, publisher: { '@id': `${SITE}/#organization` },
+      }, crumbs([['Home', '/'], ['Tools', '/tools'], [t.name, `/tools/${t.slug}`], ['User guide', route]])],
+      body: `<p><a href="/tools/${esc(t.slug)}" style="color:#a1a1aa">← ${esc(t.name)}</a></p>
+        <h1 style="color:#fff;font-size:30px">${esc(t.name)} user guide</h1>
+        <p>${esc(description)}</p>
+        ${groups.map(g => h2(g) + topics.filter(x => x.group === g).map(x => `<h3 style="color:#fff;font-size:16px;margin:16px 0 4px">${esc(x.title)}</h3><p>${esc(x.what)}</p>`).join('')).join('')}`,
+    }, sitemap: { priority: '0.6', lastmod: t.updatedAt || t.createdAt, images: [image].filter(Boolean) } });
+  }
+
   // ── Tool pages ──
   for (const t of tools) {
     const image = (await bestImage(`tool-${t.slug}`, t.imageUrl)) || DEFAULT_IMAGE;
@@ -590,6 +626,7 @@ async function main() {
         ${t.tagline ? `<p style="color:#c4b5fd">${esc(t.tagline)}</p>` : ''}
         ${image ? `<img src="${esc(image)}" alt="${esc(t.name)}" style="max-width:100%;border-radius:12px" loading="lazy" />` : ''}
         ${para(toolDesc(t))}
+        ${toolGuides[t.slug] ? `<p><a href="/tools/${esc(t.slug)}/guide" style="color:#c4b5fd">${esc(t.name)} user guide</a></p>` : ''}
         ${audience.length ? h2(`Who ${t.name} is for`) + list(audience.map(esc)) : ''}
         ${automates.length ? h2('What it automates') + list(automates.map(esc)) : ''}
         ${guides.length ? h2('Use cases and guides') + list(guides.map(u => `<a href="/use-cases/${esc(u.slug)}" style="color:#c4b5fd">${esc(u.title)}</a>`)) : ''}
@@ -809,7 +846,8 @@ async function main() {
     '## Projects', '', ...projects.map(projectLine), '',
     '## Tools for After Effects', '',
     'Fastoosh builds tools for designers, studios, motion designers and videographers that automate repetitive After Effects work.', '',
-    ...tools.map(toolLine), '',
+    ...tools.map(toolLine),
+    ...tools.filter(t => toolGuides[t.slug]).map(t => `- [${md(t.name)} user guide](${url(`/tools/${t.slug}/guide`)}): every control of the panel explained, with tutorials.`), '',
     ...(useCases.length ? ['## Automation guides', '', ...useCases.map(u => `- [${md(u.title)}](${url(`/use-cases/${u.slug}`)}): ${clip(u.summary, 200)}`), ''] : []),
     ...(studioFaq.length ? ['## FAQ', '', ...studioFaq.flatMap(f => [`### ${md(f.q)}`, '', md(f.a), '']) ] : []),
     '## Pages', '',
