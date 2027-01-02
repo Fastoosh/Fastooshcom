@@ -26,6 +26,8 @@ import { firstImage, markdownToText, renderArticle, renderInline } from '../src/
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = join(ROOT, 'dist');
+// Google data part of the Data Automator page (GoogleAccess.tsx)
+const googleAccess = JSON.parse(readFileSync(join(ROOT, 'src/app/data/googleAccess.json'), 'utf8')).en;
 
 // Supabase project + public anon key (same values the browser uses).
 const infoSrc = readFileSync(join(ROOT, 'utils/supabase/info.tsx'), 'utf8');
@@ -633,6 +635,7 @@ async function main() {
         ${steps.length ? h2('How it works') + `<ol>${steps.map(s => `<li><strong>${esc(s.title)}</strong>${s.description ? ` — ${esc(s.description)}` : ''}</li>`).join('')}</ol>` : ''}
         ${feats.length ? h2('Features') + list(feats.map(f => `<strong>${esc(f.title)}</strong>${f.description ? ` — ${esc(f.description)}` : ''}`)) : ''}
         ${versions.length ? h2('Pricing') + list(versions.map(v => `${esc(v.versionType)}${v.pricingDisplay ? ` — ${esc(v.pricingDisplay)}` : ''}`)) : ''}
+        ${t.slug === 'fastoosh-data-automator' ? h2(googleAccess.title) + `<p>${esc(googleAccess.intro)}</p>` + googleAccess.items.map(i => `<h3 style="color:#fff;font-size:16px;margin:16px 0 4px">${esc(i.title)}</h3><p>${esc(i.text)}</p>`).join('') + `<p><a href="/privacy" style="color:#c4b5fd">${esc(googleAccess.link)}</a></p>` : ''}
         ${t.systemRequirements ? h2('System requirements') + para(t.systemRequirements) : ''}
         ${faqs.length ? h2('Frequently asked questions') + faqs.map(f => `<h3 style="color:#fff;font-size:16px;margin:16px 0 4px">${esc(plain(f.question))}</h3>${para(f.answer)}`).join('') : ''}`,
     }, sitemap: { priority: '0.8', lastmod: t.updatedAt || t.createdAt, images: [image].filter(Boolean) } });

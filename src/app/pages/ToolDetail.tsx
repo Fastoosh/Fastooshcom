@@ -10,6 +10,7 @@ import { UserAuthModal } from '../components/shared/UserAuthModal';
 import { ReviewModal } from '../components/shared/ReviewModal';
 import { SeoHead } from '../components/shared/SeoHead';
 import { ToolAudience } from '../components/shared/ToolAudience';
+import { GoogleAccess } from '../components/shared/GoogleAccess';
 import { projectId, publicAnonKey } from '/utils/supabase/info';
 import { buildGumroadCheckoutUrl, continueToCheckout, openGumroadCheckout } from '../utils/gumroad';
 import { getSupabaseClient } from '../utils/supabase-client';
@@ -2265,6 +2266,9 @@ export function ToolDetail() {
             </div>
           </motion.section>
         )}
+
+        {/* ── Google Sheets: what is asked and why ─────────────────────────── */}
+        {tool.slug === 'fastoosh-data-automator' && <GoogleAccess />}
 
         {/* ── System requirements ───────────────────────────────────────────── */}
         {tool.systemRequirements && (

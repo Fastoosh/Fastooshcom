@@ -1,0 +1,35 @@
+{
+  "en": {
+    "title": "Google Sheets and your data",
+    "intro": "Google Sheets is optional and comes with Pro. To use it, click Connect in the panel, and Google asks for your permission.",
+    "items": [
+      { "title": "What the panel asks for", "text": "Access to your Google Sheets, and your email address to show which account is connected." },
+      { "title": "What it is used for", "text": "The panel reads the rows of your sheet to build your videos. With Watch, it writes the status of each video in the sheet, such as “done”. It creates a spreadsheet or adds a tab when you ask for one." },
+      { "title": "Where your data goes", "text": "The panel opens only the spreadsheets you choose or create with it. Their content is processed on your computer and is never sent to Fastoosh servers." },
+      { "title": "How to stop", "text": "Click Disconnect in the panel at any time. It deletes the sign-in from your computer and asks Google to cancel it." }
+    ],
+    "link": "Read the privacy policy"
+  },
+  "fr": {
+    "title": "Google Sheets et vos données",
+    "intro": "Google Sheets est facultatif et fait partie de Pro. Pour l’utiliser, cliquez sur Connect dans le panneau : Google vous demande alors votre autorisation.",
+    "items": [
+      { "title": "Ce que le panneau demande", "text": "L’accès à vos feuilles Google Sheets, et votre adresse e-mail pour afficher le compte connecté." },
+      { "title": "À quoi cela sert", "text": "Le panneau lit les lignes de votre feuille pour créer vos vidéos. Avec Watch, il y écrit l’état de chaque vidéo, par exemple « done ». Il crée une feuille de calcul ou ajoute un onglet quand vous le demandez." },
+      { "title": "Où vont vos données", "text": "Le panneau ouvre seulement les feuilles de calcul que vous choisissez ou créez avec lui. Leur contenu est traité sur votre ordinateur et n’est jamais envoyé aux serveurs de Fastoosh." },
+      { "title": "Comment arrêter", "text": "Cliquez sur Disconnect dans le panneau quand vous voulez. Il supprime la connexion de votre ordinateur et demande à Google de l’annuler." }
+    ],
+    "link": "Lire la politique de confidentialité"
+  },
+  "ar": {
+    "title": "Google Sheets وبياناتك",
+    "intro": "استخدام Google Sheets اختياري وهو جزء من Pro. لاستخدامه، اضغط على Connect في اللوحة، فتطلب منك Google الإذن.",
+    "items": [
+      { "title": "ما الذي تطلبه اللوحة", "text": "الوصول إلى جداول Google Sheets الخاصة بك، وعنوان بريدك الإلكتروني لإظهار الحساب المتصل." },
+      { "title": "فيمَ يُستخدم", "text": "تقرأ اللوحة صفوف جدولك لإنشاء فيديوهاتك. ومع Watch تكتب في الجدول حالة كل فيديو، مثل “done”. وتنشئ جدولًا أو تضيف ورقة عندما تطلب ذلك." },
+      { "title": "أين تذهب بياناتك", "text": "لا تفتح اللوحة إلا الجداول التي تختارها أو تنشئها من خلالها. تتم معالجة محتواها على جهازك ولا يُرسل أبدًا إلى خوادم Fastoosh." },
+      { "title": "كيف توقف ذلك", "text": "اضغط على Disconnect في اللوحة متى شئت. تحذف اللوحة تسجيل الدخول من جهازك وتطلب من Google إلغاءه." }
+    ],
+    "link": "اقرأ سياسة الخصوصية"
+  }
+}
